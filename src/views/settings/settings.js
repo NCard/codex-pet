@@ -21,6 +21,10 @@ const defaultSettings = {
   petScale: 180,
   enablePetShadow: true,
   enableSpriteAnim: true,
+  enableWandering: true,
+  wanderFrequency: 'normal',
+  wanderSpeed: 2.5,
+  wanderRange: 'medium',
   showStatusBars: true,
   showStatusBarNumbers: true,
   enableHungerSystem: true,
@@ -80,6 +84,11 @@ const els = {
   petScale: document.getElementById('setting-petScale'),
   enablePetShadow: document.getElementById('setting-enablePetShadow'),
   enableSpriteAnim: document.getElementById('setting-enableSpriteAnim'),
+  enableWandering: document.getElementById('setting-enableWandering'),
+  wanderFrequency: document.getElementById('setting-wanderFrequency'),
+  wanderSpeed: document.getElementById('setting-wanderSpeed'),
+  wanderRange: document.getElementById('setting-wanderRange'),
+  wanderOptionsGroup: document.getElementById('wander-options-group'),
   showStatusBars: document.getElementById('setting-showStatusBars'),
   showStatusBarNumbers: document.getElementById('setting-showStatusBarNumbers'),
   enableHungerSystem: document.getElementById('setting-enableHungerSystem'),
@@ -116,6 +125,7 @@ const els = {
 const vals = {
   petScale: document.getElementById('val-pet-scale'),
   animSpeed: document.getElementById('val-anim-speed'),
+  wanderSpeed: document.getElementById('val-wander-speed'),
   chatWidth: document.getElementById('val-chat-width'),
   chatHeight: document.getElementById('val-chat-height')
 };
@@ -308,6 +318,19 @@ function initUI() {
   if (els.enableSpriteAnim) {
     els.enableSpriteAnim.checked = s.enableSpriteAnim !== undefined ? Boolean(s.enableSpriteAnim) : defaultSettings.enableSpriteAnim;
   }
+  if (els.enableWandering) {
+    els.enableWandering.checked = s.enableWandering !== undefined ? Boolean(s.enableWandering) : defaultSettings.enableWandering;
+  }
+  if (els.wanderFrequency) {
+    els.wanderFrequency.value = s.wanderFrequency ?? defaultSettings.wanderFrequency;
+  }
+  if (els.wanderSpeed) {
+    els.wanderSpeed.value = s.wanderSpeed ?? defaultSettings.wanderSpeed;
+  }
+  if (els.wanderRange) {
+    els.wanderRange.value = s.wanderRange ?? defaultSettings.wanderRange;
+  }
+  updateWanderOptionsUI();
   if (els.showStatusBars) {
     els.showStatusBars.checked = s.showStatusBars !== undefined ? Boolean(s.showStatusBars) : defaultSettings.showStatusBars;
   }
@@ -1201,9 +1224,29 @@ document.getElementById('btn-open-aistudio')?.addEventListener('click', () => {
   }
 });
 
+function formatWanderSpeedLabel(speed) {
+  const num = parseFloat(speed);
+  const val = Number.isFinite(num) ? num : defaultSettings.wanderSpeed;
+  if (val <= 1.5) return `${val.toFixed(1)} (悠閒慢步)`;
+  if (val >= 4.0) return `${val.toFixed(1)} (快步衝刺)`;
+  if (val >= 3.0) return `${val.toFixed(1)} (輕快)`;
+  return `${val.toFixed(1)} (標準)`;
+}
+
+function updateWanderOptionsUI() {
+  const enabled = els.enableWandering ? Boolean(els.enableWandering.checked) : true;
+  if (els.wanderOptionsGroup) {
+    els.wanderOptionsGroup.style.opacity = enabled ? '1' : '0.45';
+  }
+  if (els.wanderFrequency) els.wanderFrequency.disabled = !enabled;
+  if (els.wanderSpeed) els.wanderSpeed.disabled = !enabled;
+  if (els.wanderRange) els.wanderRange.disabled = !enabled;
+}
+
 function updateLabels() {
   if (vals.petScale && els.petScale) vals.petScale.innerText = els.petScale.value + 'px';
   vals.animSpeed.innerText = parseFloat(els.animSpeed.value).toFixed(1) + 'x';
+  if (vals.wanderSpeed && els.wanderSpeed) vals.wanderSpeed.innerText = formatWanderSpeedLabel(els.wanderSpeed.value);
   if (vals.chatWidth && els.chatWidth) vals.chatWidth.innerText = els.chatWidth.value + 'px';
   if (vals.chatHeight && els.chatHeight) vals.chatHeight.innerText = els.chatHeight.value + 'px';
 }
@@ -1215,6 +1258,10 @@ function checkDirty() {
     current.petScale !== (s.petScale ?? defaultSettings.petScale) ||
     current.enablePetShadow !== (s.enablePetShadow ?? defaultSettings.enablePetShadow) ||
     current.enableSpriteAnim !== (s.enableSpriteAnim ?? defaultSettings.enableSpriteAnim) ||
+    current.enableWandering !== (s.enableWandering ?? defaultSettings.enableWandering) ||
+    current.wanderFrequency !== (s.wanderFrequency ?? defaultSettings.wanderFrequency) ||
+    current.wanderSpeed !== (s.wanderSpeed ?? defaultSettings.wanderSpeed) ||
+    current.wanderRange !== (s.wanderRange ?? defaultSettings.wanderRange) ||
     current.showStatusBars !== (s.showStatusBars ?? defaultSettings.showStatusBars) ||
     current.showStatusBarNumbers !== (s.showStatusBarNumbers ?? defaultSettings.showStatusBarNumbers) ||
     current.enableHungerSystem !== (s.enableHungerSystem ?? defaultSettings.enableHungerSystem) ||
@@ -1266,6 +1313,10 @@ function getFormValues() {
     petScale: els.petScale ? parseInt(els.petScale.value, 10) : defaultSettings.petScale,
     enablePetShadow: els.enablePetShadow ? Boolean(els.enablePetShadow.checked) : defaultSettings.enablePetShadow,
     enableSpriteAnim: els.enableSpriteAnim ? Boolean(els.enableSpriteAnim.checked) : defaultSettings.enableSpriteAnim,
+    enableWandering: els.enableWandering ? Boolean(els.enableWandering.checked) : defaultSettings.enableWandering,
+    wanderFrequency: els.wanderFrequency ? els.wanderFrequency.value : defaultSettings.wanderFrequency,
+    wanderSpeed: els.wanderSpeed ? parseFloat(els.wanderSpeed.value) : defaultSettings.wanderSpeed,
+    wanderRange: els.wanderRange ? els.wanderRange.value : defaultSettings.wanderRange,
     showStatusBars: els.showStatusBars ? Boolean(els.showStatusBars.checked) : defaultSettings.showStatusBars,
     showStatusBarNumbers: els.showStatusBarNumbers ? Boolean(els.showStatusBarNumbers.checked) : defaultSettings.showStatusBarNumbers,
     enableHungerSystem: els.enableHungerSystem ? Boolean(els.enableHungerSystem.checked) : defaultSettings.enableHungerSystem,
@@ -1588,6 +1639,28 @@ els.enablePetShadow?.addEventListener('change', () => {
 });
 
 els.enableSpriteAnim?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.enableWandering?.addEventListener('change', () => {
+  updateWanderOptionsUI();
+  checkDirty();
+  previewBroadcast();
+});
+
+els.wanderFrequency?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.wanderSpeed?.addEventListener('input', () => {
+  updateLabels();
+  checkDirty();
+  previewBroadcast();
+});
+
+els.wanderRange?.addEventListener('change', () => {
   checkDirty();
   previewBroadcast();
 });

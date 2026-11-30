@@ -551,6 +551,46 @@
         </div>
       </div>
 
+      <div class="section" data-search-path="外觀互動 › 角色與動作" data-search-keywords="散步 走動 漫步 巡邏 移動 速度 範圍 頻率 水平 固定 不動 walk wander patrol speed range frequency">
+        <div class="section-title">🐾 桌面散步與活動範圍 (Wandering)</div>
+
+        <div class="control-group" style="margin-bottom: 10px;">
+          <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
+            <span style="font-weight: bold;">🐾 啟用自由散步</span>
+            <input type="checkbox" id="setting-enableWandering" checked style="width: 18px; height: 18px; cursor: pointer;">
+          </label>
+          <div style="font-size: 11px; color: #666; margin-top: 4px;">
+            * 關閉後奇異鳥會乖乖停在原地陪伴你，不會自行在桌面四處走動（仍可手動拖曳或玩雷射筆）。
+          </div>
+        </div>
+
+        <div id="wander-options-group" style="transition: opacity 0.2s;">
+          <div class="control-group" style="margin-bottom: 10px;">
+            <label>散步頻率</label>
+            <select id="setting-wanderFrequency" style="width: 100%; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; margin-top: 4px;">
+              <option value="rare">🍃 偶爾散步（較安靜，約每 30 秒一次）</option>
+              <option value="normal" selected>🌿 適中（自然漫步，預設）</option>
+              <option value="active">🐾 活潑愛逛（常常四處探險）</option>
+            </select>
+          </div>
+
+          <div class="control-group" style="margin-bottom: 10px;">
+            <label>散步速度 <span id="val-wander-speed">2.5 (標準)</span></label>
+            <input type="range" id="setting-wanderSpeed" min="1.0" max="5.0" step="0.5" value="2.5">
+          </div>
+
+          <div class="control-group">
+            <label>活動範圍</label>
+            <select id="setting-wanderRange" style="width: 100%; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; margin-top: 4px;">
+              <option value="small">🏠 小範圍漫步（在目前位置附近活動）</option>
+              <option value="medium" selected>🌿 適中範圍（預設）</option>
+              <option value="wide">🗺️ 全螢幕探險（偶爾長距離橫跨桌面）</option>
+              <option value="horizontal">↔️ 僅水平散步（固定高度左右漫步，不遮擋上方視窗）</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
       <div class="section" data-search-path="外觀互動 › 角色與動作" data-search-keywords="狀態條 HP MP SP CPU 飢餓 飽食 心情 流汗 疲勞 負載 status bar hud hunger mood cpu sweat">
         <div class="section-title">📊 狀態條與生理機制 (Status &amp; Reactions)</div>
 

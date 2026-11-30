@@ -239,6 +239,7 @@ ipcRenderer.on('update-settings', (event, newSettings) => {
   initAI();
   if (typeof refreshChatAutoHide === 'function') refreshChatAutoHide();
   if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
+  if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 
@@ -248,12 +249,14 @@ ipcRenderer.on('preview-settings', (event, newSettings) => {
   initAI();
   if (typeof refreshChatAutoHide === 'function') refreshChatAutoHide();
   if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
+  if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 
 
 ipcRenderer.on('reload-data', () => {
   loadPetState();
+  if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
 });
 
 ipcRenderer.on('play-action', (event, action) => {
@@ -404,6 +407,7 @@ const outfitController = outfit.init({
 const { applyOutfitPos } = outfitController;
 wandering.init({
   laser, getCurrentAction: () => currentAction, setCurrentAction: (action) => currentAction = action,
+  getPetState: () => petState,
   kiwi, getIsWorking: () => isWorking, chatBubble, chatInput, getRealWindowPos, getResolutionScale,
   ipcRenderer, setWindowPos: (newX, newY) => { x = newX; y = newY; }
 });
