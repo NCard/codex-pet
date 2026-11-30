@@ -95,7 +95,12 @@ test('CLI Agent Delegator Unit Tests', async (t) => {
       child.kill = () => {};
 
       const oIdx = args.indexOf('-o');
-      const outPath = oIdx >= 0 ? args[oIdx + 1] : null;
+      let outPath = oIdx >= 0 ? args[oIdx + 1] : null;
+      if (!outPath) {
+        const joined = args.join(' ');
+        const m = joined.match(/"-o"\s+"([^"]+)"/);
+        if (m) outPath = m[1];
+      }
 
       setTimeout(() => {
         child.stdout.emit('data', Buffer.from('model: gpt-6-luna\n'));

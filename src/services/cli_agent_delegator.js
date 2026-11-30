@@ -187,11 +187,19 @@ function cancelCurrentTask() {
   return true;
 }
 
+function quoteWindowsCmdArg(arg) {
+  const str = String(arg);
+  // 若已包含雙引號（例如 -c key="val"），以反斜線跳脫後再包外層引號
+  return `"${str.replace(/"/g, '\\"')}"`;
+}
+
 function spawnCommand(binaryPath, args, cwd, spawnFn = spawn) {
   if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(binaryPath)) {
-    return spawnFn('cmd.exe', ['/d', '/s', '/c', binaryPath, ...args], {
+    const cmdLine = `"${[quoteWindowsCmdArg(binaryPath), ...args.map(quoteWindowsCmdArg)].join(' ')}"`;
+    return spawnFn('cmd.exe', ['/d', '/s', '/c', cmdLine], {
       cwd,
       windowsHide: true,
+      windowsVerbatimArguments: true,
       stdio: ['pipe', 'pipe', 'pipe']
     });
   }
@@ -229,6 +237,7 @@ async function runDelegatedTask({
     return {
       ok: false,
       agentId,
+      errorCode: 'missing_cli',
       error: `本機尚未安裝 ${preset.name}（找不到 \`${preset.command}\` 指令）。${preset.installHint}`
     };
   }
@@ -302,6 +311,7 @@ async function runDelegatedTask({
       try { child.kill('SIGTERM'); } catch (_) {}
       finish({
         ok: false,
+        errorCode: 'timeout',
         error: `${preset.name} 思考時間超過 ${Math.round(timeoutMs / 1000)} 秒已自動中止，建議縮小問題範圍或調低推理強度。`
       });
     }, timeoutMs);
@@ -323,7 +333,7 @@ async function runDelegatedTask({
 
     child.on('close', (code) => {
       if (activeTaskCanceled) {
-        finish({ ok: false, canceled: true, error: '已取消本次高階代理思考。' });
+        finish({ ok: false, canceled: true, errorCode: 'canceled', error: '已取消本次深度思考。' });
         return;
       }
 
@@ -348,6 +358,7 @@ async function runDelegatedTask({
         const errDetail = (stderr || stdout || `Exit code ${code}`).trim().slice(0, 260);
         finish({
           ok: false,
+          errorCode: 'exec_failed',
           model: detectedModel,
           error: `${preset.name} 執行失敗（代碼 ${code}）：${errDetail}`
         });
@@ -357,6 +368,7 @@ async function runDelegatedTask({
       if (!finalMessage) {
         finish({
           ok: false,
+          errorCode: 'empty',
           model: detectedModel,
           error: `${preset.name} 未回傳任何內容，請確認登入狀態與額度。`
         });

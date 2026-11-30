@@ -880,8 +880,19 @@ ${scenarioText}
             setTimeout(() => { kiwi.classList.remove('jumping'); }, 500);
             if (typeof onSpeakBurst === 'function') onSpeakBurst(1800);
           } else {
-            const errMsg = (delegateRes && delegateRes.error) ? delegateRes.error : '高階代理沒有回傳內容，請確認本機 CLI 登入狀態。';
-            chatContent.innerHTML = `${namePrefix}⚠️ ${escapeHtml(errMsg)}`;
+            if (delegateRes && delegateRes.error) {
+              console.error('[HighTierAgent]', delegateRes.error);
+            }
+            const code = delegateRes && delegateRes.errorCode;
+            let personaError = `咕啾…剛才請 ${agentLabel} 幫忙想的時候好像卡住了 😵‍💫 要不要再試一次，或到設定裡點一下「測試委託」看看呢？`;
+            if (code === 'canceled' || (delegateRes && delegateRes.canceled)) {
+              personaError = '好喔！已經停下來不繼續想囉～ (•ө•)';
+            } else if (code === 'missing_cli') {
+              personaError = `咕啾？我好像還沒找到本機的 ${agentLabel} 幫手耶 🐥 主人可以先到「設定中心 › 深度思考代理」確認看看喔！`;
+            } else if (code === 'timeout') {
+              personaError = '呼～這題太燒腦，想太久超時啦 😵‍💫 主人可以縮短一點問題或調低推理強度再問我一次喔！';
+            }
+            chatContent.innerHTML = `${namePrefix}${escapeHtml(personaError)}`;
           }
 
           chatInput.style.display = 'block';
