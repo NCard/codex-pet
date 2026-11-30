@@ -45,6 +45,12 @@ const defaultSettings = {
   aiModel: 'gemini-3.5-flash-lite',
   providerConfigs: {},
   thinkingLevel: 'medium',
+  enableHighTierAgent: false,
+  highTierAgent: 'codex',
+  highTierEffort: 'medium',
+  highTierModel: '',
+  highTierSandbox: 'read-only',
+  highTierWorkdir: '',
   aiScenario: 'general',
   aiCustomScenario: '',
   aiPersonality: 'default',
@@ -109,6 +115,15 @@ const els = {
   aiModel: document.getElementById('setting-aiModel'),
   customModel: document.getElementById('setting-customModel'),
   thinkingLevel: document.getElementById('setting-thinkingLevel'),
+  enableHighTierAgent: document.getElementById('setting-enableHighTierAgent'),
+  highTierAgent: document.getElementById('setting-highTierAgent'),
+  highTierEffort: document.getElementById('setting-highTierEffort'),
+  highTierModel: document.getElementById('setting-highTierModel'),
+  highTierSandbox: document.getElementById('setting-highTierSandbox'),
+  highTierWorkdir: document.getElementById('setting-highTierWorkdir'),
+  highTierOptionsGroup: document.getElementById('high-tier-options-group'),
+  highTierDetectBadge: document.getElementById('high-tier-detect-badge'),
+  highTierTestStatus: document.getElementById('high-tier-test-status'),
   aiScenario: document.getElementById('setting-aiScenario'),
   aiCustomScenario: document.getElementById('setting-customScenario'),
   aiPersonality: document.getElementById('ai-personality'),
@@ -331,6 +346,26 @@ function initUI() {
     els.wanderRange.value = s.wanderRange ?? defaultSettings.wanderRange;
   }
   updateWanderOptionsUI();
+  if (els.enableHighTierAgent) {
+    els.enableHighTierAgent.checked = s.enableHighTierAgent !== undefined ? Boolean(s.enableHighTierAgent) : defaultSettings.enableHighTierAgent;
+  }
+  if (els.highTierAgent) {
+    els.highTierAgent.value = s.highTierAgent || defaultSettings.highTierAgent;
+  }
+  if (els.highTierEffort) {
+    els.highTierEffort.value = s.highTierEffort || defaultSettings.highTierEffort;
+  }
+  if (els.highTierModel) {
+    els.highTierModel.value = s.highTierModel || defaultSettings.highTierModel;
+  }
+  if (els.highTierSandbox) {
+    els.highTierSandbox.value = s.highTierSandbox || defaultSettings.highTierSandbox;
+  }
+  if (els.highTierWorkdir) {
+    els.highTierWorkdir.value = s.highTierWorkdir || defaultSettings.highTierWorkdir;
+  }
+  updateHighTierOptionsUI();
+  refreshDetectedCliAgents();
   if (els.showStatusBars) {
     els.showStatusBars.checked = s.showStatusBars !== undefined ? Boolean(s.showStatusBars) : defaultSettings.showStatusBars;
   }
@@ -1243,6 +1278,52 @@ function updateWanderOptionsUI() {
   if (els.wanderRange) els.wanderRange.disabled = !enabled;
 }
 
+let cachedCliDetection = null;
+
+function renderHighTierDetectBadge() {
+  if (!els.highTierDetectBadge) return;
+  const selectedId = els.highTierAgent ? els.highTierAgent.value : 'codex';
+  const info = cachedCliDetection && cachedCliDetection[selectedId];
+  if (!info) {
+    els.highTierDetectBadge.textContent = '偵測中...';
+    els.highTierDetectBadge.className = 'quota-badge safe';
+    return;
+  }
+  if (info.available) {
+    els.highTierDetectBadge.textContent = `✅ 已偵測 ${info.command}`;
+    els.highTierDetectBadge.className = 'quota-badge safe';
+    els.highTierDetectBadge.title = info.binaryPath || '';
+  } else {
+    els.highTierDetectBadge.textContent = `⚠️ 未安裝 ${info.command}`;
+    els.highTierDetectBadge.className = 'quota-badge warning';
+    els.highTierDetectBadge.title = info.installHint || '';
+  }
+}
+
+async function refreshDetectedCliAgents() {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  try {
+    cachedCliDetection = await ipcRenderer.invoke('cli-agent-detect');
+    renderHighTierDetectBadge();
+  } catch (_) {
+    if (els.highTierDetectBadge) {
+      els.highTierDetectBadge.textContent = '偵測失敗';
+    }
+  }
+}
+
+function updateHighTierOptionsUI() {
+  const enabled = els.enableHighTierAgent ? Boolean(els.enableHighTierAgent.checked) : false;
+  if (els.highTierOptionsGroup) {
+    els.highTierOptionsGroup.style.opacity = enabled ? '1' : '0.5';
+  }
+  if (els.highTierAgent) els.highTierAgent.disabled = !enabled;
+  if (els.highTierEffort) els.highTierEffort.disabled = !enabled;
+  if (els.highTierModel) els.highTierModel.disabled = !enabled;
+  if (els.highTierSandbox) els.highTierSandbox.disabled = !enabled;
+  if (els.highTierWorkdir) els.highTierWorkdir.disabled = !enabled;
+}
+
 function updateLabels() {
   if (vals.petScale && els.petScale) vals.petScale.innerText = els.petScale.value + 'px';
   vals.animSpeed.innerText = parseFloat(els.animSpeed.value).toFixed(1) + 'x';
@@ -1283,6 +1364,12 @@ function checkDirty() {
     current.aiBaseUrl !== (s.aiBaseUrl ?? defaultSettings.aiBaseUrl) ||
     current.aiModel !== (s.aiModel ?? defaultSettings.aiModel) ||
     current.thinkingLevel !== (s.thinkingLevel ?? defaultSettings.thinkingLevel) ||
+    current.enableHighTierAgent !== (s.enableHighTierAgent ?? defaultSettings.enableHighTierAgent) ||
+    current.highTierAgent !== (s.highTierAgent ?? defaultSettings.highTierAgent) ||
+    current.highTierEffort !== (s.highTierEffort ?? defaultSettings.highTierEffort) ||
+    current.highTierModel !== (s.highTierModel ?? defaultSettings.highTierModel) ||
+    current.highTierSandbox !== (s.highTierSandbox ?? defaultSettings.highTierSandbox) ||
+    current.highTierWorkdir !== (s.highTierWorkdir ?? defaultSettings.highTierWorkdir) ||
     current.aiScenario !== (s.aiScenario ?? defaultSettings.aiScenario) ||
     current.aiCustomScenario !== (s.aiCustomScenario ?? defaultSettings.aiCustomScenario) ||
     current.aiPersonality !== (s.aiPersonality ?? defaultSettings.aiPersonality) ||
@@ -1337,6 +1424,12 @@ function getFormValues() {
     aiModel: getEffectiveModelId(),
     providerConfigs: JSON.parse(JSON.stringify(workingProviderConfigs)),
     thinkingLevel: els.thinkingLevel ? els.thinkingLevel.value : 'medium',
+    enableHighTierAgent: els.enableHighTierAgent ? Boolean(els.enableHighTierAgent.checked) : defaultSettings.enableHighTierAgent,
+    highTierAgent: els.highTierAgent ? els.highTierAgent.value : defaultSettings.highTierAgent,
+    highTierEffort: els.highTierEffort ? els.highTierEffort.value : defaultSettings.highTierEffort,
+    highTierModel: els.highTierModel ? els.highTierModel.value.trim() : defaultSettings.highTierModel,
+    highTierSandbox: els.highTierSandbox ? els.highTierSandbox.value : defaultSettings.highTierSandbox,
+    highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : defaultSettings.highTierWorkdir,
     aiScenario: els.aiScenario ? els.aiScenario.value : 'general',
     aiCustomScenario: els.aiCustomScenario ? els.aiCustomScenario.value.trim() : '',
     aiPersonality: els.aiPersonality.value,
@@ -1663,6 +1756,92 @@ els.wanderSpeed?.addEventListener('input', () => {
 els.wanderRange?.addEventListener('change', () => {
   checkDirty();
   previewBroadcast();
+});
+
+els.enableHighTierAgent?.addEventListener('change', () => {
+  updateHighTierOptionsUI();
+  checkDirty();
+  previewBroadcast();
+});
+
+els.highTierAgent?.addEventListener('change', () => {
+  renderHighTierDetectBadge();
+  checkDirty();
+  previewBroadcast();
+});
+
+els.highTierEffort?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.highTierModel?.addEventListener('input', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.highTierSandbox?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.highTierWorkdir?.addEventListener('input', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+document.getElementById('btn-detect-cli-agents')?.addEventListener('click', () => {
+  refreshDetectedCliAgents();
+});
+
+document.getElementById('btn-pick-high-tier-workdir')?.addEventListener('click', async () => {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  const picked = await ipcRenderer.invoke('cli-agent-pick-workdir');
+  if (picked && els.highTierWorkdir) {
+    els.highTierWorkdir.value = picked;
+    checkDirty();
+    previewBroadcast();
+  }
+});
+
+document.getElementById('btn-test-cli-agent')?.addEventListener('click', async () => {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  const btn = document.getElementById('btn-test-cli-agent');
+  const statusEl = els.highTierTestStatus;
+  if (btn) btn.disabled = true;
+  if (statusEl) {
+    statusEl.style.display = 'block';
+    statusEl.style.background = '#eef2ff';
+    statusEl.style.color = '#3730a3';
+    statusEl.textContent = '⏳ 正在呼叫本機高階 CLI 進行連線測試（約需數秒）...';
+  }
+  try {
+    const res = await ipcRenderer.invoke('cli-agent-test', {
+      highTierAgent: els.highTierAgent ? els.highTierAgent.value : 'codex',
+      highTierModel: els.highTierModel ? els.highTierModel.value.trim() : '',
+      highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : ''
+    });
+    if (statusEl) {
+      if (res && res.ok) {
+        const sec = ((res.elapsedMs || 0) / 1000).toFixed(1);
+        statusEl.style.background = '#ecfdf5';
+        statusEl.style.color = '#065f46';
+        statusEl.textContent = `✅ 測試成功！使用模型：${res.model || 'Default'}（耗時 ${sec}s，回覆：${String(res.text || '').slice(0, 40)}）`;
+      } else {
+        statusEl.style.background = '#fef2f2';
+        statusEl.style.color = '#991b1b';
+        statusEl.textContent = `❌ 測試失敗：${(res && res.error) || '未知錯誤'}`;
+      }
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.style.background = '#fef2f2';
+      statusEl.style.color = '#991b1b';
+      statusEl.textContent = `❌ 測試發生例外：${err.message}`;
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 });
 
 els.showStatusBars?.addEventListener('change', () => {

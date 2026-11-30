@@ -961,7 +961,68 @@ autoUpdater.on('update-downloaded', () => {
   });
 });
 
+// --- 本機高階 CLI 代理委託 IPC（快慢腦混合模式） ---
+const cliAgentDelegator = require('../services/cli_agent_delegator');
+
+ipcMain.handle('cli-agent-detect', async () => {
+  return cliAgentDelegator.detectAgents();
+});
+
+ipcMain.handle('cli-agent-pick-workdir', async (event) => {
+  const parentWin = BrowserWindow.fromWebContents(event.sender);
+  const res = await dialog.showOpenDialog(parentWin || undefined, {
+    title: '選擇高階代理預設工作目錄',
+    properties: ['openDirectory']
+  });
+  if (res.canceled || !res.filePaths || res.filePaths.length === 0) {
+    return null;
+  }
+  return res.filePaths[0];
+});
+
+ipcMain.handle('cli-agent-test', async (_event, options = {}) => {
+  const cfg = cliAgentDelegator.resolveDelegationConfig({
+    ...options,
+    enableHighTierAgent: true
+  });
+  return cliAgentDelegator.runDelegatedTask({
+    agentId: cfg.highTierAgent,
+    prompt: '請只回覆「OK」兩個英文字母，不要加上任何其他文字。',
+    workdir: cfg.highTierWorkdir,
+    sandboxMode: 'read-only',
+    effort: 'low',
+    model: cfg.highTierModel,
+    timeoutMs: 60000
+  });
+});
+
+ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
+  const cfg = cliAgentDelegator.resolveDelegationConfig({
+    ...(payload.settings || {}),
+    enableHighTierAgent: true
+  });
+  const prompt = cliAgentDelegator.buildDelegationPrompt({
+    userMessage: payload.userMessage || '',
+    personaInstruction: payload.personaInstruction || '',
+    recentContext: payload.recentContext || []
+  });
+  return cliAgentDelegator.runDelegatedTask({
+    agentId: payload.agentId || cfg.highTierAgent,
+    prompt,
+    workdir: payload.workdir !== undefined ? payload.workdir : cfg.highTierWorkdir,
+    sandboxMode: cfg.highTierSandbox,
+    effort: cfg.highTierEffort,
+    model: cfg.highTierModel,
+    timeoutMs: payload.timeoutMs || 120000
+  });
+});
+
+ipcMain.on('cli-agent-cancel', () => {
+  cliAgentDelegator.cancelCurrentTask();
+});
+
 app.on('will-quit', () => {
+  cliAgentDelegator.cancelCurrentTask();
   globalShortcut.unregisterAll();
   if (!app.isPackaged) {
     cleanupCurrentDevInstance({ pidFilePath: devPidPath, pid: process.pid });

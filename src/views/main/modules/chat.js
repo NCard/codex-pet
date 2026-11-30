@@ -86,6 +86,56 @@ function init({
   let isAIThinking = false;
   let isHoveringChat = false;
 
+  // 快慢腦混合模式：高階 CLI 代理切換狀態
+  const chatModeBar = typeof document !== 'undefined' ? document.getElementById('chat-mode-bar') : null;
+  const chatProToggle = typeof document !== 'undefined' ? document.getElementById('chat-pro-toggle') : null;
+  const chatProHint = typeof document !== 'undefined' ? document.getElementById('chat-pro-hint') : null;
+  let useHighTierMode = false;
+
+  function getHighTierAgentLabel() {
+    const id = petState.settings?.highTierAgent || 'codex';
+    return id === 'antigravity' ? 'Antigravity' : 'Codex';
+  }
+
+  function isHighTierEnabled() {
+    return Boolean(petState.settings?.enableHighTierAgent);
+  }
+
+  function syncChatModeBar() {
+    if (!chatModeBar || !chatProToggle) return;
+    const inputOpen = chatInput && chatInput.style.display !== 'none';
+    const enabled = isHighTierEnabled();
+    if (!enabled) {
+      useHighTierMode = false;
+      chatModeBar.style.display = 'none';
+      return;
+    }
+    chatModeBar.style.display = inputOpen ? 'flex' : 'none';
+    const agentLabel = getHighTierAgentLabel();
+    const forcedByNoApiKey = !resolveAI();
+    const active = useHighTierMode || forcedByNoApiKey;
+    chatProToggle.classList.toggle('active', active);
+    chatProToggle.textContent = active ? `🧠 高階思考 (${agentLabel})` : '⚡ 日常快腦';
+    if (chatProHint) {
+      chatProHint.textContent = forcedByNoApiKey
+        ? `目前免金鑰直連 ${agentLabel} 高階模型`
+        : (active ? `本次由 ${agentLabel} 高階模型深度回答` : '點一下切換高階模型，或輸入 /pro');
+    }
+  }
+
+  if (chatProToggle) {
+    chatProToggle.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isHighTierEnabled()) return;
+      useHighTierMode = !useHighTierMode;
+      syncChatModeBar();
+      if (chatInput && chatInput.style.display !== 'none') {
+        chatInput.focus();
+      }
+    });
+  }
+
   if (chatAutoHideTimer) {
     clearTimeout(chatAutoHideTimer);
     chatAutoHideTimer = null;
@@ -179,6 +229,7 @@ function init({
 
     chatInput.style.display = 'none';
     if (typeof chatEscHint !== 'undefined' && chatEscHint) chatEscHint.style.display = 'none';
+    syncChatModeBar();
     chatBubble.style.display = 'none';
     bubbleKind = 'none';
     stopHoverWatch();
@@ -298,6 +349,7 @@ function init({
       chatBubble.style.display = 'none';
       chatInput.style.display = 'none';
       if (typeof chatEscHint !== 'undefined' && chatEscHint) chatEscHint.style.display = 'none';
+      syncChatModeBar();
     }
   });
 
@@ -371,6 +423,7 @@ function init({
         bubbleKind = 'none';
         chatInput.style.display = 'none';
         if (typeof chatEscHint !== 'undefined' && chatEscHint) chatEscHint.style.display = 'none';
+        syncChatModeBar();
         chatBubble.style.display = 'none';
         chatInput.value = '';
       }
@@ -537,12 +590,19 @@ function init({
     }
 
     const currentAI = resolveAI();
-    // 防呆：如果沒有設定 API Key
-    if (!currentAI) {
+    const isExplicitProCmd = /^\/(pro|codex)(\s|$)/i.test(text);
+    const isOtherSlashCmd = text.startsWith('/') && !isExplicitProCmd;
+    const canRouteHighTier = Boolean(ipcRenderer && typeof ipcRenderer.invoke === 'function') && (
+      isExplicitProCmd || (isHighTierEnabled() && (useHighTierMode || !currentAI))
+    );
+
+    // 防呆：如果沒有設定 API Key 且未啟用高階代理模式（且非斜線指令）
+    if (!currentAI && !canRouteHighTier && !isOtherSlashCmd) {
       cancelChatAutoHide();
       chatInput.value = '';
       chatInput.style.display = 'none';
       if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'none';
+      syncChatModeBar();
       bubbleKind = 'temp';
       chatBubble.innerHTML = `${namePrefix}${getDialogue('system', 'missingApiKey')}`;
       chatBubble.style.display = 'block';
@@ -566,6 +626,7 @@ function init({
     }
     chatInput.style.display = 'none';
     if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'none';
+    syncChatModeBar();
     chatInput.disabled = true;
     chatInput.value = '';
     chatBubble.style.display = 'block';
@@ -574,8 +635,8 @@ function init({
     // 儲存使用者對話
     saveChatHistory('user', text);
       
-      // 指令模式判斷
-      if (text.startsWith('/')) {
+      // 指令模式判斷（/pro 與 /codex 交由下方高階代理路由處理）
+      if (isOtherSlashCmd) {
         const parts = text.split(' ');
         const cmd = parts[0];
         let argStr = parts.slice(1).join(' ').trim();
@@ -584,6 +645,7 @@ function init({
         if (cmd === '/help') {
           reply = 'Wiki Wiki 指令模式喵！<br>' +
                   '<b>/help</b> : 顯示這個說明<br>' +
+                  '<b>/pro [問題]</b> : 委由本機高階 CLI 代理（Codex / Antigravity）深度回答 🧠<br>' +
                   '<b>/laser</b> : 開啟/關閉雷射筆追逐遊戲 🔴<br>' +
                   '<b>/md5 [字串]</b> : 轉成 md5 32碼（未帶字串則自動取剪貼簿並複製）<br>' +
                   '<b>/base64 [encode/decode] [字串]</b> : base64 轉換<br>' +
@@ -698,6 +760,7 @@ function init({
         
         chatInput.style.display = 'block';
         if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+        syncChatModeBar();
         chatInput.disabled = false;
         chatInput.placeholder = '對話... (Shift+Enter 換行)';
         chatInput.focus();
@@ -763,7 +826,81 @@ ${personaText}
 ${monologueNote}
 ${scenarioText}
 
-【Agent 行動準則】
+【Agent 行動準則】`;
+
+        // 🧠 快慢腦混合模式：若本次選擇高階模式、使用 /pro|/codex、或未設 API Key 但啟用高階代理
+        if (canRouteHighTier) {
+          const cleanQuestion = isExplicitProCmd
+            ? text.replace(/^\/(pro|codex)\s*/i, '').trim()
+            : text;
+
+          if (!cleanQuestion) {
+            chatContent.innerHTML = `${namePrefix}請在 <code>/pro</code> 後面輸入你想交給高階模型思考的問題喔～例如：<code>/pro 幫我比較這兩個架構的優缺點</code>`;
+            chatInput.style.display = 'block';
+            if (typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+            syncChatModeBar();
+            chatInput.disabled = false;
+            chatInput.focus();
+            isAIThinking = false;
+            if (typeof onThinkingChange === 'function') onThinkingChange(false);
+            bubbleKind = 'chat';
+            scheduleChatAutoHide();
+            return;
+          }
+
+          const agentLabel = getHighTierAgentLabel();
+          const targetAgentId = /^\/codex(\s|$)/i.test(text) ? 'codex' : (petState.settings?.highTierAgent || 'codex');
+          chatContent.innerHTML = `${namePrefix}🧠 正在委由 <b>${escapeHtml(agentLabel)}</b> 高階模型深度思考中... <button id="btn-cancel-high-tier" type="button" class="high-tier-cancel-btn">✕ 取消</button>`;
+          const cancelBtn = document.getElementById('btn-cancel-high-tier');
+          if (cancelBtn) {
+            cancelBtn.addEventListener('click', () => {
+              ipcRenderer.send('cli-agent-cancel');
+            });
+          }
+
+          const delegateRes = await ipcRenderer.invoke('cli-agent-delegate', {
+            agentId: targetAgentId,
+            userMessage: cleanQuestion,
+            personaInstruction: `${personaText}\n${scenarioText}`.trim(),
+            recentContext: sessionContext.slice(-6),
+            settings: petState.settings || {}
+          });
+
+          if (delegateRes && delegateRes.ok && delegateRes.text) {
+            sessionContext.push({ role: 'user', parts: [{ text: cleanQuestion }] });
+            sessionContext.push({ role: 'model', parts: [{ text: delegateRes.text }] });
+            trimSessionContext(sessionContext);
+
+            const sec = ((delegateRes.elapsedMs || 0) / 1000).toFixed(1);
+            const badgeHtml = `<div class="high-tier-badge">🧠 ${escapeHtml(delegateRes.agentName || agentLabel)} (${escapeHtml(delegateRes.model || 'Flagship')} • ${sec}s)</div>`;
+            lastRealReplyRaw = delegateRes.text;
+            const formattedHtml = badgeHtml + renderMarkdown(lastRealReplyRaw);
+            lastRealReply = formattedHtml;
+            chatContent.innerHTML = formattedHtml;
+            saveChatHistory('kiwi', `[高階模型:${delegateRes.agentName || agentLabel}] ${delegateRes.text}`);
+
+            kiwi.classList.add('jumping');
+            setTimeout(() => { kiwi.classList.remove('jumping'); }, 500);
+            if (typeof onSpeakBurst === 'function') onSpeakBurst(1800);
+          } else {
+            const errMsg = (delegateRes && delegateRes.error) ? delegateRes.error : '高階代理沒有回傳內容，請確認本機 CLI 登入狀態。';
+            chatContent.innerHTML = `${namePrefix}⚠️ ${escapeHtml(errMsg)}`;
+          }
+
+          chatInput.style.display = 'block';
+          if (typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+          syncChatModeBar();
+          chatInput.disabled = false;
+          chatInput.placeholder = '對話... (Shift+Enter 換行)';
+          chatInput.focus();
+          isAIThinking = false;
+          if (typeof onThinkingChange === 'function') onThinkingChange(false);
+          bubbleKind = 'chat';
+          scheduleChatAutoHide();
+          return;
+        }
+
+        const fullSysInstruction = `${sysInstruction}
 1. 你是一個具備自主規劃與執行能力的桌面寵物 Agent。面對主人的複雜需求（例如同時要記待辦、設定鬧鐘、更換飾品、讀取剪貼簿或查詢狀態），你可以自主規劃並分步驟呼叫工具來完成任務。
 2. 當需要操作或查詢系統資料時，必須優先呼叫系統提供的工具 (Tools)。
 3. 當主人詢問剪貼簿內容、要求讀取剪貼簿或依剪貼簿內容處理任務時，請優先呼叫 read_clipboard 工具。若工具回報權限未啟用，請依你的性格自然提醒主人可至右鍵「設定中心」開啟「允許讀取系統剪貼簿」權限。
@@ -821,7 +958,7 @@ ${scenarioText}
           const activeProvider = (petState.settings?.aiProvider || 'gemini').toLowerCase();
           const activeModel = petState.settings?.aiModel || 'gemini-3.5-flash-lite';
           const reqConfig = {
-            systemInstruction: sysInstruction,
+            systemInstruction: fullSysInstruction,
             tools: (activeTools && activeTools.length > 0) ? activeTools : undefined
           };
           if (activeProvider === 'gemini') {
@@ -1098,6 +1235,7 @@ ${scenarioText}
         // 重新啟用輸入框
         chatInput.style.display = 'block';
         if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+        syncChatModeBar();
         chatInput.disabled = false;
         chatInput.placeholder = '對話... (Shift+Enter 換行)';
         chatInput.focus();
@@ -1144,6 +1282,7 @@ ${scenarioText}
         }
         chatInput.style.display = 'block';
         if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+        syncChatModeBar();
         chatInput.disabled = false;
         chatInput.placeholder = '對話... (Shift+Enter 換行)';
         chatInput.focus();
@@ -1192,6 +1331,7 @@ ${scenarioText}
     if (typeof chatEscHint !== 'undefined' && chatEscHint) {
       chatEscHint.style.display = 'block';
     }
+    syncChatModeBar();
     chatInput.disabled = false;
     chatInput.placeholder = '對話... (Shift+Enter 換行)';
     chatInput.focus();
@@ -1224,6 +1364,7 @@ ${scenarioText}
     if (typeof chatEscHint !== 'undefined' && chatEscHint) {
       chatEscHint.style.display = 'block';
     }
+    syncChatModeBar();
     chatInput.disabled = false;
     chatInput.placeholder = '接續聊聊... (Shift+Enter 換行)';
     chatInput.focus();
@@ -1238,6 +1379,7 @@ ${scenarioText}
     openChatWithSeed,
     sendMessage,
     refreshAutoHideTimer,
+    refreshChatModeBar: syncChatModeBar,
     getIsAlarmActive: () => isAlarmActive,
     dismissAlarm
   };

@@ -140,6 +140,68 @@
           <div style="font-size: 11px; color: #666; margin-top: 5px;">* 控制 Gemini 內在思考鏈深度與 Agent 自主工具決策輪數上限。</div>
         </div>
       </div>
+
+      <div class="section" data-search-path="AI 助手 › 連線與模型" data-search-keywords="高階 模型 代理 委託 codex antigravity agy cli 快慢腦 混合 訂閱 免金鑰 high tier agent delegate pro">
+        <div class="section-title" style="display: flex; justify-content: space-between; align-items: center;">
+          <span>🧠 高階代理委託 / 快慢腦混合模式 (High-Tier CLI Agent)</span>
+          <span id="high-tier-detect-badge" class="quota-badge safe" style="font-size: 11px;">偵測中...</span>
+        </div>
+
+        <div class="control-group" style="margin-bottom: 10px;">
+          <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
+            <span style="font-weight: bold;">🧠 啟用高階代理模式（使用本機 CLI 旗艦模型）</span>
+            <input type="checkbox" id="setting-enableHighTierAgent" style="width: 18px; height: 18px; cursor: pointer;">
+          </label>
+          <div style="font-size: 11px; color: #666; margin-top: 4px;">
+            * 開啟後，對話框會出現「⚡ 日常快腦 / 🧠 高階思考」切換鈕（或隨時輸入 <code>/pro 問題</code>）。日常閒聊與桌寵工具走免費 API 快腦，遇到複雜問題一鍵交給本機訂閱的高階 CLI 模型，無 API Key 也能直接使用！
+          </div>
+        </div>
+
+        <div id="high-tier-options-group" style="transition: opacity 0.2s;">
+          <div class="control-group" style="margin-bottom: 10px;">
+            <label>高階 CLI 代理</label>
+            <div style="display: flex; gap: 8px; margin-top: 5px; align-items: center;">
+              <select id="setting-highTierAgent" style="flex: 1; padding: 6px; border-radius: 5px; border: 1px solid #ccc; min-width: 0;">
+                <option value="codex" selected>OpenAI Codex CLI（codex）</option>
+                <option value="antigravity">Antigravity CLI（agy）</option>
+              </select>
+              <button type="button" id="btn-detect-cli-agents" class="btn-secondary" style="flex-shrink: 0; white-space: nowrap; padding: 6px 10px; border-radius: 5px; font-size: 12px; cursor: pointer;">🔍 重新偵測</button>
+              <button type="button" id="btn-test-cli-agent" style="flex-shrink: 0; white-space: nowrap; padding: 6px 10px; background: #6366f1; color: white; border: none; border-radius: 5px; font-size: 12px; cursor: pointer;">🧪 測試委託</button>
+            </div>
+            <div id="high-tier-test-status" style="display: none; margin-top: 8px; font-size: 11.5px; padding: 6px 10px; border-radius: 6px;"></div>
+          </div>
+
+          <div class="control-group" style="margin-bottom: 10px;">
+            <label>推理強度 (Reasoning Effort)</label>
+            <select id="setting-highTierEffort" style="width: 100%; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; margin-top: 4px;">
+              <option value="low">Low（較快回應，適合一般高階問答）</option>
+              <option value="medium" selected>Medium（平衡速度與深度，預設）</option>
+              <option value="high">High（深度推理，適合架構與複雜分析）</option>
+            </select>
+          </div>
+
+          <div class="control-group" style="margin-bottom: 10px;">
+            <label>指定模型名稱（選填）</label>
+            <input type="text" id="setting-highTierModel" placeholder="留空則自動使用該 CLI 帳號的預設最新旗艦模型" style="width: 100%; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; margin-top: 4px; font-family: inherit; font-size: 12px;">
+          </div>
+
+          <div class="control-group" style="margin-bottom: 10px;">
+            <label>沙盒安全權限</label>
+            <select id="setting-highTierSandbox" style="width: 100%; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; margin-top: 4px;">
+              <option value="read-only" selected>🔒 唯讀安全模式（推薦，僅回答與分析，不改動檔案）</option>
+              <option value="workspace-write">🛠️ 允許修改工作目錄（適合授權改檔或生圖任務）</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label>預設工作目錄（選填）</label>
+            <div style="display: flex; gap: 8px; margin-top: 4px; align-items: center;">
+              <input type="text" id="setting-highTierWorkdir" placeholder="留空則使用安全暫存目錄（不接觸個人檔案）" style="flex: 1; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; font-family: inherit; font-size: 12px;">
+              <button type="button" id="btn-pick-high-tier-workdir" class="btn-secondary" style="flex-shrink: 0; white-space: nowrap; padding: 6px 10px; border-radius: 5px; font-size: 12px; cursor: pointer;">📁 瀏覽</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- 子分頁 2：用量與配額 -->

@@ -229,6 +229,7 @@ ipcRenderer.on('settings-closed', () => {
 });
 
 let refreshChatAutoHide = null;
+let refreshChatModeBar = null;
 let refreshMonologueSchedule = null;
 
 // 監聽設定更新
@@ -238,6 +239,7 @@ ipcRenderer.on('update-settings', (event, newSettings) => {
   savePetState();
   initAI();
   if (typeof refreshChatAutoHide === 'function') refreshChatAutoHide();
+  if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
   if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
   if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
@@ -248,6 +250,7 @@ ipcRenderer.on('preview-settings', (event, newSettings) => {
   applySettings(petState.settings);
   initAI();
   if (typeof refreshChatAutoHide === 'function') refreshChatAutoHide();
+  if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
   if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
   if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
@@ -518,7 +521,7 @@ const physicsCtx = {
 physics.initDragging(physicsCtx);
 
 const chat = require('./modules/chat');
-const { showTempBubble, showAlarmBubble, updateAlarmDialogue, openChat, openChatWithSeed, sendMessage, refreshAutoHideTimer, getIsAlarmActive, dismissAlarm } = chat.init({
+const { showTempBubble, showAlarmBubble, updateAlarmDialogue, openChat, openChatWithSeed, sendMessage, refreshAutoHideTimer, refreshChatModeBar: syncChatModeBarFn, getIsAlarmActive, dismissAlarm } = chat.init({
   chatBubble, chatContent, chatClose, chatClear, chatInput, chatEscHint, customMenu,
   kiwi, kiwiAccessory, namePrefix: '<span style="color: #c97a2e; font-weight: 900;">Wiki Wiki：</span>',
   petState, savePetState, loadPetState, applyOutfitPos,
@@ -535,6 +538,7 @@ const { showTempBubble, showAlarmBubble, updateAlarmDialogue, openChat, openChat
   onSpeakBurst: (ms) => { if (spriteAnimatorRef) spriteAnimatorRef.triggerSpeakBurst(ms); }
 });
 refreshChatAutoHide = refreshAutoHideTimer;
+refreshChatModeBar = syncChatModeBarFn;
 physicsCtx.openChat = openChat;
 physicsCtx.getIsAlarmActive = getIsAlarmActive;
 physicsCtx.dismissAlarm = dismissAlarm;
