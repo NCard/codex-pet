@@ -66,7 +66,7 @@ class StateManager {
     }
   }
 
-  saveChatHistory(role, message) {
+  saveChatHistory(role, message, meta = {}) {
     let history = [];
     try {
       if (fs.existsSync(historyPath)) {
@@ -84,11 +84,20 @@ class StateManager {
       console.error('Failed to read history:', e);
     }
 
-    history.push({
+    const entry = {
       role,
       message,
-      timestamp: new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })
-    });
+      timestamp: new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }),
+      createdAt: Date.now()
+    };
+    if (meta && typeof meta === 'object') {
+      if (meta.sessionId) entry.sessionId = meta.sessionId;
+      if (meta.category) entry.category = meta.category;
+      if (meta.model) entry.model = meta.model;
+      if (meta.agentName) entry.agentName = meta.agentName;
+    }
+
+    history.push(entry);
 
     try {
       const jsonStr = JSON.stringify(history, null, 2);

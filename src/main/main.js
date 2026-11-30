@@ -504,8 +504,10 @@ app.whenReady().then(() => {
     }
     historyWin = new BrowserWindow({
       icon: path.join(__dirname, '../../assets/images/kiwi.png'),
-      width: 600,
-      height: 800,
+      width: 880,
+      height: 720,
+      minWidth: 560,
+      minHeight: 500,
       title: 'Wiki Wiki 歷史對話紀錄',
       show: false,
       webPreferences: {

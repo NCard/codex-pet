@@ -5,6 +5,8 @@ const contentEl = document.getElementById('inspector-content');
 const metaTimeEl = document.getElementById('meta-time');
 const metaCharsEl = document.getElementById('meta-chars');
 const copyAllBtn = document.getElementById('btn-copy-all');
+const copyLatestBtn = document.getElementById('btn-copy-latest');
+const bodyEl = document.querySelector('.inspector-body');
 
 const reasoningContainer = document.getElementById('inspector-reasoning');
 const reasoningLevelBadge = document.getElementById('reasoning-level-badge');
@@ -13,6 +15,7 @@ const reasoningMeta = document.getElementById('reasoning-meta');
 const reasoningBody = document.getElementById('reasoning-body');
 
 let currentRawText = '';
+let currentThreadCopyText = '';
 
 function escapeHtml(str) {
   if (typeof str !== 'string') str = String(str || '');
@@ -127,14 +130,99 @@ function renderReasoning(trajectory = {}) {
   reasoningBody.innerHTML = html;
 }
 
+function formatTurnTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function getTurnBadgeHtml(turn) {
+  if (turn.role !== 'kiwi') return '';
+  if (turn.category === 'pro') {
+    const label = turn.agentName ? `✨ ${turn.agentName} 深度思考` : '✨ 深度思考';
+    return `<span class="inspector-turn-badge badge-pro">${escapeHtml(label)}</span>`;
+  }
+  if (turn.category === 'command') {
+    return '<span class="inspector-turn-badge badge-command">⚡ 指令</span>';
+  }
+  return '<span class="inspector-turn-badge badge-ai">🤖 AI</span>';
+}
+
+function renderConversationTurns(turns, isRunning) {
+  const parts = ['<div class="inspector-thread">'];
+  turns.forEach((turn) => {
+    const isKiwi = turn.role === 'kiwi';
+    const avatarHtml = isKiwi
+      ? '<div class="inspector-turn-avatar"><img src="../../../assets/images/kiwi.png" alt="Wiki Wiki" /></div>'
+      : '<div class="inspector-turn-avatar">👤</div>';
+    const sender = isKiwi ? 'Wiki Wiki' : '你';
+    const badgeHtml = getTurnBadgeHtml(turn);
+    const timeStr = formatTurnTime(turn.timestamp);
+    const bodyHtml = isKiwi
+      ? renderMarkdown(turn.text || '')
+      : escapeHtml(turn.text || '').replace(/\n/g, '<br/>');
+
+    parts.push(`
+      <div class="inspector-turn ${isKiwi ? 'kiwi' : 'user'}">
+        ${avatarHtml}
+        <div class="inspector-turn-bubble">
+          <div class="inspector-turn-header">
+            <span class="inspector-turn-sender">${sender}</span>
+            ${badgeHtml}
+            ${timeStr ? `<span class="inspector-turn-time">${escapeHtml(timeStr)}</span>` : ''}
+          </div>
+          <div class="inspector-turn-body">${bodyHtml}</div>
+        </div>
+      </div>
+    `);
+  });
+
+  if (isRunning) {
+    parts.push(`
+      <div class="inspector-turn kiwi">
+        <div class="inspector-turn-avatar"><img src="../../../assets/images/kiwi_thinking.png" alt="Thinking" /></div>
+        <div class="inspector-turn-bubble">
+          <div class="inspector-turn-header">
+            <span class="inspector-turn-sender">Wiki Wiki</span>
+            <span class="inspector-turn-badge badge-ai">思考中</span>
+          </div>
+          <div class="live-streaming-placeholder" style="padding: 4px 0;"><span class="pulse-dot"></span> 正在思考與整理回覆，完成後將即時顯示於此...</div>
+        </div>
+      </div>
+    `);
+  }
+
+  parts.push('</div>');
+  return parts.join('');
+}
+
 function updateInspector(data = {}) {
   currentRawText = data.content || '';
+  const turns = Array.isArray(data.conversationTurns) ? data.conversationTurns : [];
   const trajectory = data.reasoningTrajectory;
+  const isRunning = Boolean(trajectory && trajectory.status === 'running');
+
+  if (turns.length > 0) {
+    currentThreadCopyText = turns
+      .map((t) => `${t.role === 'kiwi' ? 'Wiki Wiki' : '你'}：${t.text || ''}`)
+      .join('\n\n');
+    const lastKiwi = [...turns].reverse().find((t) => t.role === 'kiwi');
+    if (lastKiwi && !currentRawText) {
+      currentRawText = lastKiwi.text || '';
+    }
+  } else {
+    currentThreadCopyText = currentRawText;
+  }
 
   if (contentEl) {
-    if (currentRawText) {
+    if (turns.length > 0) {
+      contentEl.innerHTML = renderConversationTurns(turns, isRunning);
+      if (bodyEl) {
+        bodyEl.scrollTop = bodyEl.scrollHeight;
+      }
+    } else if (currentRawText) {
       contentEl.innerHTML = renderMarkdown(currentRawText);
-    } else if (trajectory && trajectory.status === 'running') {
+    } else if (isRunning) {
       contentEl.innerHTML = '<div class="live-streaming-placeholder"><span class="pulse-dot"></span> 奇異鳥正在思考與執行工具中，結果將即時呈現在此...</div>';
     } else {
       contentEl.innerHTML = '<div style="color: #94a3b8; font-style: italic;">目前無回覆內容</div>';
@@ -142,11 +230,15 @@ function updateInspector(data = {}) {
   }
 
   if (metaCharsEl) {
-    metaCharsEl.innerText = `${currentRawText.length} 字元`;
+    if (turns.length > 0) {
+      metaCharsEl.innerText = `本次上下文共 ${turns.length} 則對話 • ${currentThreadCopyText.length} 字元`;
+    } else {
+      metaCharsEl.innerText = `${currentRawText.length} 字元`;
+    }
   }
 
   if (metaTimeEl) {
-    if (trajectory && trajectory.status === 'running') {
+    if (isRunning) {
       metaTimeEl.innerText = '即時同步中';
     } else {
       const timeStr = data.timestamp ? new Date(data.timestamp).toLocaleTimeString() : new Date().toLocaleTimeString();
@@ -167,11 +259,12 @@ ipcRenderer.on('set-inspector-data', (event, data) => {
   updateInspector(data);
 });
 
-// 複製全部內容
+// 複製整段對話
 if (copyAllBtn) {
   copyAllBtn.addEventListener('click', () => {
-    if (!currentRawText) return;
-    clipboard.writeText(currentRawText);
+    const payload = currentThreadCopyText || currentRawText;
+    if (!payload) return;
+    clipboard.writeText(payload);
     const originText = copyAllBtn.innerHTML;
     copyAllBtn.innerHTML = '✅ 已複製！';
     copyAllBtn.style.background = '#16a34a';
@@ -180,6 +273,19 @@ if (copyAllBtn) {
       copyAllBtn.innerHTML = originText;
       copyAllBtn.style.background = '#0284c7';
       copyAllBtn.style.borderColor = '#0284c7';
+    }, 1500);
+  });
+}
+
+// 複製最新一則回覆
+if (copyLatestBtn) {
+  copyLatestBtn.addEventListener('click', () => {
+    if (!currentRawText) return;
+    clipboard.writeText(currentRawText);
+    const originText = copyLatestBtn.innerHTML;
+    copyLatestBtn.innerHTML = '✅ 已複製！';
+    setTimeout(() => {
+      copyLatestBtn.innerHTML = originText;
     }, 1500);
   });
 }

@@ -531,7 +531,7 @@ const { showTempBubble, showAlarmBubble, updateAlarmDialogue, openChat, openChat
   getMcpClient: () => mcpClient,
   getGeminiTools: () => geminiTools,
   crypto,
-  saveChatHistory: (role, message) => stateManager.saveChatHistory(role, message),
+  saveChatHistory: (role, message, meta) => stateManager.saveChatHistory(role, message, meta),
   clearChatHistory: () => stateManager.clearChatHistory(),
   resetIdle, ipcRenderer,
   onThinkingChange: (val) => { if (spriteAnimatorRef) spriteAnimatorRef.setThinking(val); },

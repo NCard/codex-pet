@@ -12,12 +12,49 @@ let currentAlarmDismissCallback = null;
 let pomodoroTimer = null;
 
 let sessionContext = [];
+let currentSessionId = '';
+let currentSessionTurns = [];
 let lastInteractionTime = 0;
 let lastRealReply = '';
 let lastRealReplyRaw = '';
 let lastReasoningTrajectory = null;
 let pendingMonologueContext = '';
 const MAX_HISTORY_MESSAGES = 20;
+
+function createSessionId(prefix = 'ctx') {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function resetActiveSession() {
+  sessionContext = [];
+  currentSessionId = '';
+  currentSessionTurns = [];
+  lastRealReply = '';
+  lastRealReplyRaw = '';
+  lastReasoningTrajectory = null;
+  pendingMonologueContext = '';
+}
+
+function ensureActiveSessionId() {
+  if (!currentSessionId) {
+    currentSessionId = createSessionId('ctx');
+  }
+  return currentSessionId;
+}
+
+function pushSessionTurn(turn) {
+  currentSessionTurns.push({
+    role: turn.role,
+    text: String(turn.text || ''),
+    timestamp: turn.timestamp || Date.now(),
+    category: turn.category || 'ai',
+    model: turn.model || '',
+    agentName: turn.agentName || ''
+  });
+  if (currentSessionTurns.length > MAX_HISTORY_MESSAGES * 2) {
+    currentSessionTurns.shift();
+  }
+}
 
 function getThinkingStepLimit(thinkingLevel) {
   switch (thinkingLevel) {
@@ -355,8 +392,10 @@ function init({
     chatExpandBtn.addEventListener('click', () => {
       const textToInspect = lastRealReplyRaw || chatContent.innerText || '';
       ipcRenderer.send('open-inspector', {
-        title: 'Agent 回覆檢閱板',
+        title: 'Wiki Wiki 對話展開檢閱',
         content: textToInspect,
+        sessionId: currentSessionId,
+        conversationTurns: currentSessionTurns.slice(),
         reasoningTrajectory: lastReasoningTrajectory,
         timestamp: Date.now()
       });
@@ -393,10 +432,7 @@ function init({
 
   if (chatClear) {
     chatClear.addEventListener('click', () => {
-      sessionContext = [];
-      lastRealReply = '';
-      lastRealReplyRaw = '';
-      pendingMonologueContext = '';
+      resetActiveSession();
       chatContent.innerHTML = `${namePrefix}${getDialogue('system', 'clearChat')}`;
       if (bubbleKind === 'chat') {
         scheduleChatAutoHide();
@@ -629,8 +665,21 @@ function init({
     chatBubble.style.display = 'block';
     chatContent.innerHTML = `${namePrefix}${getDialogue('system', 'thinking')}`;
     
-    // 儲存使用者對話
-    saveChatHistory('user', text);
+    // 指令模式與上下文逾時檢查（先決定本次的 sessionId 與分類，再寫入對話紀錄）
+    const nowBeforeSend = Date.now();
+    const timeoutMinsBeforeSend = petState.settings.contextTimeout !== undefined ? petState.settings.contextTimeout : 5;
+    if (!isOtherSlashCmd && timeoutMinsBeforeSend > 0 && lastInteractionTime > 0 && nowBeforeSend - lastInteractionTime > timeoutMinsBeforeSend * 60 * 1000) {
+      resetActiveSession();
+    }
+
+    const turnCategory = isOtherSlashCmd ? 'command' : (canRouteHighTier ? 'pro' : 'ai');
+    const turnSessionId = isOtherSlashCmd ? createSessionId('cmd') : ensureActiveSessionId();
+
+    // 儲存使用者對話（帶入上下文 sessionId 與 AI / 非 AI 分類）
+    saveChatHistory('user', text, { sessionId: turnSessionId, category: turnCategory });
+    if (!isOtherSlashCmd) {
+      pushSessionTurn({ role: 'user', text, timestamp: nowBeforeSend, category: turnCategory });
+    }
       
       // 指令模式判斷（/pro 與 /codex 交由下方高階代理路由處理）
       if (isOtherSlashCmd) {
@@ -746,14 +795,16 @@ function init({
           }
         } else if (cmd === '/clear') {
           clearChatHistory();
+          resetActiveSession();
           reply = '咻！💨 已經幫你把歷史紀錄清得乾乾淨淨啦！';
         } else {
           reply = '這是什麼奇怪的指令呀？Wiki Wiki 聽不懂 (歪頭)<br>試試看 /help 吧！';
         }
         
         lastRealReply = reply;
+        lastRealReplyRaw = reply.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
         chatContent.innerHTML = `${namePrefix}${reply}`;
-        saveChatHistory('kiwi', reply);
+        saveChatHistory('kiwi', reply, { sessionId: turnSessionId, category: 'command' });
         
         chatInput.style.display = 'block';
         if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
@@ -772,14 +823,8 @@ function init({
         return;
       }
       
-      // 判斷是否逾時重置上下文
-      const now = Date.now();
-      const timeoutMins = petState.settings.contextTimeout !== undefined ? petState.settings.contextTimeout : 5;
-      if (timeoutMins > 0 && now - lastInteractionTime > timeoutMins * 60 * 1000) {
-        sessionContext = [];
-        lastRealReply = '';
-      }
-      lastInteractionTime = now;
+      // 更新最後互動時間
+      lastInteractionTime = Date.now();
       const contextLengthBeforeTurn = sessionContext.length;
 
       let currentTrajectory = null;
@@ -787,8 +832,10 @@ function init({
         if (!ipcRenderer || typeof ipcRenderer.send !== 'function') return;
         try {
           ipcRenderer.send('update-inspector-live', {
-            title: 'Agent 回覆檢閱板',
+            title: 'Wiki Wiki 對話展開檢閱',
             content: content || lastRealReplyRaw || '',
+            sessionId: currentSessionId,
+            conversationTurns: currentSessionTurns.slice(),
             reasoningTrajectory: lastReasoningTrajectory,
             timestamp: Date.now()
           });
@@ -874,7 +921,21 @@ ${scenarioText}
             const formattedHtml = badgeHtml + renderMarkdown(lastRealReplyRaw);
             lastRealReply = formattedHtml;
             chatContent.innerHTML = formattedHtml;
-            saveChatHistory('kiwi', `[高階模型:${delegateRes.agentName || agentLabel}] ${delegateRes.text}`);
+            pushSessionTurn({
+              role: 'kiwi',
+              text: delegateRes.text,
+              timestamp: Date.now(),
+              category: 'pro',
+              model: delegateRes.model || '',
+              agentName: delegateRes.agentName || agentLabel
+            });
+            saveChatHistory('kiwi', delegateRes.text, {
+              sessionId: turnSessionId,
+              category: 'pro',
+              model: delegateRes.model || '',
+              agentName: delegateRes.agentName || agentLabel
+            });
+            broadcastLiveInspector(delegateRes.text);
 
             kiwi.classList.add('jumping');
             setTimeout(() => { kiwi.classList.remove('jumping'); }, 500);
@@ -1238,7 +1299,20 @@ ${scenarioText}
         chatContent.innerHTML = formattedHtml;
         
         // 儲存奇異鳥回答
-        saveChatHistory('kiwi', finalResponseText || "");
+        const activeModelForLog = petState.settings?.aiModel || 'gemini-3.5-flash-lite';
+        pushSessionTurn({
+          role: 'kiwi',
+          text: finalResponseText || '',
+          timestamp: Date.now(),
+          category: 'ai',
+          model: activeModelForLog
+        });
+        saveChatHistory('kiwi', finalResponseText || '', {
+          sessionId: turnSessionId,
+          category: 'ai',
+          model: activeModelForLog
+        });
+        broadcastLiveInspector(finalResponseText || '');
         
         // 重新啟用輸入框
         chatInput.style.display = 'block';
@@ -1322,7 +1396,7 @@ ${scenarioText}
     // Check if memory has expired
     const timeoutMins = petState.settings.contextTimeout !== undefined ? petState.settings.contextTimeout : 5;
     if (timeoutMins > 0 && now - lastInteractionTime > timeoutMins * 60 * 1000) {
-      sessionContext = [];
+      resetActiveSession();
     } else if (sessionContext.length > 0) {
       hasMemory = true;
     }
