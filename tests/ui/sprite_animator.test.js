@@ -69,7 +69,7 @@ describe('Sprite Animator & Japanese Picture-Book Assets UI Tests', () => {
     jest.useRealTimers();
   });
 
-  test('all 13 sprite asset files referenced by SPRITE_ASSETS must exist on disk', () => {
+  test('all 14 sprite asset files referenced by SPRITE_ASSETS must exist on disk', () => {
     const imagesDir = path.resolve(__dirname, '../../assets/images');
     Object.values(spriteAnimator.SPRITE_ASSETS).forEach((relPath) => {
       const fileName = path.basename(relPath);
@@ -239,5 +239,27 @@ describe('Sprite Animator & Japanese Picture-Book Assets UI Tests', () => {
     petState.settings.enableCpuSweat = true;
     controller.tick(true);
     expect(controller.getCurrentState()).toBe('tired');
+  });
+
+  test('triggers occasional curious head-tilt reaction during idle and supports curious pose preview', () => {
+    // Manual pose preview works immediately
+    controller.triggerPosePreview('curious', 1500);
+    expect(controller.getCurrentSpriteKey()).toBe('curious');
+    jest.advanceTimersByTime(1600);
+    expect(controller.getCurrentSpriteKey()).toBe('idle');
+
+    // Occasional idle curious head-tilt triggers within IDLE_CURIOUS_MAX_MS and returns to idle
+    let sawCurious = false;
+    for (let i = 0; i < 420; i++) {
+      jest.advanceTimersByTime(100);
+      if (controller.getCurrentSpriteKey() === 'curious') {
+        sawCurious = true;
+        break;
+      }
+    }
+    expect(sawCurious).toBe(true);
+
+    jest.advanceTimersByTime(spriteAnimator.IDLE_CURIOUS_DURATION_MS + 200);
+    expect(['idle', 'blink']).toContain(controller.getCurrentSpriteKey());
   });
 });

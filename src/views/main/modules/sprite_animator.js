@@ -1,12 +1,13 @@
 /**
  * Wiki Wiki 統一精靈圖動畫狀態機 (sprite_animator.js)
- * 管理日系繪本感 13 張動作幀切換、自動眨眼、2 幀邁步走路、2 幀啄食、
+ * 管理日系繪本感 14 張動作幀切換、自動眨眼、日常好奇歪頭、2 幀邁步走路、2 幀啄食、
  * AI 思考托喙、說話嘴型、一體化睡姿與動態接地陰影。
  */
 
 const SPRITE_ASSETS = {
   idle: '../../../assets/images/kiwi.png',
   blink: '../../../assets/images/kiwi_blink.png',
+  curious: '../../../assets/images/kiwi_curious.png',
   talk: '../../../assets/images/kiwi_talk.png',
   walk1: '../../../assets/images/kiwi_walk1.png',
   walk2: '../../../assets/images/kiwi_walk2.png',
@@ -37,6 +38,9 @@ const CPU_SWEAT_DURATION_MS = 6000;
 const CPU_SWEAT_COOLDOWN_MS = 55000;
 const CPU_RECOVERY_HYSTERESIS_MS = 15000;
 const POST_DIALOGUE_GRACE_MS = 4000;
+const IDLE_CURIOUS_MIN_MS = 18000;
+const IDLE_CURIOUS_MAX_MS = 38000;
+const IDLE_CURIOUS_DURATION_MS = 2400;
 
 function init({
   kiwiImg,
@@ -69,6 +73,9 @@ function init({
   let isBlinking = false;
   let blinkScheduleTimer = null;
   let blinkEndTimer = null;
+  let isCurious = false;
+  let curiousScheduleTimer = null;
+  let curiousEndTimer = null;
   let walkStepIndex = 0;
   let eatFrameIndex = 0;
   let happyFrameIndex = 0;
@@ -210,6 +217,15 @@ function init({
     applyShadowState(state);
     syncTiredEffects(state);
 
+    // 離開 idle 時立即取消日常歪頭狀態，避免切換其他動作後殘留
+    if (state !== 'idle' && isCurious) {
+      isCurious = false;
+      if (curiousEndTimer) {
+        clearTimeout(curiousEndTimer);
+        curiousEndTimer = null;
+      }
+    }
+
     if (previewPose && SPRITE_ASSETS[previewPose]) {
       applySprite(previewPose);
       return;
@@ -286,7 +302,11 @@ function init({
       return;
     }
 
-    // Idle 待機：支援定時自然眨眼
+    // Idle 待機：支援定時自然眨眼與偶發好奇歪頭反應
+    if (animOn && isCurious) {
+      applySprite('curious');
+      return;
+    }
     applySprite(animOn && isBlinking ? 'blink' : 'idle');
   }
 
@@ -296,7 +316,7 @@ function init({
     const delay = 3000 + Math.round(Math.random() * 2800);
     blinkScheduleTimer = setTimeout(() => {
       if (isDestroyed) return;
-      if (currentVisualState === 'idle' && isSpriteAnimEnabled()) {
+      if (currentVisualState === 'idle' && isSpriteAnimEnabled() && !isCurious) {
         isBlinking = true;
         tick(true);
         if (blinkEndTimer) clearTimeout(blinkEndTimer);
@@ -306,6 +326,28 @@ function init({
         }, 150);
       }
       scheduleNextBlink();
+    }, delay);
+  }
+
+  function scheduleNextCurious() {
+    if (curiousScheduleTimer) clearTimeout(curiousScheduleTimer);
+    if (isDestroyed) return;
+    const span = IDLE_CURIOUS_MAX_MS - IDLE_CURIOUS_MIN_MS;
+    const delay = IDLE_CURIOUS_MIN_MS + Math.round(Math.random() * span);
+    curiousScheduleTimer = setTimeout(() => {
+      if (isDestroyed) return;
+      if (currentVisualState === 'idle' && isSpriteAnimEnabled() && !previewPose) {
+        isCurious = true;
+        isBlinking = false;
+        tick(true);
+        if (curiousEndTimer) clearTimeout(curiousEndTimer);
+        curiousEndTimer = setTimeout(() => {
+          isCurious = false;
+          curiousEndTimer = null;
+          tick(true);
+        }, IDLE_CURIOUS_DURATION_MS);
+      }
+      scheduleNextCurious();
     }, delay);
   }
 
@@ -346,6 +388,7 @@ function init({
   // 每 90ms 輕量同步一次狀態機（零 DOM 重排，僅在圖片 key 變化時更新 src）
   const loopInterval = setInterval(() => tick(false), 90);
   scheduleNextBlink();
+  scheduleNextCurious();
   tick(true);
 
   return {
@@ -360,6 +403,8 @@ function init({
       clearInterval(loopInterval);
       if (blinkScheduleTimer) clearTimeout(blinkScheduleTimer);
       if (blinkEndTimer) clearTimeout(blinkEndTimer);
+      if (curiousScheduleTimer) clearTimeout(curiousScheduleTimer);
+      if (curiousEndTimer) clearTimeout(curiousEndTimer);
       if (previewTimer) clearTimeout(previewTimer);
     }
   };
@@ -371,5 +416,8 @@ module.exports = {
   CPU_SWEAT_DURATION_MS,
   CPU_SWEAT_COOLDOWN_MS,
   POST_DIALOGUE_GRACE_MS,
+  IDLE_CURIOUS_MIN_MS,
+  IDLE_CURIOUS_MAX_MS,
+  IDLE_CURIOUS_DURATION_MS,
   init
 };
