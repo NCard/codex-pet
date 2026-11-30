@@ -21,6 +21,7 @@ const defaultSettings = {
   petScale: 180,
   enablePetShadow: true,
   enableSpriteAnim: true,
+  keepAboveFullscreen: true,
   enableWandering: true,
   wanderFrequency: 'normal',
   wanderSpeed: 2.5,
@@ -90,6 +91,7 @@ const els = {
   petScale: document.getElementById('setting-petScale'),
   enablePetShadow: document.getElementById('setting-enablePetShadow'),
   enableSpriteAnim: document.getElementById('setting-enableSpriteAnim'),
+  keepAboveFullscreen: document.getElementById('setting-keepAboveFullscreen'),
   enableWandering: document.getElementById('setting-enableWandering'),
   wanderFrequency: document.getElementById('setting-wanderFrequency'),
   wanderSpeed: document.getElementById('setting-wanderSpeed'),
@@ -332,6 +334,9 @@ function initUI() {
   }
   if (els.enableSpriteAnim) {
     els.enableSpriteAnim.checked = s.enableSpriteAnim !== undefined ? Boolean(s.enableSpriteAnim) : defaultSettings.enableSpriteAnim;
+  }
+  if (els.keepAboveFullscreen) {
+    els.keepAboveFullscreen.checked = s.keepAboveFullscreen !== undefined ? Boolean(s.keepAboveFullscreen) : defaultSettings.keepAboveFullscreen;
   }
   if (els.enableWandering) {
     els.enableWandering.checked = s.enableWandering !== undefined ? Boolean(s.enableWandering) : defaultSettings.enableWandering;
@@ -1339,6 +1344,7 @@ function checkDirty() {
     current.petScale !== (s.petScale ?? defaultSettings.petScale) ||
     current.enablePetShadow !== (s.enablePetShadow ?? defaultSettings.enablePetShadow) ||
     current.enableSpriteAnim !== (s.enableSpriteAnim ?? defaultSettings.enableSpriteAnim) ||
+    current.keepAboveFullscreen !== (s.keepAboveFullscreen ?? defaultSettings.keepAboveFullscreen) ||
     current.enableWandering !== (s.enableWandering ?? defaultSettings.enableWandering) ||
     current.wanderFrequency !== (s.wanderFrequency ?? defaultSettings.wanderFrequency) ||
     current.wanderSpeed !== (s.wanderSpeed ?? defaultSettings.wanderSpeed) ||
@@ -1400,6 +1406,7 @@ function getFormValues() {
     petScale: els.petScale ? parseInt(els.petScale.value, 10) : defaultSettings.petScale,
     enablePetShadow: els.enablePetShadow ? Boolean(els.enablePetShadow.checked) : defaultSettings.enablePetShadow,
     enableSpriteAnim: els.enableSpriteAnim ? Boolean(els.enableSpriteAnim.checked) : defaultSettings.enableSpriteAnim,
+    keepAboveFullscreen: els.keepAboveFullscreen ? Boolean(els.keepAboveFullscreen.checked) : defaultSettings.keepAboveFullscreen,
     enableWandering: els.enableWandering ? Boolean(els.enableWandering.checked) : defaultSettings.enableWandering,
     wanderFrequency: els.wanderFrequency ? els.wanderFrequency.value : defaultSettings.wanderFrequency,
     wanderSpeed: els.wanderSpeed ? parseFloat(els.wanderSpeed.value) : defaultSettings.wanderSpeed,
@@ -1732,6 +1739,11 @@ els.enablePetShadow?.addEventListener('change', () => {
 });
 
 els.enableSpriteAnim?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.keepAboveFullscreen?.addEventListener('change', () => {
   checkDirty();
   previewBroadcast();
 });

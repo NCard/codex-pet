@@ -92,6 +92,41 @@ let splashWindow = null;
 const SPLASH_MIN_MS = 500; // Splash 最短顯示時間
 let splashShownAt = 0;
 let mainReady = false;
+let keepAboveFullscreenEnabled = true;
+let topmostGuardTimer = null;
+
+function applyMainWindowTopmost(forceMoveTop = false) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    if (keepAboveFullscreenEnabled) {
+      mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
+      mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+      if (forceMoveTop && mainWindow.isVisible()) {
+        // 若焦點不在 Wiki Wiki 自己的子視窗（例如切到遠端桌面或全螢幕瀏覽器），將主視窗推回最上層且不搶焦點
+        const focusedWin = BrowserWindow.getFocusedWindow();
+        const isOwnSubWindowFocused = Boolean(focusedWin && focusedWin !== mainWindow);
+        if (!isOwnSubWindowFocused && typeof mainWindow.moveTop === 'function') {
+          mainWindow.moveTop();
+        }
+      }
+    } else {
+      mainWindow.setAlwaysOnTop(true, 'normal');
+      mainWindow.setVisibleOnAllWorkspaces(false);
+    }
+  } catch (_) {}
+}
+
+function startTopmostGuard() {
+  if (topmostGuardTimer) {
+    clearInterval(topmostGuardTimer);
+    topmostGuardTimer = null;
+  }
+  topmostGuardTimer = setInterval(() => {
+    if (keepAboveFullscreenEnabled) {
+      applyMainWindowTopmost(true);
+    }
+  }, 1800);
+}
 
 function createSplashWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
@@ -126,6 +161,7 @@ function closeSplashAndShowMain() {
     }
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.show();
+      applyMainWindowTopmost(true);
     }
   }, remaining);
 }
@@ -162,6 +198,22 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false
+    }
+  });
+
+  keepAboveFullscreenEnabled = savedSettings.keepAboveFullscreen !== false;
+  applyMainWindowTopmost(false);
+  startTopmostGuard();
+
+  mainWindow.on('show', () => applyMainWindowTopmost(true));
+  mainWindow.on('blur', () => {
+    if (!keepAboveFullscreenEnabled) return;
+    setTimeout(() => applyMainWindowTopmost(true), 120);
+  });
+  mainWindow.on('closed', () => {
+    if (topmostGuardTimer) {
+      clearInterval(topmostGuardTimer);
+      topmostGuardTimer = null;
     }
   });
 
@@ -397,7 +449,7 @@ app.whenReady().then(() => {
     });
 
     contextMenuWin.loadFile(path.join(__dirname, '../views/context_menu/menu.html'));
-    contextMenuWin.setAlwaysOnTop(true, 'pop-up-menu');
+    contextMenuWin.setAlwaysOnTop(true, 'screen-saver', 2);
 
     contextMenuWin.once('ready-to-show', () => {
       contextMenuReady = true;
@@ -775,11 +827,19 @@ app.whenReady().then(() => {
   });
 
   ipcMain.on('settings-changed', (event, settingsData) => {
+    if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
+      keepAboveFullscreenEnabled = Boolean(settingsData.keepAboveFullscreen);
+      applyMainWindowTopmost(true);
+    }
     registerGlobalShortcut();
     if (mainWindow) mainWindow.webContents.send('update-settings', settingsData);
   });
 
   ipcMain.on('settings-preview', (event, settingsData) => {
+    if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
+      keepAboveFullscreenEnabled = Boolean(settingsData.keepAboveFullscreen);
+      applyMainWindowTopmost(true);
+    }
     if (mainWindow) mainWindow.webContents.send('preview-settings', settingsData);
   });
 
@@ -1024,6 +1084,10 @@ ipcMain.on('cli-agent-cancel', () => {
 });
 
 app.on('will-quit', () => {
+  if (topmostGuardTimer) {
+    clearInterval(topmostGuardTimer);
+    topmostGuardTimer = null;
+  }
   cliAgentDelegator.cancelCurrentTask();
   globalShortcut.unregisterAll();
   if (!app.isPackaged) {
