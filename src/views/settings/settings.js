@@ -1437,6 +1437,11 @@ function getFormValues() {
     highTierModel: els.highTierModel ? els.highTierModel.value.trim() : defaultSettings.highTierModel,
     highTierSandbox: els.highTierSandbox ? els.highTierSandbox.value : defaultSettings.highTierSandbox,
     highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : defaultSettings.highTierWorkdir,
+    highTierRecentWorkdirs: (() => {
+      const cur = els.highTierWorkdir ? els.highTierWorkdir.value.trim() : '';
+      const prev = Array.isArray(petState.settings?.highTierRecentWorkdirs) ? petState.settings.highTierRecentWorkdirs : [];
+      return [...new Set([cur, ...prev].filter(Boolean))].slice(0, 5);
+    })(),
     aiScenario: els.aiScenario ? els.aiScenario.value : 'general',
     aiCustomScenario: els.aiCustomScenario ? els.aiCustomScenario.value.trim() : '',
     aiPersonality: els.aiPersonality.value,

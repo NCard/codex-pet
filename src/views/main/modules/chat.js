@@ -123,9 +123,12 @@ function init({
   let isAIThinking = false;
   let isHoveringChat = false;
 
-  // 快慢腦混合模式：高階 CLI 代理切換狀態
+  // 快慢腦混合模式：高階 CLI 代理切換狀態與工作目錄快選
   const chatModeBar = typeof document !== 'undefined' ? document.getElementById('chat-mode-bar') : null;
   const chatProToggle = typeof document !== 'undefined' ? document.getElementById('chat-pro-toggle') : null;
+  const chatWorkdirWrap = typeof document !== 'undefined' ? document.getElementById('chat-workdir-wrap') : null;
+  const chatWorkdirBtn = typeof document !== 'undefined' ? document.getElementById('chat-workdir-btn') : null;
+  const chatWorkdirPopover = typeof document !== 'undefined' ? document.getElementById('chat-workdir-popover') : null;
   let useHighTierMode = false;
 
   function getHighTierAgentLabel() {
@@ -137,6 +140,101 @@ function init({
     return Boolean(petState.settings?.enableHighTierAgent);
   }
 
+  function getWorkdirDisplayName(dirPath) {
+    const clean = String(dirPath || '').trim().replace(/[\\/]+$/, '');
+    if (!clean) return '暫存';
+    const parts = clean.split(/[\\/]/).filter(Boolean);
+    return parts[parts.length - 1] || clean;
+  }
+
+  function closeWorkdirPopover() {
+    if (chatWorkdirPopover) {
+      chatWorkdirPopover.style.display = 'none';
+    }
+  }
+
+  function setHighTierWorkdir(dirPath) {
+    if (!petState.settings) petState.settings = {};
+    const clean = String(dirPath || '').trim();
+    petState.settings.highTierWorkdir = clean;
+    if (clean) {
+      const prev = Array.isArray(petState.settings.highTierRecentWorkdirs)
+        ? petState.settings.highTierRecentWorkdirs.filter((p) => p && p !== clean)
+        : [];
+      petState.settings.highTierRecentWorkdirs = [clean, ...prev].slice(0, 5);
+    }
+    if (typeof savePetState === 'function') savePetState();
+    syncChatModeBar();
+  }
+
+  function renderWorkdirPopover() {
+    if (!chatWorkdirPopover) return;
+    const currentDir = String(petState.settings?.highTierWorkdir || '').trim();
+    const recentRaw = Array.isArray(petState.settings?.highTierRecentWorkdirs)
+      ? petState.settings.highTierRecentWorkdirs
+      : [];
+    const recentList = [...new Set([currentDir, ...recentRaw].filter(Boolean))].slice(0, 5);
+
+    chatWorkdirPopover.innerHTML = '';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'chat-workdir-popover-title';
+    titleEl.textContent = '📁 深度思考工作目錄';
+    chatWorkdirPopover.appendChild(titleEl);
+
+    recentList.forEach((dir) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = `chat-workdir-item${dir === currentDir ? ' active' : ''}`;
+      item.title = dir;
+      item.innerHTML = `<span class="chat-workdir-item-name">📁 ${escapeHtml(getWorkdirDisplayName(dir))}</span><span>${dir === currentDir ? '✓' : ''}</span>`;
+      item.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setHighTierWorkdir(dir);
+        closeWorkdirPopover();
+        if (chatInput && chatInput.style.display !== 'none') chatInput.focus();
+      });
+      chatWorkdirPopover.appendChild(item);
+    });
+
+    if (recentList.length > 0) {
+      const divider = document.createElement('div');
+      divider.className = 'chat-workdir-divider';
+      chatWorkdirPopover.appendChild(divider);
+    }
+
+    const browseBtn = document.createElement('button');
+    browseBtn.type = 'button';
+    browseBtn.className = 'chat-workdir-item';
+    browseBtn.innerHTML = '<span class="chat-workdir-item-name">📂 瀏覽其他資料夾...</span>';
+    browseBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      closeWorkdirPopover();
+      if (ipcRenderer && typeof ipcRenderer.invoke === 'function') {
+        const picked = await ipcRenderer.invoke('cli-agent-pick-workdir');
+        if (picked) {
+          setHighTierWorkdir(picked);
+        }
+      }
+      if (chatInput && chatInput.style.display !== 'none') chatInput.focus();
+    });
+    chatWorkdirPopover.appendChild(browseBtn);
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = `chat-workdir-item${!currentDir ? ' active' : ''}`;
+    clearBtn.innerHTML = `<span class="chat-workdir-item-name">🔒 不指定（安全暫存）</span><span>${!currentDir ? '✓' : ''}</span>`;
+    clearBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setHighTierWorkdir('');
+      closeWorkdirPopover();
+      if (chatInput && chatInput.style.display !== 'none') chatInput.focus();
+    });
+    chatWorkdirPopover.appendChild(clearBtn);
+  }
+
   function syncChatModeBar() {
     if (!chatModeBar || !chatProToggle) return;
     const inputOpen = chatInput && chatInput.style.display !== 'none';
@@ -144,9 +242,15 @@ function init({
     if (!enabled) {
       useHighTierMode = false;
       chatModeBar.style.display = 'none';
+      if (chatWorkdirWrap) chatWorkdirWrap.style.display = 'none';
+      closeWorkdirPopover();
+      if (typeof chatEscHint !== 'undefined' && chatEscHint) {
+        chatEscHint.textContent = '按 ESC 退出對話';
+      }
       return;
     }
     chatModeBar.style.display = inputOpen ? 'inline-flex' : 'none';
+    if (!inputOpen) closeWorkdirPopover();
     const agentLabel = getHighTierAgentLabel();
     const forcedByNoApiKey = !resolveAI();
     const active = useHighTierMode || forcedByNoApiKey;
@@ -155,6 +259,24 @@ function init({
     chatProToggle.title = forcedByNoApiKey
       ? `目前免金鑰直連 ${agentLabel} 深度思考模式`
       : (active ? `本次將交由 ${agentLabel} 深度思考（點一下切回一般模式）` : '點一下切換深度思考模式，或直接輸入 /pro 問題');
+
+    // 僅在深度思考模式時顯示精巧的資料夾快選膠囊，避免一般模式擁擠
+    if (chatWorkdirWrap && chatWorkdirBtn) {
+      const showWorkdir = inputOpen && active;
+      chatWorkdirWrap.style.display = showWorkdir ? 'inline-flex' : 'none';
+      if (showWorkdir) {
+        const curDir = String(petState.settings?.highTierWorkdir || '').trim();
+        chatWorkdirBtn.textContent = `📁 ${getWorkdirDisplayName(curDir)}`;
+        chatWorkdirBtn.title = curDir
+          ? `目前工作目錄：${curDir}（點擊快速切換）`
+          : '目前使用安全暫存目錄（點擊快速指定專案資料夾）';
+      } else {
+        closeWorkdirPopover();
+      }
+    }
+    if (typeof chatEscHint !== 'undefined' && chatEscHint) {
+      chatEscHint.textContent = (inputOpen && active) ? 'ESC 退出' : '按 ESC 退出對話';
+    }
   }
 
   if (chatProToggle) {
@@ -166,6 +288,25 @@ function init({
       syncChatModeBar();
       if (chatInput && chatInput.style.display !== 'none') {
         chatInput.focus();
+      }
+    });
+  }
+
+  if (chatWorkdirBtn && chatWorkdirPopover) {
+    chatWorkdirBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const isOpen = chatWorkdirPopover.style.display !== 'none';
+      if (isOpen) {
+        closeWorkdirPopover();
+      } else {
+        renderWorkdirPopover();
+        chatWorkdirPopover.style.display = 'flex';
+      }
+    });
+    window.addEventListener('click', (e) => {
+      if (chatWorkdirPopover.style.display !== 'none' && chatWorkdirWrap && !chatWorkdirWrap.contains(e.target)) {
+        closeWorkdirPopover();
       }
     });
   }
@@ -443,6 +584,10 @@ function init({
   // 按下 ESC 隱藏各種浮動面板與對話框 (全域監聽)
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (chatWorkdirPopover && chatWorkdirPopover.style.display !== 'none') {
+        closeWorkdirPopover();
+        return;
+      }
       if (customMenu && customMenu.style.display !== 'none') {
         customMenu.style.display = 'none';
         return;
@@ -692,6 +837,7 @@ function init({
           reply = 'Wiki Wiki 指令模式喵！<br>' +
                   '<b>/help</b> : 顯示這個說明<br>' +
                   '<b>/pro [問題]</b> : 委由本機高階 CLI 代理（Codex / Antigravity）深度回答 🧠<br>' +
+                  '<b>/cd [clear]</b> : 快速切換（或清除）深度思考的工作目錄 📁<br>' +
                   '<b>/laser</b> : 開啟/關閉雷射筆追逐遊戲 🔴<br>' +
                   '<b>/md5 [字串]</b> : 轉成 md5 32碼（未帶字串則自動取剪貼簿並複製）<br>' +
                   '<b>/base64 [encode/decode] [字串]</b> : base64 轉換<br>' +
@@ -792,6 +938,21 @@ function init({
             petState.todos.push({ id: crypto.randomUUID(), text: argStr, done: false, reminderTime: null, snoozeInterval: 5 });
             savePetState();
             reply = `記下來啦！✍️<br>「${argStr}」<br>已經加到待辦清單囉！(你可以右鍵打開「待辦事項」管理喔)`;
+          }
+        } else if (cmd === '/cd') {
+          if (argStr.toLowerCase() === 'clear' || argStr === '-') {
+            setHighTierWorkdir('');
+            reply = '已切回 🔒 安全暫存目錄囉！接下來深度思考不會讀取本機專案資料夾～';
+          } else if (ipcRenderer && typeof ipcRenderer.invoke === 'function') {
+            const picked = await ipcRenderer.invoke('cli-agent-pick-workdir');
+            if (picked) {
+              setHighTierWorkdir(picked);
+              reply = `工作目錄已切換到 📁 <b>${escapeHtml(getWorkdirDisplayName(picked))}</b> 囉！<br><span style="font-size: 11px; color: #64748b;">${escapeHtml(picked)}</span>`;
+            } else {
+              reply = '保持原本的工作目錄不變喔～ (•ө•)';
+            }
+          } else {
+            reply = '目前環境無法開啟資料夾選擇器喔～';
           }
         } else if (cmd === '/clear') {
           clearChatHistory();
