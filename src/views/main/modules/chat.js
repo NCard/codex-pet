@@ -894,7 +894,7 @@ ${scenarioText}
 
           const agentLabel = getHighTierAgentLabel();
           const targetAgentId = /^\/codex(\s|$)/i.test(text) ? 'codex' : (petState.settings?.highTierAgent || 'codex');
-          chatContent.innerHTML = `${namePrefix}🧠 正在委由 <b>${escapeHtml(agentLabel)}</b> 高階模型深度思考中... <button id="btn-cancel-high-tier" type="button" class="high-tier-cancel-btn">✕ 取消</button>`;
+          chatContent.innerHTML = `${namePrefix}✨ 正在請 <b>${escapeHtml(agentLabel)}</b> 深度思考中...<div class="high-tier-cancel-row"><button id="btn-cancel-high-tier" type="button" class="high-tier-cancel-btn">✕ 取消</button></div>`;
           const cancelBtn = document.getElementById('btn-cancel-high-tier');
           if (cancelBtn) {
             cancelBtn.addEventListener('click', () => {

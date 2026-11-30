@@ -266,17 +266,23 @@ body, html {
 }
 
 .chat-top-hints {
+  width: 100%;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   flex-shrink: 0;
   z-index: 20;
+  box-sizing: border-box;
 }
 
 .chat-top-hints:empty {
   display: none;
+}
+
+.chat-mode-bar {
+  margin-left: auto;
 }
 
 .chat-esc-hint {
@@ -623,9 +629,14 @@ body, html {
   margin-bottom: 6px;
 }
 
+.high-tier-cancel-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
 .high-tier-cancel-btn {
-  margin-left: 8px;
-  padding: 2px 8px;
+  padding: 3px 10px;
   font-size: 11px;
   font-weight: 600;
   border-radius: 999px;
