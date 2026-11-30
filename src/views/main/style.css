@@ -265,14 +265,27 @@ body, html {
   position: relative;
 }
 
+.chat-top-hints {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+  z-index: 20;
+}
+
+.chat-top-hints:empty {
+  display: none;
+}
+
 .chat-esc-hint {
   font-size: 11px;
   color: #ffffff;
-  background: rgba(15, 23, 42, 0.52);
+  background: rgba(15, 23, 42, 0.56);
   padding: 3px 11px;
   border-radius: 12px;
   pointer-events: none;
-  margin-bottom: 6px;
   letter-spacing: 0.5px;
   backdrop-filter: blur(4px);
   line-height: 1.35;
@@ -558,12 +571,8 @@ body, html {
 }
 
 .chat-mode-bar {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin-top: 5px;
-  padding: 0 2px;
   z-index: 20;
   -webkit-app-region: no-drag;
 }
@@ -572,17 +581,19 @@ body, html {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(41, 182, 246, 0.45);
-  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(41, 182, 246, 0.5);
+  background: rgba(255, 255, 255, 0.94);
   color: #334155;
   font-family: var(--theme-font-main);
   font-size: 11px;
   font-weight: 700;
+  line-height: 1.35;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.18s ease;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
 }
 
 .chat-pro-toggle:hover {
@@ -596,14 +607,6 @@ body, html {
   border-color: #6366f1;
   color: #ffffff;
   box-shadow: 0 3px 10px rgba(99, 102, 241, 0.35);
-}
-
-.chat-pro-hint {
-  font-size: 10.5px;
-  color: rgba(255, 255, 255, 0.9);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
-  user-select: none;
-  pointer-events: none;
 }
 
 .high-tier-badge {

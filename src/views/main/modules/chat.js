@@ -89,7 +89,6 @@ function init({
   // 快慢腦混合模式：高階 CLI 代理切換狀態
   const chatModeBar = typeof document !== 'undefined' ? document.getElementById('chat-mode-bar') : null;
   const chatProToggle = typeof document !== 'undefined' ? document.getElementById('chat-pro-toggle') : null;
-  const chatProHint = typeof document !== 'undefined' ? document.getElementById('chat-pro-hint') : null;
   let useHighTierMode = false;
 
   function getHighTierAgentLabel() {
@@ -110,17 +109,15 @@ function init({
       chatModeBar.style.display = 'none';
       return;
     }
-    chatModeBar.style.display = inputOpen ? 'flex' : 'none';
+    chatModeBar.style.display = inputOpen ? 'inline-flex' : 'none';
     const agentLabel = getHighTierAgentLabel();
     const forcedByNoApiKey = !resolveAI();
     const active = useHighTierMode || forcedByNoApiKey;
     chatProToggle.classList.toggle('active', active);
-    chatProToggle.textContent = active ? `🧠 高階思考 (${agentLabel})` : '⚡ 日常快腦';
-    if (chatProHint) {
-      chatProHint.textContent = forcedByNoApiKey
-        ? `目前免金鑰直連 ${agentLabel} 高階模型`
-        : (active ? `本次由 ${agentLabel} 高階模型深度回答` : '點一下切換高階模型，或輸入 /pro');
-    }
+    chatProToggle.textContent = active ? `🧠 高階 (${agentLabel})` : '⚡ 日常快腦';
+    chatProToggle.title = forcedByNoApiKey
+      ? `目前免金鑰直連 ${agentLabel} 高階模型`
+      : (active ? `本次將委由 ${agentLabel} 高階模型深度回答（點擊切回日常快腦）` : '點一下切換高階模型，或直接輸入 /pro 問題');
   }
 
   if (chatProToggle) {
