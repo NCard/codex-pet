@@ -114,10 +114,10 @@ function init({
     const forcedByNoApiKey = !resolveAI();
     const active = useHighTierMode || forcedByNoApiKey;
     chatProToggle.classList.toggle('active', active);
-    chatProToggle.textContent = active ? `🧠 高階 (${agentLabel})` : '⚡ 日常快腦';
+    chatProToggle.textContent = active ? `✨ 深度思考 · ${agentLabel}` : '💬 一般模式';
     chatProToggle.title = forcedByNoApiKey
-      ? `目前免金鑰直連 ${agentLabel} 高階模型`
-      : (active ? `本次將委由 ${agentLabel} 高階模型深度回答（點擊切回日常快腦）` : '點一下切換高階模型，或直接輸入 /pro 問題');
+      ? `目前免金鑰直連 ${agentLabel} 深度思考模式`
+      : (active ? `本次將交由 ${agentLabel} 深度思考（點一下切回一般模式）` : '點一下切換深度思考模式，或直接輸入 /pro 問題');
   }
 
   if (chatProToggle) {
@@ -307,7 +307,7 @@ function init({
   // 透過全域 mousemove、document mouseleave 與 window blur 補齊離開偵測
   window.addEventListener('mousemove', (e) => {
     if (bubbleKind !== 'chat') return;
-    const overChat = Boolean(e.target && typeof e.target.closest === 'function' && e.target.closest('#chat-bubble, #chat-input'));
+    const overChat = Boolean(e.target && typeof e.target.closest === 'function' && e.target.closest('#chat-bubble, #chat-input, #chat-mode-bar'));
     handleChatHoverChange(overChat);
   });
 
@@ -869,7 +869,7 @@ ${scenarioText}
             trimSessionContext(sessionContext);
 
             const sec = ((delegateRes.elapsedMs || 0) / 1000).toFixed(1);
-            const badgeHtml = `<div class="high-tier-badge">🧠 ${escapeHtml(delegateRes.agentName || agentLabel)} (${escapeHtml(delegateRes.model || 'Flagship')} • ${sec}s)</div>`;
+            const badgeHtml = `<div class="high-tier-badge">✨ ${escapeHtml(delegateRes.agentName || agentLabel)} 深度思考 (${escapeHtml(delegateRes.model || 'Flagship')} • ${sec}s)</div>`;
             lastRealReplyRaw = delegateRes.text;
             const formattedHtml = badgeHtml + renderMarkdown(lastRealReplyRaw);
             lastRealReply = formattedHtml;
