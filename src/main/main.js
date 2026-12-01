@@ -1080,15 +1080,40 @@ ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
     personaInstruction: payload.personaInstruction || '',
     recentContext: payload.recentContext || []
   });
-  return cliAgentDelegator.runDelegatedTask({
-    agentId: payload.agentId || cfg.highTierAgent,
-    prompt,
-    workdir: payload.workdir !== undefined ? payload.workdir : cfg.highTierWorkdir,
-    sandboxMode: cfg.highTierSandbox,
-    effort: cfg.highTierEffort,
-    model: cfg.highTierModel,
-    timeoutMs: payload.timeoutMs || 120000
-  });
+
+  // 將貼上的截圖 DataURL 寫入暫存 PNG 供 Codex -i 讀取，結束後自動清理
+  const tempImagePaths = [];
+  if (Array.isArray(payload.images) && payload.images.length > 0) {
+    const tmpDir = require('os').tmpdir();
+    payload.images.slice(0, 3).forEach((dataUrl, idx) => {
+      if (typeof dataUrl !== 'string') return;
+      const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
+      if (!m) return;
+      const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase();
+      const filePath = path.join(tmpDir, `wiki-wiki-paste-${Date.now()}-${idx}.${ext}`);
+      try {
+        fs.writeFileSync(filePath, Buffer.from(m[2], 'base64'));
+        tempImagePaths.push(filePath);
+      } catch (_) {}
+    });
+  }
+
+  try {
+    return await cliAgentDelegator.runDelegatedTask({
+      agentId: payload.agentId || cfg.highTierAgent,
+      prompt,
+      workdir: payload.workdir !== undefined ? payload.workdir : cfg.highTierWorkdir,
+      sandboxMode: cfg.highTierSandbox,
+      effort: cfg.highTierEffort,
+      model: cfg.highTierModel,
+      imagePaths: tempImagePaths,
+      timeoutMs: payload.timeoutMs || 120000
+    });
+  } finally {
+    tempImagePaths.forEach((p) => {
+      try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch (_) {}
+    });
+  }
 });
 
 ipcMain.on('cli-agent-cancel', () => {

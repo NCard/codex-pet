@@ -50,7 +50,8 @@ test('CLI Agent Delegator Unit Tests', async (t) => {
       sandboxMode: 'read-only',
       effort: 'high',
       model: 'gpt-6-luna',
-      outputFile: 'C:\\tmp\\out.txt'
+      outputFile: 'C:\\tmp\\out.txt',
+      imagePaths: ['C:\\tmp\\shot1.png']
     });
     assert.equal(args[0], 'exec');
     assert.ok(args.includes('--ephemeral'));
@@ -61,6 +62,8 @@ test('CLI Agent Delegator Unit Tests', async (t) => {
     assert.ok(args.includes('model_reasoning_effort="high"'));
     assert.ok(args.includes('-m'));
     assert.ok(args.includes('gpt-6-luna'));
+    assert.ok(args.includes('-i'));
+    assert.ok(args.includes('C:\\tmp\\shot1.png'));
     assert.equal(args[args.length - 1], '-');
   });
 

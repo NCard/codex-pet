@@ -151,7 +151,7 @@ function parseModelFromCodexOutput(stdoutText = '') {
   return match ? match[1].trim() : '';
 }
 
-function buildCodexExecArgs({ workdir, sandboxMode, effort, model, outputFile }) {
+function buildCodexExecArgs({ workdir, sandboxMode, effort, model, outputFile, imagePaths = [] }) {
   const args = [
     'exec',
     '-C', workdir,
@@ -170,6 +170,13 @@ function buildCodexExecArgs({ workdir, sandboxMode, effort, model, outputFile })
   }
   if (model && model.trim()) {
     args.push('-m', model.trim());
+  }
+  if (Array.isArray(imagePaths) && imagePaths.length > 0) {
+    for (const imgPath of imagePaths) {
+      if (typeof imgPath === 'string' && imgPath.trim()) {
+        args.push('-i', imgPath.trim());
+      }
+    }
   }
 
   // 結尾使用 '-' 代表從 stdin 讀取完整提示詞，避免 Windows 命令列長度與跳脫問題
@@ -234,6 +241,7 @@ async function runDelegatedTask({
   sandboxMode = 'read-only',
   effort = 'medium',
   model = '',
+  imagePaths = [],
   timeoutMs = 120000
 } = {}, deps = {}) {
   const spawnFn = deps.spawn || spawn;
@@ -265,6 +273,10 @@ async function runDelegatedTask({
     `wiki-wiki-delegate-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.txt`
   );
 
+  const validImagePaths = Array.isArray(imagePaths)
+    ? imagePaths.filter((p) => typeof p === 'string' && p.trim() && fs.existsSync(p.trim()))
+    : [];
+
   let args = [];
   if (agentId === 'codex') {
     args = buildCodexExecArgs({
@@ -272,7 +284,8 @@ async function runDelegatedTask({
       sandboxMode,
       effort,
       model,
-      outputFile: tempOutputFile
+      outputFile: tempOutputFile,
+      imagePaths: validImagePaths
     });
   } else if (agentId === 'antigravity') {
     args = ['--prompt', String(prompt || '')];

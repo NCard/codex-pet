@@ -137,7 +137,70 @@ function init({
   const chatWorkdirWrap = typeof document !== 'undefined' ? document.getElementById('chat-workdir-wrap') : null;
   const chatWorkdirBtn = typeof document !== 'undefined' ? document.getElementById('chat-workdir-btn') : null;
   const chatWorkdirPopover = typeof document !== 'undefined' ? document.getElementById('chat-workdir-popover') : null;
+  const chatAttachmentsBar = typeof document !== 'undefined' ? document.getElementById('chat-attachments-bar') : null;
   let useHighTierMode = false;
+  let pendingImages = []; // array of base64 dataURLs (max 3)
+
+  function clearPendingImages() {
+    pendingImages = [];
+    renderPendingImages();
+  }
+
+  function renderPendingImages() {
+    if (!chatAttachmentsBar) return;
+    const inputOpen = chatInput && chatInput.style.display !== 'none';
+    if (!inputOpen || pendingImages.length === 0) {
+      chatAttachmentsBar.style.display = 'none';
+      chatAttachmentsBar.innerHTML = '';
+      return;
+    }
+    chatAttachmentsBar.style.display = 'flex';
+    chatAttachmentsBar.innerHTML = '';
+    pendingImages.forEach((dataUrl, idx) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'chat-attachment-thumb';
+      const img = document.createElement('img');
+      img.src = dataUrl;
+      img.alt = `截圖 ${idx + 1}`;
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'chat-attachment-remove';
+      rmBtn.textContent = '✕';
+      rmBtn.title = '移除這張截圖';
+      rmBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        pendingImages.splice(idx, 1);
+        renderPendingImages();
+        if (chatInput && chatInput.style.display !== 'none') chatInput.focus();
+      });
+      wrap.appendChild(img);
+      wrap.appendChild(rmBtn);
+      chatAttachmentsBar.appendChild(wrap);
+    });
+    const label = document.createElement('span');
+    label.className = 'chat-attachment-label';
+    label.textContent = `🖼️ 已附 ${pendingImages.length} 張截圖`;
+    chatAttachmentsBar.appendChild(label);
+  }
+
+  function addPendingImageDataUrl(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string') return;
+    if (!isHighTierEnabled()) {
+      showTempBubble('想讓我幫你看截圖的話，可以先到「設定中心 › ✨ 深度思考代理」開啟喔～ 🖼️', 4500);
+      return;
+    }
+    if (pendingImages.length >= 3) {
+      pendingImages.shift();
+    }
+    pendingImages.push(dataUrl);
+    if (!useHighTierMode) {
+      useHighTierMode = true;
+    }
+    syncChatModeBar();
+    renderPendingImages();
+    cancelChatAutoHide();
+  }
 
   function getHighTierAgentLabel() {
     const id = petState.settings?.highTierAgent || 'codex';
@@ -258,7 +321,12 @@ function init({
       return;
     }
     chatModeBar.style.display = inputOpen ? 'inline-flex' : 'none';
-    if (!inputOpen) closeWorkdirPopover();
+    if (!inputOpen) {
+      closeWorkdirPopover();
+      renderPendingImages();
+    } else {
+      renderPendingImages();
+    }
     const agentLabel = getHighTierAgentLabel();
     const forcedByNoApiKey = !resolveAI();
     const active = useHighTierMode || forcedByNoApiKey;
@@ -745,13 +813,52 @@ function init({
     }
   }
   
+  // 監聽輸入框貼上圖片（支援 Win+Shift+S / PrintScreen 截圖直接 Ctrl+V 貼給深度思考分析）
+  chatInput.addEventListener('paste', (e) => {
+    let handledImage = false;
+    const items = e.clipboardData && e.clipboardData.items ? Array.from(e.clipboardData.items) : [];
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          handledImage = true;
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (typeof reader.result === 'string') {
+              addPendingImageDataUrl(reader.result);
+            }
+          };
+          reader.readAsDataURL(file);
+        }
+      }
+    }
+    if (!handledImage) {
+      try {
+        const { clipboard } = require('electron');
+        if (clipboard && typeof clipboard.readImage === 'function') {
+          const nativeImg = clipboard.readImage();
+          if (nativeImg && !nativeImg.isEmpty()) {
+            const hasText = Boolean((e.clipboardData && e.clipboardData.getData('text')) || '');
+            if (!hasText) {
+              handledImage = true;
+              addPendingImageDataUrl(nativeImg.toDataURL());
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    if (handledImage) {
+      e.preventDefault();
+    }
+  });
+
   // 監聽輸入框的 Enter 鍵事件，呼叫 Gemini
   chatInput.addEventListener('keydown', async (e) => {
     if (e.key === 'Tab') {
       const text = chatInput.value;
       if (text.startsWith('/')) {
         e.preventDefault(); // 防止失去焦點
-        const commands = ['/help', '/laser', '/md5', '/base64', '/uuid', '/calc', '/pomodoro', '/todo', '/clear'];
+        const commands = ['/help', '/pro', '/cd', '/laser', '/md5', '/base64', '/uuid', '/calc', '/pomodoro', '/todo', '/clear'];
         const match = commands.find(c => c.startsWith(text));
         if (match) {
           chatInput.value = match + ' ';
@@ -763,13 +870,15 @@ function init({
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault(); // 防止 textarea 換行
       const text = chatInput.value.trim();
-      if (!text) return;
-      await sendMessage(text);
+      if (!text && pendingImages.length === 0) return;
+      await sendMessage(text || '請幫我看看這張截圖並說明重點！');
     }
   });
 
   async function sendMessage(text) {
-    if (!text) return;
+    const attachedImages = pendingImages.slice();
+    if (!text && attachedImages.length === 0) return;
+    clearPendingImages();
 
     if (isAlarmActive) {
       dismissAlarm('message');
@@ -785,7 +894,7 @@ function init({
       /(鬧鐘|提醒我|待辦|todo|換裝|戴上|穿上|脫下|摘掉|全部脫掉)/i.test(text)
     );
     const canRouteHighTier = Boolean(ipcRenderer && typeof ipcRenderer.invoke === 'function') && !isLocalPetToolIntent && (
-      isExplicitProCmd || (isHighTierEnabled() && (useHighTierMode || !currentAI))
+      attachedImages.length > 0 || isExplicitProCmd || (isHighTierEnabled() && (useHighTierMode || !currentAI))
     );
 
     // 防呆：如果沒有設定 API Key 且未啟用高階代理模式（且非斜線指令）
@@ -835,9 +944,12 @@ function init({
     const turnSessionId = isOtherSlashCmd ? createSessionId('cmd') : ensureActiveSessionId();
 
     // 儲存使用者對話（帶入上下文 sessionId 與 AI / 非 AI 分類）
-    saveChatHistory('user', text, { sessionId: turnSessionId, category: turnCategory });
+    const displayUserText = attachedImages.length > 0
+      ? `${text}\n[🖼️ 已附上 ${attachedImages.length} 張截圖]`
+      : text;
+    saveChatHistory('user', displayUserText, { sessionId: turnSessionId, category: turnCategory });
     if (!isOtherSlashCmd) {
-      pushSessionTurn({ role: 'user', text, timestamp: nowBeforeSend, category: turnCategory });
+      pushSessionTurn({ role: 'user', text: displayUserText, timestamp: nowBeforeSend, category: turnCategory });
     }
       
       // 指令模式判斷（/pro 與 /codex 交由下方高階代理路由處理）
@@ -1092,6 +1204,7 @@ ${scenarioText}
               userMessage: cleanQuestion,
               personaInstruction: `${personaText}\n${scenarioText}`.trim(),
               recentContext: sessionContext.slice(-6),
+              images: attachedImages,
               settings: petState.settings || {}
             });
           } finally {
