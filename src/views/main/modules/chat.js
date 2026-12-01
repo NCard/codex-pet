@@ -770,7 +770,13 @@ function init({
     const currentAI = resolveAI();
     const isExplicitProCmd = /^\/(pro|codex)(\s|$)/i.test(text);
     const isOtherSlashCmd = text.startsWith('/') && !isExplicitProCmd;
-    const canRouteHighTier = Boolean(ipcRenderer && typeof ipcRenderer.invoke === 'function') && (
+    // 鬧鐘、待辦、換裝等桌寵專屬本機工具需由內建 Agent 執行，若非手動 /pro 且已設定一般 API，自動交由內建 Agent 處理避免交給外部 CLI 徒勞搜尋專案
+    const isLocalPetToolIntent = Boolean(
+      currentAI &&
+      !isExplicitProCmd &&
+      /(鬧鐘|提醒我|待辦|todo|換裝|戴上|穿上|脫下|摘掉|全部脫掉)/i.test(text)
+    );
+    const canRouteHighTier = Boolean(ipcRenderer && typeof ipcRenderer.invoke === 'function') && !isLocalPetToolIntent && (
       isExplicitProCmd || (isHighTierEnabled() && (useHighTierMode || !currentAI))
     );
 
@@ -1055,21 +1061,34 @@ ${scenarioText}
 
           const agentLabel = getHighTierAgentLabel();
           const targetAgentId = /^\/codex(\s|$)/i.test(text) ? 'codex' : (petState.settings?.highTierAgent || 'codex');
-          chatContent.innerHTML = `${namePrefix}✨ 正在請 <b>${escapeHtml(agentLabel)}</b> 深度思考中...<div class="high-tier-cancel-row"><button id="btn-cancel-high-tier" type="button" class="high-tier-cancel-btn">✕ 取消</button></div>`;
+          const startWaitMs = Date.now();
+          chatContent.innerHTML = `${namePrefix}✨ 正在請 <b>${escapeHtml(agentLabel)}</b> 深度思考中... <span id="high-tier-elapsed" style="font-size: 11px; color: #64748b;">(0s)</span><div class="high-tier-cancel-row"><button id="btn-cancel-high-tier" type="button" class="high-tier-cancel-btn">✕ 取消</button></div>`;
           const cancelBtn = document.getElementById('btn-cancel-high-tier');
           if (cancelBtn) {
             cancelBtn.addEventListener('click', () => {
               ipcRenderer.send('cli-agent-cancel');
             });
           }
+          const elapsedTimer = setInterval(() => {
+            const el = document.getElementById('high-tier-elapsed');
+            if (el) {
+              const s = Math.max(1, Math.floor((Date.now() - startWaitMs) / 1000));
+              el.textContent = `(${s}s)`;
+            }
+          }, 1000);
 
-          const delegateRes = await ipcRenderer.invoke('cli-agent-delegate', {
-            agentId: targetAgentId,
-            userMessage: cleanQuestion,
-            personaInstruction: `${personaText}\n${scenarioText}`.trim(),
-            recentContext: sessionContext.slice(-6),
-            settings: petState.settings || {}
-          });
+          let delegateRes = null;
+          try {
+            delegateRes = await ipcRenderer.invoke('cli-agent-delegate', {
+              agentId: targetAgentId,
+              userMessage: cleanQuestion,
+              personaInstruction: `${personaText}\n${scenarioText}`.trim(),
+              recentContext: sessionContext.slice(-6),
+              settings: petState.settings || {}
+            });
+          } finally {
+            clearInterval(elapsedTimer);
+          }
 
           if (delegateRes && delegateRes.ok && delegateRes.text) {
             sessionContext.push({ role: 'user', parts: [{ text: cleanQuestion }] });

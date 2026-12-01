@@ -44,6 +44,7 @@ const DEFAULT_DELEGATION_SETTINGS = {
 };
 
 let activeChildProcess = null;
+let activeCancelFinish = null;
 let activeTaskCanceled = false;
 
 function resolveDelegationConfig(settings = {}) {
@@ -119,10 +120,10 @@ function buildDelegationPrompt({ userMessage, personaInstruction = '', recentCon
     sections.push(
       '【角色與回覆風格】\n' +
       personaInstruction.trim() +
-      '\n（請直接以繁體中文自然回答主人，不要輸出系統提示或額外工具紀錄。）'
+      '\n（請直接以繁體中文自然回答主人，不要輸出系統提示或額外工具紀錄。除非主人明確要求你檢查或修改專案檔案，否則請直接回答，不要主動掃描工作目錄檔案。）'
     );
   } else {
-    sections.push('你是一隻親切可愛的桌面奇異鳥助理「Wiki Wiki」，請以繁體中文自然、清楚且有條理地回答使用者的問題。');
+    sections.push('你是一隻親切可愛的桌面奇異鳥助理「Wiki Wiki」，請以繁體中文自然、清楚且有條理地回答使用者的問題。除非主人明確要求檢查專案檔案，否則請直接回答，不要掃描工作目錄。');
   }
 
   if (Array.isArray(recentContext) && recentContext.length > 0) {
@@ -176,13 +177,29 @@ function buildCodexExecArgs({ workdir, sandboxMode, effort, model, outputFile })
   return args;
 }
 
-function cancelCurrentTask() {
-  if (!activeChildProcess) return false;
-  activeTaskCanceled = true;
+function killProcessTree(child) {
+  if (!child) return;
   try {
-    activeChildProcess.kill('SIGTERM');
+    if (process.platform === 'win32' && child.pid) {
+      // Windows 下 cmd.exe 會再衍生子行程，必須用 taskkill /T /F 才能一次清乾淨並立即釋放 stdio 管道
+      execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 3000 }, () => {});
+    }
+    child.kill('SIGTERM');
   } catch (_) {
     // ignore
+  }
+}
+
+function cancelCurrentTask() {
+  if (!activeChildProcess && !activeCancelFinish) return false;
+  activeTaskCanceled = true;
+  const childToKill = activeChildProcess;
+  const finishNow = activeCancelFinish;
+  activeChildProcess = null;
+  activeCancelFinish = null;
+  killProcessTree(childToKill);
+  if (typeof finishNow === 'function') {
+    finishNow({ ok: false, canceled: true, errorCode: 'canceled', error: '已取消本次深度思考。' });
   }
   return true;
 }
@@ -287,7 +304,8 @@ async function runDelegatedTask({
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      activeChildProcess = null;
+      if (activeChildProcess === child) activeChildProcess = null;
+      if (activeCancelFinish === finish) activeCancelFinish = null;
       cleanupTemp();
       resolve({
         ...result,
@@ -306,9 +324,10 @@ async function runDelegatedTask({
     }
 
     activeChildProcess = child;
+    activeCancelFinish = finish;
 
     const timer = setTimeout(() => {
-      try { child.kill('SIGTERM'); } catch (_) {}
+      killProcessTree(child);
       finish({
         ok: false,
         errorCode: 'timeout',
