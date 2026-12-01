@@ -378,6 +378,7 @@ function initUI() {
     workingRecentWorkdirs = [s.highTierWorkdir.trim(), ...workingRecentWorkdirs].slice(0, 5);
   }
   renderRecentWorkdirsList();
+  renderHighTierDetectBadge();
   updateHighTierOptionsUI();
   refreshDetectedCliAgents();
   if (els.showStatusBars) {
@@ -1405,8 +1406,20 @@ function renderRecentWorkdirsList() {
 }
 
 function renderHighTierDetectBadge() {
-  if (!els.highTierDetectBadge) return;
   const selectedId = els.highTierAgent ? els.highTierAgent.value : 'codex';
+  const codexCard = document.getElementById('cli-guide-codex');
+  const agyCard = document.getElementById('cli-guide-antigravity');
+  const guideSummary = document.getElementById('cli-install-guide-summary');
+
+  if (codexCard) codexCard.style.display = selectedId === 'codex' ? 'block' : 'none';
+  if (agyCard) agyCard.style.display = selectedId === 'antigravity' ? 'block' : 'none';
+  if (guideSummary) {
+    guideSummary.textContent = selectedId === 'antigravity'
+      ? '📖 Google Antigravity CLI（agy）安裝與登入引導'
+      : '📖 OpenAI Codex CLI（codex）安裝與登入引導';
+  }
+
+  if (!els.highTierDetectBadge) return;
   const info = cachedCliDetection && cachedCliDetection[selectedId];
   if (!info) {
     els.highTierDetectBadge.textContent = '偵測中...';
@@ -1424,11 +1437,6 @@ function renderHighTierDetectBadge() {
     const guideEl = document.getElementById('cli-install-guide');
     if (guideEl) guideEl.open = true;
   }
-
-  const codexCard = document.getElementById('cli-guide-codex');
-  const agyCard = document.getElementById('cli-guide-antigravity');
-  if (codexCard) codexCard.style.boxShadow = selectedId === 'codex' ? '0 0 0 2px rgba(59, 130, 246, 0.25)' : 'none';
-  if (agyCard) agyCard.style.boxShadow = selectedId === 'antigravity' ? '0 0 0 2px rgba(139, 92, 246, 0.28)' : 'none';
 }
 
 async function refreshDetectedCliAgents() {
