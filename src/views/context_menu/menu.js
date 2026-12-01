@@ -46,13 +46,10 @@ window.addEventListener('DOMContentLoaded', () => {
     ipcRenderer.send('menu-item-clicked', 'cancel');
   });
 
-  // 接收重置選單動畫的指令
+  // 接收重置選單狀態指令（僅收合子選單，不再於顯示後重啟 opacity 動畫避免二次閃爍）
   ipcRenderer.on('reset-menu', () => {
-    const root = document.getElementById('menu-root');
-    if (root) {
-      root.style.animation = 'none';
-      void root.offsetWidth; // 強制瀏覽器重繪 (Trigger reflow)
-      root.style.animation = null; // 恢復 CSS 中定義的 animation
-    }
+    clearTimeout(hideTimer);
+    trigger.classList.remove('active');
+    sidePanel.classList.remove('visible');
   });
 });

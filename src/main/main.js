@@ -479,6 +479,7 @@ app.whenReady().then(() => {
   }
 
   let contextMenuLastHideTime = 0;
+  let lastContextMenuSize = { width: 184, height: 356 };
 
   // 啟動時就預建選單視窗（後台載入，右鍵時秒開）
   createContextMenuWin();
@@ -497,8 +498,8 @@ app.whenReady().then(() => {
     const display = screen.getDisplayNearestPoint({ x: screenX, y: screenY });
     const { x: dx, y: dy, width: dw, height: dh } = display.workArea;
 
-    const estimatedW = 200;
-    const estimatedH = 360;
+    const estimatedW = lastContextMenuSize.width;
+    const estimatedH = lastContextMenuSize.height;
 
     let x = screenX + 5;
     let y = screenY - 10;
@@ -526,6 +527,12 @@ app.whenReady().then(() => {
 
     const newW = Math.ceil(w);
     const newH = Math.ceil(h);
+    // 記憶主選單收合時的精確寬高，讓下次開啟直接定位不跳動
+    if (newW <= 230 && newH >= 200) {
+      lastContextMenuSize = { width: newW, height: newH };
+    }
+    const [curW, curH] = win.getSize();
+    if (curW === newW && curH === newH) return;
     const [curX, curY] = win.getPosition();
 
     const display = screen.getDisplayNearestPoint({ x: curX, y: curY });
@@ -806,6 +813,7 @@ app.whenReady().then(() => {
       minWidth: 420,
       minHeight: 500,
       title: 'Wiki Wiki 設定中心',
+      backgroundColor: '#f8fafc',
       autoHideMenuBar: true,
       show: false,
       webPreferences: {

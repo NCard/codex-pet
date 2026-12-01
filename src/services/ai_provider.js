@@ -1,4 +1,10 @@
-const { GoogleGenAI } = require('@google/genai');
+let _GoogleGenAI = null;
+function getGoogleGenAI() {
+  if (!_GoogleGenAI) {
+    ({ GoogleGenAI: _GoogleGenAI } = require('@google/genai'));
+  }
+  return _GoogleGenAI;
+}
 
 /**
  * 內建 AI 服務商預設清單 (Provider Presets)
@@ -611,6 +617,7 @@ class AIProvider {
 class GeminiProvider extends AIProvider {
   constructor(apiKey, modelName, options = {}) {
     super(apiKey, modelName, { ...options, providerId: 'gemini' });
+    const GoogleGenAI = getGoogleGenAI();
     this.client = new GoogleGenAI({ apiKey: this.apiKey });
   }
 

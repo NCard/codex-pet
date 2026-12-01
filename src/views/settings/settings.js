@@ -380,7 +380,10 @@ function initUI() {
   renderRecentWorkdirsList();
   renderHighTierDetectBadge();
   updateHighTierOptionsUI();
-  refreshDetectedCliAgents();
+  // 非阻塞延後偵測本機 CLI，避免拖慢設定視窗首次顯示
+  setTimeout(() => {
+    refreshDetectedCliAgents();
+  }, 60);
   if (els.showStatusBars) {
     els.showStatusBars.checked = s.showStatusBars !== undefined ? Boolean(s.showStatusBars) : defaultSettings.showStatusBars;
   }
