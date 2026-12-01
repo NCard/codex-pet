@@ -94,20 +94,26 @@ let splashShownAt = 0;
 let mainReady = false;
 let keepAboveFullscreenEnabled = true;
 let topmostGuardTimer = null;
+let activeContextMenuWin = null;
+
+function isContextMenuOpen() {
+  return Boolean(activeContextMenuWin && !activeContextMenuWin.isDestroyed() && activeContextMenuWin.isVisible());
+}
 
 function applyMainWindowTopmost(forceMoveTop = false) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   try {
+    // 若右鍵選單正在顯示，或其他自有子視窗（設定／歷史／檢閱板等）持有焦點，絕不重排 mainWindow 以免蓋住自家人
+    if (isContextMenuOpen()) return;
+    const focusedWin = BrowserWindow.getFocusedWindow();
+    const isOwnSubWindowFocused = Boolean(focusedWin && focusedWin !== mainWindow);
+    if (forceMoveTop && isOwnSubWindowFocused) return;
+
     if (keepAboveFullscreenEnabled) {
       mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
       mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-      if (forceMoveTop && mainWindow.isVisible()) {
-        // 若焦點不在 Wiki Wiki 自己的子視窗（例如切到遠端桌面或全螢幕瀏覽器），將主視窗推回最上層且不搶焦點
-        const focusedWin = BrowserWindow.getFocusedWindow();
-        const isOwnSubWindowFocused = Boolean(focusedWin && focusedWin !== mainWindow);
-        if (!isOwnSubWindowFocused && typeof mainWindow.moveTop === 'function') {
-          mainWindow.moveTop();
-        }
+      if (forceMoveTop && mainWindow.isVisible() && typeof mainWindow.moveTop === 'function') {
+        mainWindow.moveTop();
       }
     } else {
       mainWindow.setAlwaysOnTop(true, 'normal');
@@ -450,6 +456,7 @@ app.whenReady().then(() => {
 
     contextMenuWin.loadFile(path.join(__dirname, '../views/context_menu/menu.html'));
     contextMenuWin.setAlwaysOnTop(true, 'screen-saver', 2);
+    activeContextMenuWin = contextMenuWin;
 
     contextMenuWin.once('ready-to-show', () => {
       contextMenuReady = true;
@@ -457,6 +464,7 @@ app.whenReady().then(() => {
 
     contextMenuWin.on('closed', () => {
       contextMenuWin = null;
+      activeContextMenuWin = null;
       contextMenuReady = false;
       // 自動重建，保持預載狀態
       setTimeout(createContextMenuWin, 500);
@@ -503,8 +511,12 @@ app.whenReady().then(() => {
 
     contextMenuWin.setBounds({ x: Math.round(x), y: Math.round(y), width: estimatedW, height: estimatedH });
     contextMenuWin.webContents.send('reset-menu');
+    contextMenuWin.setAlwaysOnTop(true, 'screen-saver', 2);
     contextMenuWin.show();
     contextMenuWin.focus();
+    if (typeof contextMenuWin.moveTop === 'function') {
+      contextMenuWin.moveTop();
+    }
   });
 
   // 選單測量自己的尺寸後回報，讓視窗精確縮放
