@@ -1571,6 +1571,12 @@ ${scenarioText}
       return;
     }
 
+    // AI / 深度思考執行中：保留思考進度泡泡（若被隱藏則重新顯示），不覆寫成上一次紀錄
+    if (isAIThinking) {
+      chatBubble.style.display = 'block';
+      return;
+    }
+
     hideMonologueIfPresent();
     if (bubbleTimeout) {
       clearTimeout(bubbleTimeout);
@@ -1610,6 +1616,10 @@ ${scenarioText}
 
   function openChatWithSeed(seedText) {
     if (isAlarmActive) return;
+    if (isAIThinking) {
+      chatBubble.style.display = 'block';
+      return;
+    }
     hideMonologueIfPresent();
     if (bubbleTimeout) {
       clearTimeout(bubbleTimeout);
