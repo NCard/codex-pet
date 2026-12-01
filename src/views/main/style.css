@@ -273,7 +273,8 @@ body, html {
   gap: 6px;
   margin-bottom: 4px;
   flex-shrink: 0;
-  z-index: 20;
+  position: relative;
+  z-index: 80;
   box-sizing: border-box;
 }
 
