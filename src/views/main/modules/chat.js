@@ -49,7 +49,8 @@ function pushSessionTurn(turn) {
     timestamp: turn.timestamp || Date.now(),
     category: turn.category || 'ai',
     model: turn.model || '',
-    agentName: turn.agentName || ''
+    agentName: turn.agentName || '',
+    images: Array.isArray(turn.images) ? turn.images.slice() : []
   });
   if (currentSessionTurns.length > MAX_HISTORY_MESSAGES * 2) {
     currentSessionTurns.shift();
@@ -943,13 +944,32 @@ function init({
     const turnCategory = isOtherSlashCmd ? 'command' : (canRouteHighTier ? 'pro' : 'ai');
     const turnSessionId = isOtherSlashCmd ? createSessionId('cmd') : ensureActiveSessionId();
 
-    // 儲存使用者對話（帶入上下文 sessionId 與 AI / 非 AI 分類）
-    const displayUserText = attachedImages.length > 0
+    // 若有附加截圖，壓縮暫存至 chat_images 供展開檢閱板、歷史對話與 Codex 共用
+    let savedImageFiles = [];
+    if (attachedImages.length > 0 && ipcRenderer && typeof ipcRenderer.invoke === 'function') {
+      try {
+        const saved = await ipcRenderer.invoke('chat-images-save', attachedImages);
+        if (Array.isArray(saved)) savedImageFiles = saved;
+      } catch (_) {}
+    }
+
+    // 儲存使用者對話（帶入上下文 sessionId、分類與壓縮後的截圖檔名）
+    const displayUserText = attachedImages.length > 0 && savedImageFiles.length === 0
       ? `${text}\n[🖼️ 已附上 ${attachedImages.length} 張截圖]`
       : text;
-    saveChatHistory('user', displayUserText, { sessionId: turnSessionId, category: turnCategory });
+    saveChatHistory('user', displayUserText, {
+      sessionId: turnSessionId,
+      category: turnCategory,
+      images: savedImageFiles
+    });
     if (!isOtherSlashCmd) {
-      pushSessionTurn({ role: 'user', text: displayUserText, timestamp: nowBeforeSend, category: turnCategory });
+      pushSessionTurn({
+        role: 'user',
+        text: displayUserText,
+        timestamp: nowBeforeSend,
+        category: turnCategory,
+        images: savedImageFiles
+      });
     }
       
       // 指令模式判斷（/pro 與 /codex 交由下方高階代理路由處理）
@@ -1204,7 +1224,8 @@ ${scenarioText}
               userMessage: cleanQuestion,
               personaInstruction: `${personaText}\n${scenarioText}`.trim(),
               recentContext: sessionContext.slice(-6),
-              images: attachedImages,
+              imageFiles: savedImageFiles,
+              images: savedImageFiles.length === 0 ? attachedImages : [],
               settings: petState.settings || {}
             });
           } finally {

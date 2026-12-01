@@ -1035,8 +1035,21 @@ autoUpdater.on('update-downloaded', () => {
   });
 });
 
-// --- 本機高階 CLI 代理委託 IPC（快慢腦混合模式） ---
+// --- 本機高階 CLI 代理委託與對話截圖快取 IPC ---
 const cliAgentDelegator = require('../services/cli_agent_delegator');
+const chatImageStore = require('../utils/chat_image_store');
+
+ipcMain.handle('chat-images-save', (_event, dataUrls = []) => {
+  return chatImageStore.saveChatImages(dataUrls);
+});
+
+ipcMain.handle('chat-images-stats', () => {
+  return chatImageStore.getChatImageCacheStats();
+});
+
+ipcMain.handle('chat-images-clear', () => {
+  return chatImageStore.clearChatImageCache();
+});
 
 ipcMain.handle('cli-agent-detect', async () => {
   return cliAgentDelegator.detectAgents();
@@ -1081,9 +1094,17 @@ ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
     recentContext: payload.recentContext || []
   });
 
-  // 將貼上的截圖 DataURL 寫入暫存 PNG 供 Codex -i 讀取，結束後自動清理
+  // 優先使用已儲存於 chat_images 的壓縮圖檔，否則降級將 DataURL 寫入暫存檔並在結束後清理
+  const persistedImagePaths = [];
+  if (Array.isArray(payload.imageFiles) && payload.imageFiles.length > 0) {
+    payload.imageFiles.slice(0, 3).forEach((name) => {
+      const p = chatImageStore.resolveChatImagePath(name);
+      if (p && fs.existsSync(p)) persistedImagePaths.push(p);
+    });
+  }
+
   const tempImagePaths = [];
-  if (Array.isArray(payload.images) && payload.images.length > 0) {
+  if (persistedImagePaths.length === 0 && Array.isArray(payload.images) && payload.images.length > 0) {
     const tmpDir = require('os').tmpdir();
     payload.images.slice(0, 3).forEach((dataUrl, idx) => {
       if (typeof dataUrl !== 'string') return;
@@ -1098,6 +1119,8 @@ ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
     });
   }
 
+  const allImagePaths = persistedImagePaths.length > 0 ? persistedImagePaths : tempImagePaths;
+
   try {
     return await cliAgentDelegator.runDelegatedTask({
       agentId: payload.agentId || cfg.highTierAgent,
@@ -1106,7 +1129,7 @@ ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
       sandboxMode: cfg.highTierSandbox,
       effort: cfg.highTierEffort,
       model: cfg.highTierModel,
-      imagePaths: tempImagePaths,
+      imagePaths: allImagePaths,
       timeoutMs: payload.timeoutMs || 120000
     });
   } finally {

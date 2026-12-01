@@ -1088,6 +1088,16 @@ function updateDataManagementUI() {
     statChatHistory.innerText = histSize > 0 ? `檔案大小：${formatBytes(histSize)}` : '目前無對話紀錄 (0 B)';
   }
 
+  const statChatImages = document.getElementById('stat-chat-images');
+  if (statChatImages && ipcRenderer && typeof ipcRenderer.invoke === 'function') {
+    ipcRenderer.invoke('chat-images-stats').then((imgStats) => {
+      if (!imgStats) return;
+      statChatImages.innerText = imgStats.count > 0
+        ? `共 ${imgStats.count} 張壓縮截圖（${imgStats.formattedSize}）`
+        : '目前無暫存截圖 (0 B)';
+    }).catch(() => {});
+  }
+
   const statUsage = document.getElementById('stat-usage-data');
   if (statUsage) {
     const uData = loadUsageData();
@@ -1158,6 +1168,17 @@ document.getElementById('btn-clear-chat-history')?.addEventListener('click', () 
     alert('✅ 已清除所有對話歷史紀錄！');
   } catch (err) {
     alert('❌ 清除對話紀錄失敗：' + (err.message || String(err)));
+  }
+});
+
+document.getElementById('btn-clear-chat-images')?.addEventListener('click', async () => {
+  if (!confirm('確定要清理所有「對話暫存截圖」嗎？清理後歷史對話文字仍會保留，但截圖縮圖將無法再檢視。')) return;
+  try {
+    const res = await ipcRenderer.invoke('chat-images-clear');
+    updateDataManagementUI();
+    alert(`✅ 已清理 ${res?.removedCount || 0} 張暫存截圖（釋放 ${res?.formattedFreed || '0 B'}）！`);
+  } catch (err) {
+    alert('❌ 清理暫存截圖失敗：' + (err.message || String(err)));
   }
 });
 

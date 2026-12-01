@@ -1,15 +1,21 @@
 require('../../utils/logger');
 const { clipboard } = require('electron');
 const fs = require('fs');
+const { pathToFileURL } = require('url');
 const historyContainer = document.getElementById('history-container');
 const { historyPath } = require('../../utils/paths');
 const cryptoUtils = require('../../utils/crypto_utils');
+const { resolveChatImagePath } = require('../../utils/chat_image_store');
 const {
   groupHistorySessions,
   filterSessions,
   getDateStrFromItem,
   CATEGORY_META
 } = require('../../utils/history_grouping');
+
+const lightboxEl = document.getElementById('img-lightbox');
+const lightboxImg = document.getElementById('img-lightbox-img');
+const lightboxClose = document.getElementById('img-lightbox-close');
 
 const toggleSearchBtn = document.getElementById('toggle-search-btn');
 const searchBox = document.getElementById('search-box');
@@ -168,6 +174,19 @@ function getRoleBadgeHtml(item) {
   return '<span class="role-badge">🤖 AI</span>';
 }
 
+function renderHistoryImagesHtml(images) {
+  if (!Array.isArray(images) || images.length === 0) return '';
+  const items = images.map((name) => {
+    const fullPath = resolveChatImagePath(name);
+    if (fullPath && fs.existsSync(fullPath)) {
+      const url = pathToFileURL(fullPath).href;
+      return `<img class="chat-img-thumb" src="${escapeHtml(url)}" data-full-src="${escapeHtml(url)}" alt="附加截圖" title="點擊放大檢視" />`;
+    }
+    return '<span class="chat-img-missing">🖼️ 截圖已清理</span>';
+  });
+  return `<div class="chat-img-gallery">${items.join('')}</div>`;
+}
+
 function renderMessageList(messages, keyword) {
   currentVisibleMessages = messages;
   historyContainer.innerHTML = '';
@@ -200,6 +219,7 @@ function renderMessageList(messages, keyword) {
       : '<div class="avatar user-avatar"><div class="user-icon-inner">👤</div></div>';
 
     const formattedContent = formatMessageContent(item.message, keyword);
+    const imagesHtml = renderHistoryImagesHtml(item.images);
     const fullTimeStr = formatFullDateTime(item.timestamp);
     const badgeHtml = getRoleBadgeHtml(item);
 
@@ -210,7 +230,7 @@ function renderMessageList(messages, keyword) {
           <span class="msg-sender ${item.role}-sender">${isKiwi ? 'Wiki Wiki' : '你'}</span>
           ${badgeHtml}
         </div>
-        <div class="msg-content">${formattedContent}</div>
+        <div class="msg-content">${formattedContent}${imagesHtml}</div>
         <div class="timestamp"><span class="clock-icon">🕒</span> ${escapeHtml(fullTimeStr)}</div>
       </div>
     `;
@@ -419,6 +439,13 @@ function updateFloatingDatePill() {
 }
 
 if (historyContainer) {
+  historyContainer.addEventListener('click', (e) => {
+    const thumb = e.target.closest('.chat-img-thumb');
+    if (thumb && lightboxEl && lightboxImg) {
+      lightboxImg.src = thumb.getAttribute('data-full-src') || thumb.src;
+      lightboxEl.style.display = 'flex';
+    }
+  });
   historyContainer.addEventListener('scroll', () => {
     updateFloatingDatePill();
     clearTimeout(scrollTimer);
@@ -501,6 +528,22 @@ document.getElementById('clear-history-btn').addEventListener('click', () => {
     } catch (e) {
       alert('清空失敗: ' + e.message);
     }
+  }
+});
+
+if (lightboxEl) {
+  lightboxEl.addEventListener('click', (e) => {
+    if (e.target === lightboxEl || e.target === lightboxClose) {
+      lightboxEl.style.display = 'none';
+      if (lightboxImg) lightboxImg.src = '';
+    }
+  });
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && lightboxEl && lightboxEl.style.display !== 'none') {
+    lightboxEl.style.display = 'none';
+    if (lightboxImg) lightboxImg.src = '';
   }
 });
 

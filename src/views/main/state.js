@@ -95,6 +95,7 @@ class StateManager {
       if (meta.category) entry.category = meta.category;
       if (meta.model) entry.model = meta.model;
       if (meta.agentName) entry.agentName = meta.agentName;
+      if (Array.isArray(meta.images) && meta.images.length > 0) entry.images = meta.images;
     }
 
     history.push(entry);
