@@ -1421,7 +1421,14 @@ function renderHighTierDetectBadge() {
     els.highTierDetectBadge.textContent = `⚠️ 未安裝 ${info.command}`;
     els.highTierDetectBadge.className = 'quota-badge warning';
     els.highTierDetectBadge.title = info.installHint || '';
+    const guideEl = document.getElementById('cli-install-guide');
+    if (guideEl) guideEl.open = true;
   }
+
+  const codexCard = document.getElementById('cli-guide-codex');
+  const agyCard = document.getElementById('cli-guide-antigravity');
+  if (codexCard) codexCard.style.boxShadow = selectedId === 'codex' ? '0 0 0 2px rgba(59, 130, 246, 0.25)' : 'none';
+  if (agyCard) agyCard.style.boxShadow = selectedId === 'antigravity' ? '0 0 0 2px rgba(139, 92, 246, 0.28)' : 'none';
 }
 
 async function refreshDetectedCliAgents() {
@@ -1926,6 +1933,24 @@ els.highTierWorkdir?.addEventListener('input', () => {
 
 document.getElementById('btn-detect-cli-agents')?.addEventListener('click', () => {
   refreshDetectedCliAgents();
+});
+
+document.getElementById('btn-open-agy-docs')?.addEventListener('click', () => {
+  shell.openExternal('https://antigravity.google/docs/getting-started');
+});
+
+document.querySelectorAll('.btn-copy-cli-cmd').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const cmd = btn.getAttribute('data-cmd') || '';
+    if (!cmd) return;
+    try {
+      const { clipboard } = require('electron');
+      if (clipboard) clipboard.writeText(cmd);
+    } catch (_) {}
+    const orig = btn.textContent;
+    btn.textContent = '✅ 已複製';
+    setTimeout(() => { btn.textContent = orig; }, 1200);
+  });
 });
 
 document.getElementById('btn-pick-high-tier-workdir')?.addEventListener('click', async () => {
