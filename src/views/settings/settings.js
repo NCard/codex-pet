@@ -52,6 +52,7 @@ const defaultSettings = {
   highTierModel: '',
   highTierSandbox: 'read-only',
   highTierWorkdir: '',
+  highTierRecentWorkdirs: [],
   aiScenario: 'general',
   aiCustomScenario: '',
   aiPersonality: 'default',
@@ -123,6 +124,7 @@ const els = {
   highTierModel: document.getElementById('setting-highTierModel'),
   highTierSandbox: document.getElementById('setting-highTierSandbox'),
   highTierWorkdir: document.getElementById('setting-highTierWorkdir'),
+  highTierRecentWorkdirsList: document.getElementById('high-tier-recent-workdirs-list'),
   highTierOptionsGroup: document.getElementById('high-tier-options-group'),
   highTierDetectBadge: document.getElementById('high-tier-detect-badge'),
   highTierTestStatus: document.getElementById('high-tier-test-status'),
@@ -369,6 +371,13 @@ function initUI() {
   if (els.highTierWorkdir) {
     els.highTierWorkdir.value = s.highTierWorkdir || defaultSettings.highTierWorkdir;
   }
+  workingRecentWorkdirs = Array.isArray(s.highTierRecentWorkdirs)
+    ? [...new Set(s.highTierRecentWorkdirs.map((d) => String(d || '').trim()).filter(Boolean))].slice(0, 5)
+    : [];
+  if (s.highTierWorkdir && !workingRecentWorkdirs.includes(s.highTierWorkdir.trim())) {
+    workingRecentWorkdirs = [s.highTierWorkdir.trim(), ...workingRecentWorkdirs].slice(0, 5);
+  }
+  renderRecentWorkdirsList();
   updateHighTierOptionsUI();
   refreshDetectedCliAgents();
   if (els.showStatusBars) {
@@ -1284,6 +1293,95 @@ function updateWanderOptionsUI() {
 }
 
 let cachedCliDetection = null;
+let workingRecentWorkdirs = [];
+
+function getWorkdirShortName(dirPath) {
+  const clean = String(dirPath || '').trim().replace(/[\\/]+$/, '');
+  if (!clean) return '暫存';
+  const parts = clean.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] || clean;
+}
+
+function addRecentWorkdirItem(dirPath) {
+  const clean = String(dirPath || '').trim();
+  if (!clean) return;
+  workingRecentWorkdirs = [clean, ...workingRecentWorkdirs.filter((d) => d !== clean)].slice(0, 5);
+  renderRecentWorkdirsList();
+}
+
+function renderRecentWorkdirsList() {
+  const container = els.highTierRecentWorkdirsList;
+  if (!container) return;
+  container.innerHTML = '';
+
+  const activeDir = els.highTierWorkdir ? els.highTierWorkdir.value.trim() : '';
+  if (workingRecentWorkdirs.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'font-size: 11.5px; color: #94a3b8; padding: 8px 10px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 6px; text-align: center;';
+    empty.textContent = '目前尚未建立快速目錄（點右上角「➕ 新增目錄」或在對話框選擇資料夾即可加入）';
+    container.appendChild(empty);
+    return;
+  }
+
+  workingRecentWorkdirs.forEach((dir) => {
+    const isCurrent = dir === activeDir;
+    const row = document.createElement('div');
+    row.style.cssText = `display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid ${isCurrent ? '#818cf8' : '#e2e8f0'}; background: ${isCurrent ? '#eef2ff' : '#ffffff'};`;
+
+    const info = document.createElement('div');
+    info.style.cssText = 'min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px;';
+    info.title = dir;
+
+    const nameRow = document.createElement('div');
+    nameRow.style.cssText = 'font-size: 12px; font-weight: 700; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+    nameRow.textContent = `📁 ${getWorkdirShortName(dir)}${isCurrent ? '（目前使用）' : ''}`;
+
+    const pathRow = document.createElement('div');
+    pathRow.style.cssText = 'font-size: 10.5px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+    pathRow.textContent = dir;
+
+    info.appendChild(nameRow);
+    info.appendChild(pathRow);
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display: flex; align-items: center; gap: 4px; flex-shrink: 0;';
+
+    if (!isCurrent) {
+      const useBtn = document.createElement('button');
+      useBtn.type = 'button';
+      useBtn.className = 'btn-mini';
+      useBtn.style.cssText = 'font-size: 11px; padding: 2px 7px; cursor: pointer;';
+      useBtn.textContent = '套用';
+      useBtn.addEventListener('click', () => {
+        if (els.highTierWorkdir) els.highTierWorkdir.value = dir;
+        renderRecentWorkdirsList();
+        checkDirty();
+        previewBroadcast();
+      });
+      actions.appendChild(useBtn);
+    }
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.style.cssText = 'font-size: 11px; padding: 2px 7px; border-radius: 5px; border: 1px solid #fecaca; background: #fef2f2; color: #dc2626; cursor: pointer;';
+    delBtn.textContent = '✕ 移除';
+    delBtn.title = '從快速目錄清單移除';
+    delBtn.addEventListener('click', () => {
+      workingRecentWorkdirs = workingRecentWorkdirs.filter((d) => d !== dir);
+      if (els.highTierWorkdir && els.highTierWorkdir.value.trim() === dir) {
+        els.highTierWorkdir.value = '';
+      }
+      renderRecentWorkdirsList();
+      checkDirty();
+      previewBroadcast();
+    });
+    actions.appendChild(delBtn);
+
+    row.appendChild(info);
+    row.appendChild(actions);
+    container.appendChild(row);
+  });
+}
 
 function renderHighTierDetectBadge() {
   if (!els.highTierDetectBadge) return;
@@ -1376,6 +1474,7 @@ function checkDirty() {
     current.highTierModel !== (s.highTierModel ?? defaultSettings.highTierModel) ||
     current.highTierSandbox !== (s.highTierSandbox ?? defaultSettings.highTierSandbox) ||
     current.highTierWorkdir !== (s.highTierWorkdir ?? defaultSettings.highTierWorkdir) ||
+    JSON.stringify(current.highTierRecentWorkdirs) !== JSON.stringify(Array.isArray(s.highTierRecentWorkdirs) ? s.highTierRecentWorkdirs : defaultSettings.highTierRecentWorkdirs) ||
     current.aiScenario !== (s.aiScenario ?? defaultSettings.aiScenario) ||
     current.aiCustomScenario !== (s.aiCustomScenario ?? defaultSettings.aiCustomScenario) ||
     current.aiPersonality !== (s.aiPersonality ?? defaultSettings.aiPersonality) ||
@@ -1437,11 +1536,7 @@ function getFormValues() {
     highTierModel: els.highTierModel ? els.highTierModel.value.trim() : defaultSettings.highTierModel,
     highTierSandbox: els.highTierSandbox ? els.highTierSandbox.value : defaultSettings.highTierSandbox,
     highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : defaultSettings.highTierWorkdir,
-    highTierRecentWorkdirs: (() => {
-      const cur = els.highTierWorkdir ? els.highTierWorkdir.value.trim() : '';
-      const prev = Array.isArray(petState.settings?.highTierRecentWorkdirs) ? petState.settings.highTierRecentWorkdirs : [];
-      return [...new Set([cur, ...prev].filter(Boolean))].slice(0, 5);
-    })(),
+    highTierRecentWorkdirs: [...workingRecentWorkdirs],
     aiScenario: els.aiScenario ? els.aiScenario.value : 'general',
     aiCustomScenario: els.aiCustomScenario ? els.aiCustomScenario.value.trim() : '',
     aiPersonality: els.aiPersonality.value,
@@ -1803,6 +1898,7 @@ els.highTierSandbox?.addEventListener('change', () => {
 });
 
 els.highTierWorkdir?.addEventListener('input', () => {
+  renderRecentWorkdirsList();
   checkDirty();
   previewBroadcast();
 });
@@ -1816,6 +1912,17 @@ document.getElementById('btn-pick-high-tier-workdir')?.addEventListener('click',
   const picked = await ipcRenderer.invoke('cli-agent-pick-workdir');
   if (picked && els.highTierWorkdir) {
     els.highTierWorkdir.value = picked;
+    addRecentWorkdirItem(picked);
+    checkDirty();
+    previewBroadcast();
+  }
+});
+
+document.getElementById('btn-add-recent-workdir')?.addEventListener('click', async () => {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  const picked = await ipcRenderer.invoke('cli-agent-pick-workdir');
+  if (picked) {
+    addRecentWorkdirItem(picked);
     checkDirty();
     previewBroadcast();
   }

@@ -193,11 +193,22 @@
             </select>
           </div>
 
-          <div class="control-group">
+          <div class="control-group" style="margin-bottom: 10px;">
             <label>預設工作目錄（選填）</label>
             <div style="display: flex; gap: 8px; margin-top: 4px; align-items: center;">
               <input type="text" id="setting-highTierWorkdir" placeholder="留空則使用安全暫存目錄（不接觸個人檔案）" style="flex: 1; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; font-family: inherit; font-size: 12px;">
               <button type="button" id="btn-pick-high-tier-workdir" class="btn-secondary" style="flex-shrink: 0; white-space: nowrap; padding: 6px 10px; border-radius: 5px; font-size: 12px; cursor: pointer;">📁 瀏覽</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <label style="margin: 0;">📁 對話框快速目錄清單（最多 5 個）</label>
+              <button type="button" id="btn-add-recent-workdir" class="btn-mini" style="font-size: 11px; padding: 3px 8px; cursor: pointer;">➕ 新增目錄</button>
+            </div>
+            <div id="high-tier-recent-workdirs-list" style="margin-top: 6px; display: flex; flex-direction: column; gap: 5px;"></div>
+            <div style="font-size: 11px; color: #666; margin-top: 4px;">
+              * 這裡的目錄會同步顯示在對話框上方的「📁」快選選單中，可隨時點選切換或手動移除。
             </div>
           </div>
         </div>
