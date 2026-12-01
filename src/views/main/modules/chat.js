@@ -72,8 +72,16 @@ function getToolStatusHint(toolName) {
   switch (toolName) {
     case 'add_todo':
       return '正在記下待辦事項... (•ө•)✎';
+    case 'update_todo':
+      return '正在更新待辦事項... (•ө•)✎';
+    case 'delete_todo':
+      return '正在移除待辦事項... 🗑️';
     case 'add_alarm':
       return '正在設定鬧鐘... ⏰';
+    case 'update_alarm':
+      return '正在調整鬧鐘時間... ⏰';
+    case 'delete_alarm':
+      return '正在移除鬧鐘... ⏰';
     case 'change_outfit':
       return '正在挑選服飾配件... 🎀';
     case 'get_pet_status':
@@ -1390,7 +1398,7 @@ ${scenarioText}
               functionResponses.push({ functionResponse: fnResp });
 
               // 即時反映本地狀態更新
-              if (call.name === 'add_todo' || call.name === 'change_outfit') {
+              if (call.name === 'add_todo' || call.name === 'update_todo' || call.name === 'delete_todo' || call.name === 'change_outfit') {
                 loadPetState();
                 if (call.name === 'change_outfit') {
                   if (typeof applyOutfitPos === 'function') {
@@ -1400,7 +1408,7 @@ ${scenarioText}
                 }
                 ipcRenderer.send('pet-state-changed');
               }
-              if (call.name === 'add_alarm') {
+              if (call.name === 'add_alarm' || call.name === 'update_alarm' || call.name === 'delete_alarm') {
                 ipcRenderer.send('alarms-changed');
               }
             } catch (e) {

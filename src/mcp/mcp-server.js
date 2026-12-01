@@ -64,6 +64,31 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         },
       },
       {
+        name: "update_todo",
+        description: "修改現有的待辦事項內容、提醒時間或完成狀態（請先呼叫 get_alarms_and_todos 取得 id）",
+        inputSchema: {
+          type: "object",
+          properties: {
+            id: { type: "string", description: "目標待辦事項的 id（由 get_alarms_and_todos 取得）" },
+            matchText: { type: "string", description: "若未提供 id，可用原待辦關鍵字進行比對" },
+            text: { type: "string", description: "新的待辦事項內容（選填）" },
+            done: { type: "boolean", description: "是否已完成（選填，true=已完成 / false=未完成）" },
+            reminderTime: { type: "string", description: "新的提醒時間 HH:MM，傳空字串 '' 可取消提醒（選填）" }
+          }
+        },
+      },
+      {
+        name: "delete_todo",
+        description: "刪除指定的待辦事項（請先呼叫 get_alarms_and_todos 取得 id）",
+        inputSchema: {
+          type: "object",
+          properties: {
+            id: { type: "string", description: "要刪除的待辦事項 id" },
+            matchText: { type: "string", description: "若未提供 id，可用原待辦關鍵字進行比對" }
+          }
+        },
+      },
+      {
         name: "add_alarm",
         description: "新增一個鬧鐘",
         inputSchema: {
@@ -73,6 +98,33 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             message: { type: "string", description: "鬧鐘標籤或提醒內容，例如 '起床'" }
           },
           required: ["time", "message"],
+        },
+      },
+      {
+        name: "update_alarm",
+        description: "修改現有鬧鐘的時間、提醒內容或啟用/停用狀態（請先呼叫 get_alarms_and_todos 取得 id，勿用 add_alarm 重複新增）",
+        inputSchema: {
+          type: "object",
+          properties: {
+            id: { type: "string", description: "目標鬧鐘的 id（由 get_alarms_and_todos 取得）" },
+            matchTime: { type: "string", description: "若未提供 id，可用原鬧鐘時間 HH:MM 比對" },
+            matchMessage: { type: "string", description: "若未提供 id，可用原鬧鐘標籤關鍵字比對" },
+            time: { type: "string", description: "新的鬧鐘時間，格式為 HH:MM（選填）" },
+            message: { type: "string", description: "新的鬧鐘標籤或提醒內容（選填）" },
+            enabled: { type: "boolean", description: "是否啟用該鬧鐘（選填，true=開啟 / false=關閉）" }
+          }
+        },
+      },
+      {
+        name: "delete_alarm",
+        description: "刪除指定的鬧鐘（請先呼叫 get_alarms_and_todos 取得 id）",
+        inputSchema: {
+          type: "object",
+          properties: {
+            id: { type: "string", description: "要刪除的鬧鐘 id" },
+            matchTime: { type: "string", description: "若未提供 id，可用原鬧鐘時間 HH:MM 比對" },
+            matchMessage: { type: "string", description: "若未提供 id，可用原鬧鐘標籤關鍵字比對" }
+          }
         },
       },
       {
@@ -155,6 +207,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   
   if (name === "add_todo") {
     const state = getPetState();
+    if (!Array.isArray(state.todos)) state.todos = [];
     const newTodo = {
       id: Date.now().toString(),
       text: args.text,
@@ -165,7 +218,54 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     state.todos.push(newTodo);
     savePetState(state);
     return {
-      content: [{ type: "text", text: `成功新增待辦事項: ${args.text}` }]
+      content: [{ type: "text", text: `成功新增待辦事項 [id: ${newTodo.id}]: ${args.text}` }]
+    };
+  }
+
+  if (name === "update_todo") {
+    const state = getPetState();
+    if (!Array.isArray(state.todos) || state.todos.length === 0) {
+      return { content: [{ type: "text", text: "目前沒有任何待辦事項可供修改。" }] };
+    }
+    const targetId = args && args.id ? String(args.id).trim() : '';
+    const matchText = args && args.matchText ? String(args.matchText).trim().toLowerCase() : '';
+    const idx = state.todos.findIndex((t) => {
+      if (targetId && String(t.id) === targetId) return true;
+      if (!targetId && matchText && String(t.text || '').toLowerCase().includes(matchText)) return true;
+      return false;
+    });
+    if (idx === -1) {
+      return { content: [{ type: "text", text: "找不到符合條件的待辦事項，請先呼叫 get_alarms_and_todos 確認 id。" }] };
+    }
+    const todo = state.todos[idx];
+    if (typeof args.text === 'string' && args.text.trim()) todo.text = args.text.trim();
+    if (typeof args.done === 'boolean') todo.done = args.done;
+    if (typeof args.reminderTime === 'string') todo.reminderTime = args.reminderTime.trim();
+    savePetState(state);
+    return {
+      content: [{ type: "text", text: `成功更新待辦事項 [id: ${todo.id}]: ${todo.text} (完成狀態: ${todo.done}${todo.reminderTime ? ', 提醒時間: ' + todo.reminderTime : ''})` }]
+    };
+  }
+
+  if (name === "delete_todo") {
+    const state = getPetState();
+    if (!Array.isArray(state.todos) || state.todos.length === 0) {
+      return { content: [{ type: "text", text: "目前沒有任何待辦事項可供刪除。" }] };
+    }
+    const targetId = args && args.id ? String(args.id).trim() : '';
+    const matchText = args && args.matchText ? String(args.matchText).trim().toLowerCase() : '';
+    const idx = state.todos.findIndex((t) => {
+      if (targetId && String(t.id) === targetId) return true;
+      if (!targetId && matchText && String(t.text || '').toLowerCase().includes(matchText)) return true;
+      return false;
+    });
+    if (idx === -1) {
+      return { content: [{ type: "text", text: "找不到符合條件的待辦事項可供刪除。" }] };
+    }
+    const [removed] = state.todos.splice(idx, 1);
+    savePetState(state);
+    return {
+      content: [{ type: "text", text: `已成功刪除待辦事項 [id: ${removed.id}]: ${removed.text}` }]
     };
   }
   
@@ -181,7 +281,59 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     alarms.push(newAlarm);
     saveAlarms(alarms);
     return {
-      content: [{ type: "text", text: `成功設定鬧鐘: ${args.time} - ${args.message}` }]
+      content: [{ type: "text", text: `成功設定鬧鐘 [id: ${newAlarm.id}]: ${args.time} - ${args.message}` }]
+    };
+  }
+
+  if (name === "update_alarm") {
+    const alarms = getAlarms();
+    if (alarms.length === 0) {
+      return { content: [{ type: "text", text: "目前沒有任何鬧鐘可供修改。" }] };
+    }
+    const targetId = args && args.id ? String(args.id).trim() : '';
+    const matchTime = args && args.matchTime ? String(args.matchTime).trim() : '';
+    const matchMessage = args && args.matchMessage ? String(args.matchMessage).trim().toLowerCase() : '';
+    const idx = alarms.findIndex((a) => {
+      if (targetId && String(a.id) === targetId) return true;
+      if (!targetId && matchTime && String(a.time || '').trim() === matchTime) return true;
+      if (!targetId && matchMessage && String(a.message || '').toLowerCase().includes(matchMessage)) return true;
+      return false;
+    });
+    if (idx === -1) {
+      return { content: [{ type: "text", text: "找不到符合條件的鬧鐘，請先呼叫 get_alarms_and_todos 確認 id。" }] };
+    }
+    const alarm = alarms[idx];
+    const oldDesc = `${alarm.time} (${alarm.message})`;
+    if (typeof args.time === 'string' && args.time.trim()) alarm.time = args.time.trim();
+    if (typeof args.message === 'string' && args.message.trim()) alarm.message = args.message.trim();
+    if (typeof args.enabled === 'boolean') alarm.enabled = args.enabled;
+    saveAlarms(alarms);
+    return {
+      content: [{ type: "text", text: `成功更新鬧鐘 [id: ${alarm.id}]：原 ${oldDesc} → 現為 ${alarm.time} - ${alarm.message} (啟用狀態: ${alarm.enabled})` }]
+    };
+  }
+
+  if (name === "delete_alarm") {
+    const alarms = getAlarms();
+    if (alarms.length === 0) {
+      return { content: [{ type: "text", text: "目前沒有任何鬧鐘可供刪除。" }] };
+    }
+    const targetId = args && args.id ? String(args.id).trim() : '';
+    const matchTime = args && args.matchTime ? String(args.matchTime).trim() : '';
+    const matchMessage = args && args.matchMessage ? String(args.matchMessage).trim().toLowerCase() : '';
+    const idx = alarms.findIndex((a) => {
+      if (targetId && String(a.id) === targetId) return true;
+      if (!targetId && matchTime && String(a.time || '').trim() === matchTime) return true;
+      if (!targetId && matchMessage && String(a.message || '').toLowerCase().includes(matchMessage)) return true;
+      return false;
+    });
+    if (idx === -1) {
+      return { content: [{ type: "text", text: "找不到符合條件的鬧鐘可供刪除。" }] };
+    }
+    const [removed] = alarms.splice(idx, 1);
+    saveAlarms(alarms);
+    return {
+      content: [{ type: "text", text: `已成功刪除鬧鐘 [id: ${removed.id}]: ${removed.time} - ${removed.message}` }]
     };
   }
   
@@ -228,7 +380,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (alarms.length === 0) {
       resultText += "目前沒有任何鬧鐘排程。\n";
     } else {
-      const alarmsText = alarms.map(a => `- ${a.time}: ${a.message} (啟用狀態: ${a.enabled})`).join('\n');
+      const alarmsText = alarms.map(a => `- [id: ${a.id}] ${a.time}: ${a.message} (啟用狀態: ${a.enabled})`).join('\n');
       resultText += `目前的鬧鐘有：\n${alarmsText}\n`;
     }
     
@@ -237,7 +389,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (!state.todos || state.todos.length === 0) {
       resultText += "目前沒有任何待辦事項。";
     } else {
-      const todosText = state.todos.map(t => `- ${t.text} (完成狀態: ${t.done}${t.reminderTime ? ', 提醒時間: ' + t.reminderTime : ''})`).join('\n');
+      const todosText = state.todos.map(t => `- [id: ${t.id}] ${t.text} (完成狀態: ${t.done}${t.reminderTime ? ', 提醒時間: ' + t.reminderTime : ''})`).join('\n');
       resultText += `目前的待辦事項有：\n${todosText}`;
     }
     
