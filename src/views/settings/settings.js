@@ -21,6 +21,11 @@ const defaultSettings = {
   petScale: 180,
   enablePetShadow: true,
   enableSpriteAnim: true,
+  keepAboveFullscreen: true,
+  enableWandering: true,
+  wanderFrequency: 'normal',
+  wanderSpeed: 2.5,
+  wanderRange: 'medium',
   showStatusBars: true,
   showStatusBarNumbers: true,
   enableHungerSystem: true,
@@ -41,6 +46,13 @@ const defaultSettings = {
   aiModel: 'gemini-3.5-flash-lite',
   providerConfigs: {},
   thinkingLevel: 'medium',
+  enableHighTierAgent: false,
+  highTierAgent: 'codex',
+  highTierEffort: 'medium',
+  highTierModel: '',
+  highTierSandbox: 'read-only',
+  highTierWorkdir: '',
+  highTierRecentWorkdirs: [],
   aiScenario: 'general',
   aiCustomScenario: '',
   aiPersonality: 'default',
@@ -80,6 +92,12 @@ const els = {
   petScale: document.getElementById('setting-petScale'),
   enablePetShadow: document.getElementById('setting-enablePetShadow'),
   enableSpriteAnim: document.getElementById('setting-enableSpriteAnim'),
+  keepAboveFullscreen: document.getElementById('setting-keepAboveFullscreen'),
+  enableWandering: document.getElementById('setting-enableWandering'),
+  wanderFrequency: document.getElementById('setting-wanderFrequency'),
+  wanderSpeed: document.getElementById('setting-wanderSpeed'),
+  wanderRange: document.getElementById('setting-wanderRange'),
+  wanderOptionsGroup: document.getElementById('wander-options-group'),
   showStatusBars: document.getElementById('setting-showStatusBars'),
   showStatusBarNumbers: document.getElementById('setting-showStatusBarNumbers'),
   enableHungerSystem: document.getElementById('setting-enableHungerSystem'),
@@ -100,6 +118,16 @@ const els = {
   aiModel: document.getElementById('setting-aiModel'),
   customModel: document.getElementById('setting-customModel'),
   thinkingLevel: document.getElementById('setting-thinkingLevel'),
+  enableHighTierAgent: document.getElementById('setting-enableHighTierAgent'),
+  highTierAgent: document.getElementById('setting-highTierAgent'),
+  highTierEffort: document.getElementById('setting-highTierEffort'),
+  highTierModel: document.getElementById('setting-highTierModel'),
+  highTierSandbox: document.getElementById('setting-highTierSandbox'),
+  highTierWorkdir: document.getElementById('setting-highTierWorkdir'),
+  highTierRecentWorkdirsList: document.getElementById('high-tier-recent-workdirs-list'),
+  highTierOptionsGroup: document.getElementById('high-tier-options-group'),
+  highTierDetectBadge: document.getElementById('high-tier-detect-badge'),
+  highTierTestStatus: document.getElementById('high-tier-test-status'),
   aiScenario: document.getElementById('setting-aiScenario'),
   aiCustomScenario: document.getElementById('setting-customScenario'),
   aiPersonality: document.getElementById('ai-personality'),
@@ -116,6 +144,7 @@ const els = {
 const vals = {
   petScale: document.getElementById('val-pet-scale'),
   animSpeed: document.getElementById('val-anim-speed'),
+  wanderSpeed: document.getElementById('val-wander-speed'),
   chatWidth: document.getElementById('val-chat-width'),
   chatHeight: document.getElementById('val-chat-height')
 };
@@ -308,6 +337,50 @@ function initUI() {
   if (els.enableSpriteAnim) {
     els.enableSpriteAnim.checked = s.enableSpriteAnim !== undefined ? Boolean(s.enableSpriteAnim) : defaultSettings.enableSpriteAnim;
   }
+  if (els.keepAboveFullscreen) {
+    els.keepAboveFullscreen.checked = s.keepAboveFullscreen !== undefined ? Boolean(s.keepAboveFullscreen) : defaultSettings.keepAboveFullscreen;
+  }
+  if (els.enableWandering) {
+    els.enableWandering.checked = s.enableWandering !== undefined ? Boolean(s.enableWandering) : defaultSettings.enableWandering;
+  }
+  if (els.wanderFrequency) {
+    els.wanderFrequency.value = s.wanderFrequency ?? defaultSettings.wanderFrequency;
+  }
+  if (els.wanderSpeed) {
+    els.wanderSpeed.value = s.wanderSpeed ?? defaultSettings.wanderSpeed;
+  }
+  if (els.wanderRange) {
+    els.wanderRange.value = s.wanderRange ?? defaultSettings.wanderRange;
+  }
+  updateWanderOptionsUI();
+  if (els.enableHighTierAgent) {
+    els.enableHighTierAgent.checked = s.enableHighTierAgent !== undefined ? Boolean(s.enableHighTierAgent) : defaultSettings.enableHighTierAgent;
+  }
+  if (els.highTierAgent) {
+    els.highTierAgent.value = s.highTierAgent || defaultSettings.highTierAgent;
+  }
+  if (els.highTierEffort) {
+    els.highTierEffort.value = s.highTierEffort || defaultSettings.highTierEffort;
+  }
+  if (els.highTierModel) {
+    els.highTierModel.value = s.highTierModel || defaultSettings.highTierModel;
+  }
+  if (els.highTierSandbox) {
+    els.highTierSandbox.value = s.highTierSandbox || defaultSettings.highTierSandbox;
+  }
+  if (els.highTierWorkdir) {
+    els.highTierWorkdir.value = s.highTierWorkdir || defaultSettings.highTierWorkdir;
+  }
+  workingRecentWorkdirs = Array.isArray(s.highTierRecentWorkdirs)
+    ? [...new Set(s.highTierRecentWorkdirs.map((d) => String(d || '').trim()).filter(Boolean))].slice(0, 5)
+    : [];
+  if (s.highTierWorkdir && !workingRecentWorkdirs.includes(s.highTierWorkdir.trim())) {
+    workingRecentWorkdirs = [s.highTierWorkdir.trim(), ...workingRecentWorkdirs].slice(0, 5);
+  }
+  renderRecentWorkdirsList();
+  renderHighTierDetectBadge();
+  updateHighTierOptionsUI();
+  refreshDetectedCliAgents();
   if (els.showStatusBars) {
     els.showStatusBars.checked = s.showStatusBars !== undefined ? Boolean(s.showStatusBars) : defaultSettings.showStatusBars;
   }
@@ -1016,6 +1089,16 @@ function updateDataManagementUI() {
     statChatHistory.innerText = histSize > 0 ? `檔案大小：${formatBytes(histSize)}` : '目前無對話紀錄 (0 B)';
   }
 
+  const statChatImages = document.getElementById('stat-chat-images');
+  if (statChatImages && ipcRenderer && typeof ipcRenderer.invoke === 'function') {
+    ipcRenderer.invoke('chat-images-stats').then((imgStats) => {
+      if (!imgStats) return;
+      statChatImages.innerText = imgStats.count > 0
+        ? `共 ${imgStats.count} 張壓縮截圖（${imgStats.formattedSize}）`
+        : '目前無暫存截圖 (0 B)';
+    }).catch(() => {});
+  }
+
   const statUsage = document.getElementById('stat-usage-data');
   if (statUsage) {
     const uData = loadUsageData();
@@ -1086,6 +1169,17 @@ document.getElementById('btn-clear-chat-history')?.addEventListener('click', () 
     alert('✅ 已清除所有對話歷史紀錄！');
   } catch (err) {
     alert('❌ 清除對話紀錄失敗：' + (err.message || String(err)));
+  }
+});
+
+document.getElementById('btn-clear-chat-images')?.addEventListener('click', async () => {
+  if (!confirm('確定要清理所有「對話暫存截圖」嗎？清理後歷史對話文字仍會保留，但截圖縮圖將無法再檢視。')) return;
+  try {
+    const res = await ipcRenderer.invoke('chat-images-clear');
+    updateDataManagementUI();
+    alert(`✅ 已清理 ${res?.removedCount || 0} 張暫存截圖（釋放 ${res?.formattedFreed || '0 B'}）！`);
+  } catch (err) {
+    alert('❌ 清理暫存截圖失敗：' + (err.message || String(err)));
   }
 });
 
@@ -1201,9 +1295,178 @@ document.getElementById('btn-open-aistudio')?.addEventListener('click', () => {
   }
 });
 
+function formatWanderSpeedLabel(speed) {
+  const num = parseFloat(speed);
+  const val = Number.isFinite(num) ? num : defaultSettings.wanderSpeed;
+  if (val <= 1.5) return `${val.toFixed(1)} (悠閒慢步)`;
+  if (val >= 4.0) return `${val.toFixed(1)} (快步衝刺)`;
+  if (val >= 3.0) return `${val.toFixed(1)} (輕快)`;
+  return `${val.toFixed(1)} (標準)`;
+}
+
+function updateWanderOptionsUI() {
+  const enabled = els.enableWandering ? Boolean(els.enableWandering.checked) : true;
+  if (els.wanderOptionsGroup) {
+    els.wanderOptionsGroup.style.opacity = enabled ? '1' : '0.45';
+  }
+  if (els.wanderFrequency) els.wanderFrequency.disabled = !enabled;
+  if (els.wanderSpeed) els.wanderSpeed.disabled = !enabled;
+  if (els.wanderRange) els.wanderRange.disabled = !enabled;
+}
+
+let cachedCliDetection = null;
+let workingRecentWorkdirs = [];
+
+function getWorkdirShortName(dirPath) {
+  const clean = String(dirPath || '').trim().replace(/[\\/]+$/, '');
+  if (!clean) return '暫存';
+  const parts = clean.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] || clean;
+}
+
+function addRecentWorkdirItem(dirPath) {
+  const clean = String(dirPath || '').trim();
+  if (!clean) return;
+  workingRecentWorkdirs = [clean, ...workingRecentWorkdirs.filter((d) => d !== clean)].slice(0, 5);
+  renderRecentWorkdirsList();
+}
+
+function renderRecentWorkdirsList() {
+  const container = els.highTierRecentWorkdirsList;
+  if (!container) return;
+  container.innerHTML = '';
+
+  const activeDir = els.highTierWorkdir ? els.highTierWorkdir.value.trim() : '';
+  if (workingRecentWorkdirs.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'font-size: 11.5px; color: #94a3b8; padding: 8px 10px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 6px; text-align: center;';
+    empty.textContent = '目前尚未建立快速目錄（點右上角「➕ 新增目錄」或在對話框選擇資料夾即可加入）';
+    container.appendChild(empty);
+    return;
+  }
+
+  workingRecentWorkdirs.forEach((dir) => {
+    const isCurrent = dir === activeDir;
+    const row = document.createElement('div');
+    row.style.cssText = `display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid ${isCurrent ? '#818cf8' : '#e2e8f0'}; background: ${isCurrent ? '#eef2ff' : '#ffffff'};`;
+
+    const info = document.createElement('div');
+    info.style.cssText = 'min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px;';
+    info.title = dir;
+
+    const nameRow = document.createElement('div');
+    nameRow.style.cssText = 'font-size: 12px; font-weight: 700; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+    nameRow.textContent = `📁 ${getWorkdirShortName(dir)}${isCurrent ? '（目前使用）' : ''}`;
+
+    const pathRow = document.createElement('div');
+    pathRow.style.cssText = 'font-size: 10.5px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+    pathRow.textContent = dir;
+
+    info.appendChild(nameRow);
+    info.appendChild(pathRow);
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display: flex; align-items: center; gap: 4px; flex-shrink: 0;';
+
+    if (!isCurrent) {
+      const useBtn = document.createElement('button');
+      useBtn.type = 'button';
+      useBtn.className = 'btn-mini';
+      useBtn.style.cssText = 'font-size: 11px; padding: 2px 7px; cursor: pointer;';
+      useBtn.textContent = '套用';
+      useBtn.addEventListener('click', () => {
+        if (els.highTierWorkdir) els.highTierWorkdir.value = dir;
+        renderRecentWorkdirsList();
+        checkDirty();
+        previewBroadcast();
+      });
+      actions.appendChild(useBtn);
+    }
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.style.cssText = 'font-size: 11px; padding: 2px 7px; border-radius: 5px; border: 1px solid #fecaca; background: #fef2f2; color: #dc2626; cursor: pointer;';
+    delBtn.textContent = '✕ 移除';
+    delBtn.title = '從快速目錄清單移除';
+    delBtn.addEventListener('click', () => {
+      workingRecentWorkdirs = workingRecentWorkdirs.filter((d) => d !== dir);
+      if (els.highTierWorkdir && els.highTierWorkdir.value.trim() === dir) {
+        els.highTierWorkdir.value = '';
+      }
+      renderRecentWorkdirsList();
+      checkDirty();
+      previewBroadcast();
+    });
+    actions.appendChild(delBtn);
+
+    row.appendChild(info);
+    row.appendChild(actions);
+    container.appendChild(row);
+  });
+}
+
+function renderHighTierDetectBadge() {
+  const selectedId = els.highTierAgent ? els.highTierAgent.value : 'codex';
+  const codexCard = document.getElementById('cli-guide-codex');
+  const agyCard = document.getElementById('cli-guide-antigravity');
+  const guideSummary = document.getElementById('cli-install-guide-summary');
+
+  if (codexCard) codexCard.style.display = selectedId === 'codex' ? 'block' : 'none';
+  if (agyCard) agyCard.style.display = selectedId === 'antigravity' ? 'block' : 'none';
+  if (guideSummary) {
+    guideSummary.textContent = selectedId === 'antigravity'
+      ? '📖 Google Antigravity CLI（agy）安裝與登入引導'
+      : '📖 OpenAI Codex CLI（codex）安裝與登入引導';
+  }
+
+  if (!els.highTierDetectBadge) return;
+  const info = cachedCliDetection && cachedCliDetection[selectedId];
+  if (!info) {
+    els.highTierDetectBadge.textContent = '偵測中...';
+    els.highTierDetectBadge.className = 'quota-badge safe';
+    return;
+  }
+  if (info.available) {
+    els.highTierDetectBadge.textContent = `✅ 已偵測 ${info.command}`;
+    els.highTierDetectBadge.className = 'quota-badge safe';
+    els.highTierDetectBadge.title = info.binaryPath || '';
+  } else {
+    els.highTierDetectBadge.textContent = `⚠️ 未安裝 ${info.command}`;
+    els.highTierDetectBadge.className = 'quota-badge warning';
+    els.highTierDetectBadge.title = info.installHint || '';
+    const guideEl = document.getElementById('cli-install-guide');
+    if (guideEl) guideEl.open = true;
+  }
+}
+
+async function refreshDetectedCliAgents() {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  try {
+    cachedCliDetection = await ipcRenderer.invoke('cli-agent-detect');
+    renderHighTierDetectBadge();
+  } catch (_) {
+    if (els.highTierDetectBadge) {
+      els.highTierDetectBadge.textContent = '偵測失敗';
+    }
+  }
+}
+
+function updateHighTierOptionsUI() {
+  const enabled = els.enableHighTierAgent ? Boolean(els.enableHighTierAgent.checked) : false;
+  if (els.highTierOptionsGroup) {
+    els.highTierOptionsGroup.style.opacity = enabled ? '1' : '0.5';
+  }
+  if (els.highTierAgent) els.highTierAgent.disabled = !enabled;
+  if (els.highTierEffort) els.highTierEffort.disabled = !enabled;
+  if (els.highTierModel) els.highTierModel.disabled = !enabled;
+  if (els.highTierSandbox) els.highTierSandbox.disabled = !enabled;
+  if (els.highTierWorkdir) els.highTierWorkdir.disabled = !enabled;
+}
+
 function updateLabels() {
   if (vals.petScale && els.petScale) vals.petScale.innerText = els.petScale.value + 'px';
   vals.animSpeed.innerText = parseFloat(els.animSpeed.value).toFixed(1) + 'x';
+  if (vals.wanderSpeed && els.wanderSpeed) vals.wanderSpeed.innerText = formatWanderSpeedLabel(els.wanderSpeed.value);
   if (vals.chatWidth && els.chatWidth) vals.chatWidth.innerText = els.chatWidth.value + 'px';
   if (vals.chatHeight && els.chatHeight) vals.chatHeight.innerText = els.chatHeight.value + 'px';
 }
@@ -1215,6 +1478,11 @@ function checkDirty() {
     current.petScale !== (s.petScale ?? defaultSettings.petScale) ||
     current.enablePetShadow !== (s.enablePetShadow ?? defaultSettings.enablePetShadow) ||
     current.enableSpriteAnim !== (s.enableSpriteAnim ?? defaultSettings.enableSpriteAnim) ||
+    current.keepAboveFullscreen !== (s.keepAboveFullscreen ?? defaultSettings.keepAboveFullscreen) ||
+    current.enableWandering !== (s.enableWandering ?? defaultSettings.enableWandering) ||
+    current.wanderFrequency !== (s.wanderFrequency ?? defaultSettings.wanderFrequency) ||
+    current.wanderSpeed !== (s.wanderSpeed ?? defaultSettings.wanderSpeed) ||
+    current.wanderRange !== (s.wanderRange ?? defaultSettings.wanderRange) ||
     current.showStatusBars !== (s.showStatusBars ?? defaultSettings.showStatusBars) ||
     current.showStatusBarNumbers !== (s.showStatusBarNumbers ?? defaultSettings.showStatusBarNumbers) ||
     current.enableHungerSystem !== (s.enableHungerSystem ?? defaultSettings.enableHungerSystem) ||
@@ -1236,6 +1504,13 @@ function checkDirty() {
     current.aiBaseUrl !== (s.aiBaseUrl ?? defaultSettings.aiBaseUrl) ||
     current.aiModel !== (s.aiModel ?? defaultSettings.aiModel) ||
     current.thinkingLevel !== (s.thinkingLevel ?? defaultSettings.thinkingLevel) ||
+    current.enableHighTierAgent !== (s.enableHighTierAgent ?? defaultSettings.enableHighTierAgent) ||
+    current.highTierAgent !== (s.highTierAgent ?? defaultSettings.highTierAgent) ||
+    current.highTierEffort !== (s.highTierEffort ?? defaultSettings.highTierEffort) ||
+    current.highTierModel !== (s.highTierModel ?? defaultSettings.highTierModel) ||
+    current.highTierSandbox !== (s.highTierSandbox ?? defaultSettings.highTierSandbox) ||
+    current.highTierWorkdir !== (s.highTierWorkdir ?? defaultSettings.highTierWorkdir) ||
+    JSON.stringify(current.highTierRecentWorkdirs) !== JSON.stringify(Array.isArray(s.highTierRecentWorkdirs) ? s.highTierRecentWorkdirs : defaultSettings.highTierRecentWorkdirs) ||
     current.aiScenario !== (s.aiScenario ?? defaultSettings.aiScenario) ||
     current.aiCustomScenario !== (s.aiCustomScenario ?? defaultSettings.aiCustomScenario) ||
     current.aiPersonality !== (s.aiPersonality ?? defaultSettings.aiPersonality) ||
@@ -1266,6 +1541,11 @@ function getFormValues() {
     petScale: els.petScale ? parseInt(els.petScale.value, 10) : defaultSettings.petScale,
     enablePetShadow: els.enablePetShadow ? Boolean(els.enablePetShadow.checked) : defaultSettings.enablePetShadow,
     enableSpriteAnim: els.enableSpriteAnim ? Boolean(els.enableSpriteAnim.checked) : defaultSettings.enableSpriteAnim,
+    keepAboveFullscreen: els.keepAboveFullscreen ? Boolean(els.keepAboveFullscreen.checked) : defaultSettings.keepAboveFullscreen,
+    enableWandering: els.enableWandering ? Boolean(els.enableWandering.checked) : defaultSettings.enableWandering,
+    wanderFrequency: els.wanderFrequency ? els.wanderFrequency.value : defaultSettings.wanderFrequency,
+    wanderSpeed: els.wanderSpeed ? parseFloat(els.wanderSpeed.value) : defaultSettings.wanderSpeed,
+    wanderRange: els.wanderRange ? els.wanderRange.value : defaultSettings.wanderRange,
     showStatusBars: els.showStatusBars ? Boolean(els.showStatusBars.checked) : defaultSettings.showStatusBars,
     showStatusBarNumbers: els.showStatusBarNumbers ? Boolean(els.showStatusBarNumbers.checked) : defaultSettings.showStatusBarNumbers,
     enableHungerSystem: els.enableHungerSystem ? Boolean(els.enableHungerSystem.checked) : defaultSettings.enableHungerSystem,
@@ -1286,6 +1566,13 @@ function getFormValues() {
     aiModel: getEffectiveModelId(),
     providerConfigs: JSON.parse(JSON.stringify(workingProviderConfigs)),
     thinkingLevel: els.thinkingLevel ? els.thinkingLevel.value : 'medium',
+    enableHighTierAgent: els.enableHighTierAgent ? Boolean(els.enableHighTierAgent.checked) : defaultSettings.enableHighTierAgent,
+    highTierAgent: els.highTierAgent ? els.highTierAgent.value : defaultSettings.highTierAgent,
+    highTierEffort: els.highTierEffort ? els.highTierEffort.value : defaultSettings.highTierEffort,
+    highTierModel: els.highTierModel ? els.highTierModel.value.trim() : defaultSettings.highTierModel,
+    highTierSandbox: els.highTierSandbox ? els.highTierSandbox.value : defaultSettings.highTierSandbox,
+    highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : defaultSettings.highTierWorkdir,
+    highTierRecentWorkdirs: [...workingRecentWorkdirs],
     aiScenario: els.aiScenario ? els.aiScenario.value : 'general',
     aiCustomScenario: els.aiCustomScenario ? els.aiCustomScenario.value.trim() : '',
     aiPersonality: els.aiPersonality.value,
@@ -1590,6 +1877,149 @@ els.enablePetShadow?.addEventListener('change', () => {
 els.enableSpriteAnim?.addEventListener('change', () => {
   checkDirty();
   previewBroadcast();
+});
+
+els.keepAboveFullscreen?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.enableWandering?.addEventListener('change', () => {
+  updateWanderOptionsUI();
+  checkDirty();
+  previewBroadcast();
+});
+
+els.wanderFrequency?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.wanderSpeed?.addEventListener('input', () => {
+  updateLabels();
+  checkDirty();
+  previewBroadcast();
+});
+
+els.wanderRange?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.enableHighTierAgent?.addEventListener('change', () => {
+  updateHighTierOptionsUI();
+  checkDirty();
+  previewBroadcast();
+});
+
+els.highTierAgent?.addEventListener('change', () => {
+  renderHighTierDetectBadge();
+  checkDirty();
+  previewBroadcast();
+});
+
+els.highTierEffort?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.highTierModel?.addEventListener('input', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.highTierSandbox?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.highTierWorkdir?.addEventListener('input', () => {
+  renderRecentWorkdirsList();
+  checkDirty();
+  previewBroadcast();
+});
+
+document.getElementById('btn-detect-cli-agents')?.addEventListener('click', () => {
+  refreshDetectedCliAgents();
+});
+
+document.getElementById('btn-open-agy-docs')?.addEventListener('click', () => {
+  shell.openExternal('https://antigravity.google/docs/getting-started');
+});
+
+document.querySelectorAll('.btn-copy-cli-cmd').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const cmd = btn.getAttribute('data-cmd') || '';
+    if (!cmd) return;
+    try {
+      const { clipboard } = require('electron');
+      if (clipboard) clipboard.writeText(cmd);
+    } catch (_) {}
+    const orig = btn.textContent;
+    btn.textContent = '✅ 已複製';
+    setTimeout(() => { btn.textContent = orig; }, 1200);
+  });
+});
+
+document.getElementById('btn-pick-high-tier-workdir')?.addEventListener('click', async () => {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  const picked = await ipcRenderer.invoke('cli-agent-pick-workdir');
+  if (picked && els.highTierWorkdir) {
+    els.highTierWorkdir.value = picked;
+    addRecentWorkdirItem(picked);
+    checkDirty();
+    previewBroadcast();
+  }
+});
+
+document.getElementById('btn-add-recent-workdir')?.addEventListener('click', async () => {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  const picked = await ipcRenderer.invoke('cli-agent-pick-workdir');
+  if (picked) {
+    addRecentWorkdirItem(picked);
+    checkDirty();
+    previewBroadcast();
+  }
+});
+
+document.getElementById('btn-test-cli-agent')?.addEventListener('click', async () => {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  const btn = document.getElementById('btn-test-cli-agent');
+  const statusEl = els.highTierTestStatus;
+  if (btn) btn.disabled = true;
+  if (statusEl) {
+    statusEl.style.display = 'block';
+    statusEl.style.background = '#eef2ff';
+    statusEl.style.color = '#3730a3';
+    statusEl.textContent = '⏳ 正在呼叫本機高階 CLI 進行連線測試（約需數秒）...';
+  }
+  try {
+    const res = await ipcRenderer.invoke('cli-agent-test', {
+      highTierAgent: els.highTierAgent ? els.highTierAgent.value : 'codex',
+      highTierModel: els.highTierModel ? els.highTierModel.value.trim() : '',
+      highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : ''
+    });
+    if (statusEl) {
+      if (res && res.ok) {
+        const sec = ((res.elapsedMs || 0) / 1000).toFixed(1);
+        statusEl.style.background = '#ecfdf5';
+        statusEl.style.color = '#065f46';
+        statusEl.textContent = `✅ 測試成功！使用模型：${res.model || 'Default'}（耗時 ${sec}s，回覆：${String(res.text || '').slice(0, 40)}）`;
+      } else {
+        statusEl.style.background = '#fef2f2';
+        statusEl.style.color = '#991b1b';
+        statusEl.textContent = `❌ 測試失敗：${(res && res.error) || '未知錯誤'}`;
+      }
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.style.background = '#fef2f2';
+      statusEl.style.color = '#991b1b';
+      statusEl.textContent = `❌ 測試發生例外：${err.message}`;
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 });
 
 els.showStatusBars?.addEventListener('change', () => {

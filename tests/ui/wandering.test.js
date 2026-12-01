@@ -1,0 +1,150 @@
+/**
+ * @jest-environment jsdom
+ */
+
+const wandering = require('../../src/views/main/modules/wandering');
+
+describe('Wandering Toggle & Settings UI Tests', () => {
+  let kiwi;
+  let kiwiWrapper;
+  let currentAction;
+  let petState;
+  let pos;
+  let movedCoords;
+  let randomSpy;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    document.body.innerHTML = `
+      <div id="kiwi-wrapper">
+        <div id="kiwi"></div>
+      </div>
+    `;
+    kiwi = document.getElementById('kiwi');
+    kiwiWrapper = document.getElementById('kiwi-wrapper');
+    currentAction = 'idle';
+    pos = { x: 500, y: 300 };
+    movedCoords = [];
+    petState = {
+      settings: {
+        enableWandering: true,
+        wanderFrequency: 'normal',
+        wanderSpeed: 2.5,
+        wanderRange: 'medium'
+      }
+    };
+
+    wandering.init({
+      laser: { getIsLaserGameActive: () => false },
+      getCurrentAction: () => currentAction,
+      setCurrentAction: (a) => { currentAction = a; },
+      getPetState: () => petState,
+      kiwi,
+      getIsWorking: () => false,
+      chatBubble: { style: { display: 'none' } },
+      chatInput: { style: { display: 'none' } },
+      getRealWindowPos: () => ({ ...pos }),
+      getResolutionScale: () => 1,
+      ipcRenderer: {
+        send: (ch, nx, ny) => {
+          if (ch === 'window-move') movedCoords.push({ x: nx, y: ny });
+        }
+      },
+      setWindowPos: (nx, ny) => {
+        pos = { x: nx, y: ny };
+      }
+    });
+  });
+
+  afterEach(() => {
+    wandering.destroy();
+    if (randomSpy) {
+      randomSpy.mockRestore();
+      randomSpy = null;
+    }
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
+  test('resolveWanderConfig applies defaults, validates presets, and clamps speed', () => {
+    const def = wandering.resolveWanderConfig({});
+    expect(def.enableWandering).toBe(true);
+    expect(def.wanderFrequency).toBe('normal');
+    expect(def.wanderSpeed).toBe(2.5);
+    expect(def.wanderRange).toBe('medium');
+
+    const clamped = wandering.resolveWanderConfig({
+      enableWandering: false,
+      wanderFrequency: 'invalid',
+      wanderSpeed: 99,
+      wanderRange: 'horizontal'
+    });
+    expect(clamped.enableWandering).toBe(false);
+    expect(clamped.wanderFrequency).toBe('normal');
+    expect(clamped.wanderSpeed).toBe(5.0);
+    expect(clamped.wanderRange).toBe('horizontal');
+    expect(clamped.rangePreset.horizontalOnly).toBe(true);
+  });
+
+  test('disabling enableWandering prevents autonomous walks and stops an active walk on refreshConfig', () => {
+    randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.1);
+
+    // Autonomous walk starts on normal interval (3000ms)
+    jest.advanceTimersByTime(3000);
+    expect(currentAction).toBe('moving');
+    expect(kiwi.classList.contains('walking')).toBe(true);
+
+    // Turning off wandering immediately stops the ongoing autonomous walk
+    petState.settings.enableWandering = false;
+    wandering.refreshConfig();
+    expect(currentAction).toBe('idle');
+    expect(kiwi.classList.contains('walking')).toBe(false);
+
+    // Further time passes with no new autonomous walks
+    const countBefore = movedCoords.length;
+    jest.advanceTimersByTime(15000);
+    expect(currentAction).toBe('idle');
+    expect(movedCoords.length).toBe(countBefore);
+  });
+
+  test('explicit triggerWalk still works when autonomous wandering is disabled', () => {
+    petState.settings.enableWandering = false;
+    wandering.refreshConfig();
+
+    const started = wandering.triggerWalk();
+    expect(started).toBe(true);
+    expect(currentAction).toBe('moving');
+    expect(kiwiWrapper.style.getPropertyValue('--flip')).toMatch(/^-?1$/);
+  });
+
+  test('horizontal range mode moves along X without changing Y', () => {
+    petState.settings.wanderRange = 'horizontal';
+    petState.settings.wanderSpeed = 5.0;
+    wandering.refreshConfig();
+
+    randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.1);
+    jest.advanceTimersByTime(3000);
+    expect(currentAction).toBe('moving');
+
+    jest.advanceTimersByTime(2000);
+    expect(currentAction).toBe('idle');
+    expect(movedCoords.length).toBeGreaterThan(0);
+    expect(pos.y).toBe(300);
+    expect(pos.x).not.toBe(500);
+  });
+
+  test('rare frequency uses longer interval than active frequency', () => {
+    randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.1);
+
+    petState.settings.wanderFrequency = 'rare';
+    wandering.refreshConfig();
+
+    // At 3000ms rare (6000ms) has not fired yet
+    jest.advanceTimersByTime(3000);
+    expect(currentAction).toBe('idle');
+
+    // At 6000ms rare fires
+    jest.advanceTimersByTime(3000);
+    expect(currentAction).toBe('moving');
+  });
+});

@@ -19,14 +19,22 @@
         </button>
       </div>
     </div>
-    <p class="subtitle">這裡記錄了我們之間所有的點點滴滴！</p>
-    
+    <p class="subtitle">依上下文話題與 AI / 非 AI 分類整理的專屬聊天紀錄</p>
+
+    <!-- 分類篩選膠囊列：全部 / AI 對話 / 深度思考 / 非 AI・指令 -->
+    <div id="category-tabs" class="category-tabs" role="tablist">
+      <button type="button" class="cat-pill active" data-cat="all">全部 <span class="cat-count" id="count-all">0</span></button>
+      <button type="button" class="cat-pill" data-cat="ai">🤖 AI 對話 <span class="cat-count" id="count-ai">0</span></button>
+      <button type="button" class="cat-pill" data-cat="pro">✨ 深度思考 <span class="cat-count" id="count-pro">0</span></button>
+      <button type="button" class="cat-pill" data-cat="non_ai">⚡ 非 AI・指令 <span class="cat-count" id="count-non_ai">0</span></button>
+    </div>
+
     <!-- 搜尋與日期篩選工具列 (預設收起 collapsed) -->
     <div id="search-box" class="search-box collapsed">
       <div class="search-inputs">
         <div class="input-wrapper keyword-wrapper">
           <span class="search-icon"><i class="theme-icon icon-search"></i></span>
-          <input type="text" id="keyword-input" placeholder="搜尋對話關鍵字 (模糊查詢)...">
+          <input type="text" id="keyword-input" placeholder="搜尋話題或對話關鍵字 (模糊查詢)...">
           <button id="clear-keyword-btn" class="clear-btn" style="display: none;">✕</button>
         </div>
         <div class="input-wrapper date-wrapper">
@@ -42,13 +50,37 @@
     </div>
   </div>
 
-  <!-- LINE 風格滾動浮動日期標籤 (定位在 Header 下方) -->
-  <div id="floating-date-pill" class="floating-date-pill">
-    <span id="floating-date-text">📅 2026 年 7 月 28 日</span>
-  </div>
+  <!-- 雙欄聊天室佈局：左側上下文話題列表 + 右側連續對話內容 -->
+  <div class="history-workspace">
+    <aside id="session-sidebar" class="session-sidebar">
+      <div class="sidebar-top-bar">
+        <span class="sidebar-title">💬 對話話題</span>
+        <button type="button" id="btn-all-timeline" class="timeline-toggle-btn" title="切換顯示全部篩選訊息的時間軸">📜 全部時間軸</button>
+      </div>
+      <div id="session-list" class="session-list">
+        <!-- 動態渲染上下文話題卡片 -->
+      </div>
+    </aside>
 
-  <div id="history-container">
-    <!-- Chat history with timeline and avatars will be loaded here -->
+    <main class="history-main">
+      <div id="thread-header" class="thread-header" style="display: none;">
+        <div class="thread-header-info">
+          <span id="thread-badge" class="thread-cat-badge">🤖 AI 對話</span>
+          <span id="thread-title" class="thread-title">對話內容</span>
+          <span id="thread-meta" class="thread-meta"></span>
+        </div>
+        <button type="button" id="btn-copy-thread" class="copy-thread-btn" title="複製目前檢視的整段對話">📋 複製對話</button>
+      </div>
+
+      <!-- LINE 風格滾動浮動日期標籤 -->
+      <div id="floating-date-pill" class="floating-date-pill">
+        <span id="floating-date-text">📅 2026 年 7 月 28 日</span>
+      </div>
+
+      <div id="history-container">
+        <!-- Chat history with timeline and avatars will be loaded here -->
+      </div>
+    </main>
   </div>
 
   <button id="scroll-bottom-btn" title="回到最下方">
@@ -57,6 +89,11 @@
 
   <!-- 底部精緻草地葉片裝飾 -->
   <div class="bottom-grass-accent"></div>
+
+  <div id="img-lightbox" class="img-lightbox" style="display: none;">
+    <button id="img-lightbox-close" class="img-lightbox-close" title="關閉放大預覽">✕</button>
+    <img id="img-lightbox-img" class="img-lightbox-img" alt="放大截圖" />
+  </div>
 
   <script src="history.js"></script>
 </body>

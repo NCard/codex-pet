@@ -21,7 +21,16 @@
         <span id="monologue-text" class="monologue-text"></span>
         <span id="monologue-close" class="monologue-close" title="關閉">✕</span>
       </div>
-      <span id="chat-esc-hint" class="chat-esc-hint" style="display: none;">按 ESC 退出對話</span>
+      <div class="chat-top-hints">
+        <span id="chat-esc-hint" class="chat-esc-hint" style="display: none;">按 ESC 退出對話</span>
+        <div id="chat-mode-bar" class="chat-mode-bar" style="display: none;">
+          <div id="chat-workdir-wrap" class="chat-workdir-wrap" style="display: none;">
+            <button id="chat-workdir-btn" type="button" class="chat-workdir-btn" title="切換深度思考工作目錄">📁 暫存</button>
+            <div id="chat-workdir-popover" class="chat-workdir-popover" style="display: none;"></div>
+          </div>
+          <button id="chat-pro-toggle" type="button" class="chat-pro-toggle" title="點一下切換深度思考模式，或輸入 /pro">💬 一般模式</button>
+        </div>
+      </div>
       <div class="chat-bubble" id="chat-bubble" style="display: none;">
         <div id="chat-resize-handle" class="chat-resize-handle" title="按住拖曳手動調整對話框寬高">⤢</div>
         <div class="chat-bubble-header" style="padding-left: 16px;">
@@ -36,6 +45,7 @@
         </div>
         <div id="chat-content">Hello! 我是你的奇異鳥助理！</div>
       </div>
+      <div id="chat-attachments-bar" class="chat-attachments-bar" style="display: none;"></div>
       <textarea id="chat-input" placeholder="對話... (Shift+Enter 換行)" style="display: none;"></textarea>
     </div>
     <!-- 自訂右鍵選單 -->

@@ -229,6 +229,7 @@ ipcRenderer.on('settings-closed', () => {
 });
 
 let refreshChatAutoHide = null;
+let refreshChatModeBar = null;
 let refreshMonologueSchedule = null;
 
 // 監聽設定更新
@@ -238,7 +239,9 @@ ipcRenderer.on('update-settings', (event, newSettings) => {
   savePetState();
   initAI();
   if (typeof refreshChatAutoHide === 'function') refreshChatAutoHide();
+  if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
   if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
+  if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 
@@ -247,13 +250,16 @@ ipcRenderer.on('preview-settings', (event, newSettings) => {
   applySettings(petState.settings);
   initAI();
   if (typeof refreshChatAutoHide === 'function') refreshChatAutoHide();
+  if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
   if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
+  if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 
 
 ipcRenderer.on('reload-data', () => {
   loadPetState();
+  if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
 });
 
 ipcRenderer.on('play-action', (event, action) => {
@@ -404,6 +410,7 @@ const outfitController = outfit.init({
 const { applyOutfitPos } = outfitController;
 wandering.init({
   laser, getCurrentAction: () => currentAction, setCurrentAction: (action) => currentAction = action,
+  getPetState: () => petState,
   kiwi, getIsWorking: () => isWorking, chatBubble, chatInput, getRealWindowPos, getResolutionScale,
   ipcRenderer, setWindowPos: (newX, newY) => { x = newX; y = newY; }
 });
@@ -487,7 +494,7 @@ window.addEventListener('mousemove', (event) => {
     return;
   }
 
-  const isInteractive = !!event.target.closest('.chat-bubble, #chat-input, #custom-menu, #kiwi-sprite-wrapper, #kiwi-bed, #chat-close, #chat-expand-btn, .chat-action-btn, #clipboard-badge, .clipboard-badge, #monologue-bubble, .monologue-bubble');
+  const isInteractive = !!event.target.closest('.chat-bubble, #chat-input, #chat-attachments-bar, .chat-attachment-remove, #chat-mode-bar, #chat-pro-toggle, .chat-pro-toggle, #chat-workdir-wrap, #chat-workdir-btn, #chat-workdir-popover, .chat-workdir-item, #custom-menu, #kiwi-sprite-wrapper, #kiwi-bed, #chat-close, #chat-expand-btn, .chat-action-btn, #clipboard-badge, .clipboard-badge, #monologue-bubble, .monologue-bubble');
   const ignore = !isInteractive;
 
   if (lastIgnoreState !== ignore) {
@@ -514,7 +521,7 @@ const physicsCtx = {
 physics.initDragging(physicsCtx);
 
 const chat = require('./modules/chat');
-const { showTempBubble, showAlarmBubble, updateAlarmDialogue, openChat, openChatWithSeed, sendMessage, refreshAutoHideTimer, getIsAlarmActive, dismissAlarm } = chat.init({
+const { showTempBubble, showAlarmBubble, updateAlarmDialogue, openChat, openChatWithSeed, sendMessage, refreshAutoHideTimer, refreshChatModeBar: syncChatModeBarFn, getIsAlarmActive, dismissAlarm } = chat.init({
   chatBubble, chatContent, chatClose, chatClear, chatInput, chatEscHint, customMenu,
   kiwi, kiwiAccessory, namePrefix: '<span style="color: #c97a2e; font-weight: 900;">Wiki Wiki：</span>',
   petState, savePetState, loadPetState, applyOutfitPos,
@@ -524,13 +531,14 @@ const { showTempBubble, showAlarmBubble, updateAlarmDialogue, openChat, openChat
   getMcpClient: () => mcpClient,
   getGeminiTools: () => geminiTools,
   crypto,
-  saveChatHistory: (role, message) => stateManager.saveChatHistory(role, message),
+  saveChatHistory: (role, message, meta) => stateManager.saveChatHistory(role, message, meta),
   clearChatHistory: () => stateManager.clearChatHistory(),
   resetIdle, ipcRenderer,
   onThinkingChange: (val) => { if (spriteAnimatorRef) spriteAnimatorRef.setThinking(val); },
   onSpeakBurst: (ms) => { if (spriteAnimatorRef) spriteAnimatorRef.triggerSpeakBurst(ms); }
 });
 refreshChatAutoHide = refreshAutoHideTimer;
+refreshChatModeBar = syncChatModeBarFn;
 physicsCtx.openChat = openChat;
 physicsCtx.getIsAlarmActive = getIsAlarmActive;
 physicsCtx.dismissAlarm = dismissAlarm;

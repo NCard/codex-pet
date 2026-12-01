@@ -1,9 +1,76 @@
 let deps = {};
 let wanderingTimer = null;
+let activeMoveInterval = null;
+let activeMoveForced = false;
 let isSnoozing = false;
 
+const DEFAULT_WANDER_SETTINGS = {
+  enableWandering: true,
+  wanderFrequency: 'normal',
+  wanderSpeed: 2.5,
+  wanderRange: 'medium'
+};
+
+const WANDER_FREQUENCY_PRESETS = {
+  rare: { intervalMs: 6000, chance: 0.2 },
+  normal: { intervalMs: 3000, chance: 0.4 },
+  active: { intervalMs: 2200, chance: 0.65 }
+};
+
+const WANDER_RANGE_PRESETS = {
+  small: { rangeX: 160, rangeY: 60, longRoamChance: 0, horizontalOnly: false },
+  medium: { rangeX: 300, rangeY: 100, longRoamChance: 0.05, horizontalOnly: false },
+  wide: { rangeX: 900, rangeY: 320, longRoamChance: 0.15, horizontalOnly: false },
+  horizontal: { rangeX: 420, rangeY: 0, longRoamChance: 0.05, horizontalOnly: true }
+};
+
+function resolveWanderConfig(settings = {}) {
+  const enableWandering = settings.enableWandering !== false;
+  const frequencyKey = Object.prototype.hasOwnProperty.call(WANDER_FREQUENCY_PRESETS, settings.wanderFrequency)
+    ? settings.wanderFrequency
+    : DEFAULT_WANDER_SETTINGS.wanderFrequency;
+  const rangeKey = Object.prototype.hasOwnProperty.call(WANDER_RANGE_PRESETS, settings.wanderRange)
+    ? settings.wanderRange
+    : DEFAULT_WANDER_SETTINGS.wanderRange;
+
+  const rawSpeed = Number(settings.wanderSpeed);
+  const wanderSpeed = Number.isFinite(rawSpeed)
+    ? Math.max(1.0, Math.min(5.0, Math.round(rawSpeed * 10) / 10))
+    : DEFAULT_WANDER_SETTINGS.wanderSpeed;
+
+  return {
+    enableWandering,
+    wanderFrequency: frequencyKey,
+    frequencyPreset: WANDER_FREQUENCY_PRESETS[frequencyKey],
+    wanderSpeed,
+    wanderRange: rangeKey,
+    rangePreset: WANDER_RANGE_PRESETS[rangeKey]
+  };
+}
+
+function getWanderConfig() {
+  const state = typeof deps.getPetState === 'function' ? deps.getPetState() : null;
+  return resolveWanderConfig(state?.settings || {});
+}
+
+function stopCurrentWalk() {
+  if (activeMoveInterval) {
+    clearInterval(activeMoveInterval);
+    activeMoveInterval = null;
+  }
+  activeMoveForced = false;
+  if (deps.kiwi) {
+    deps.kiwi.classList.remove('walking');
+  }
+  if (typeof deps.getCurrentAction === 'function' && deps.getCurrentAction() === 'moving') {
+    if (typeof deps.setCurrentAction === 'function') {
+      deps.setCurrentAction('idle');
+    }
+  }
+}
+
 function init(dependencies) {
-  deps = dependencies;
+  deps = dependencies || {};
   startWanderingLoop();
 }
 
@@ -17,18 +84,39 @@ function getIsSnoozing() {
 
 function performWalk(options = {}) {
   try {
-    const { laser, getCurrentAction, setCurrentAction, kiwi, getIsWorking, chatBubble, chatInput, getRealWindowPos, getResolutionScale, ipcRenderer, setWindowPos } = deps;
+    const {
+      laser,
+      getCurrentAction,
+      setCurrentAction,
+      kiwi,
+      getIsWorking,
+      chatBubble,
+      chatInput,
+      getRealWindowPos,
+      getResolutionScale,
+      ipcRenderer,
+      setWindowPos
+    } = deps;
+
+    const config = getWanderConfig();
 
     if (laser && typeof laser.getIsLaserGameActive === 'function' && laser.getIsLaserGameActive()) return false;
     if (kiwi && kiwi.classList.contains('sleeping')) return false;
     if (typeof getIsWorking === 'function' && getIsWorking()) return false;
 
-    // 非強制走動時，如果正在說話、正在輸入或處於稍後提醒安靜待命期間則暫緩
+    // 非強制走動時，若關閉自由散步或正在說話／輸入／稍後提醒待命中則暫緩
     if (!options.force) {
+      if (!config.enableWandering) return false;
       if (isSnoozing) return false;
       if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return false;
       if (chatBubble && chatBubble.style.display === 'block') return false;
       if (chatInput && chatInput.style.display === 'block') return false;
+    }
+
+    // 取消前一段尚未結束的走動計時器，避免重疊位移
+    if (activeMoveInterval) {
+      clearInterval(activeMoveInterval);
+      activeMoveInterval = null;
     }
 
     const currentPos = typeof getRealWindowPos === 'function' ? getRealWindowPos() : { x: 0, y: 0 };
@@ -52,22 +140,23 @@ function performWalk(options = {}) {
       targetX = options.targetX;
       targetY = options.targetY;
     } else {
-      let rangeX = (options.rangeX || 300) * scale;
-      let rangeY = (options.rangeY || 100) * scale;
+      const rp = config.rangePreset;
+      let rangeX = (options.rangeX !== undefined ? options.rangeX : rp.rangeX) * scale;
+      let rangeY = (options.rangeY !== undefined ? options.rangeY : rp.rangeY) * scale;
 
       let moveX, moveY;
       if (options.guaranteedDistance) {
-        // 保證有一段清晰明顯的走動位移 (至少 120px ~ 250px)
+        // 保證有一段清晰明顯的走動位移 (至少 120px ~ 270px)
         const signX = Math.random() < 0.5 ? -1 : 1;
         moveX = signX * (120 + Math.random() * 150) * scale;
-        moveY = (Math.random() - 0.5) * 60 * scale;
+        moveY = rp.horizontalOnly ? 0 : (Math.random() - 0.5) * 60 * scale;
       } else {
-        if (Math.random() < 0.05) {
+        if (rp.longRoamChance > 0 && Math.random() < rp.longRoamChance) {
           rangeX = 1500 * scale;
-          rangeY = 500 * scale;
+          rangeY = rp.horizontalOnly ? 0 : 500 * scale;
         }
         moveX = (Math.random() - 0.5) * rangeX;
-        moveY = (Math.random() - 0.5) * rangeY;
+        moveY = rp.horizontalOnly ? 0 : (Math.random() - 0.5) * rangeY;
       }
 
       targetX = x + moveX;
@@ -98,16 +187,20 @@ function performWalk(options = {}) {
     const dx = targetX - x;
     const dy = targetY - y;
     const distance = Math.sqrt(dx * dx + dy * dy);
-    const stepSpeed = (options.speed || 2.5) * scale;
+    const baseSpeed = options.speed !== undefined ? options.speed : config.wanderSpeed;
+    const stepSpeed = baseSpeed * scale;
     const steps = Math.max(10, Math.round(distance / stepSpeed));
 
     let currentStep = 0;
     const stepX = dx / steps;
     const stepY = dy / steps;
+    activeMoveForced = Boolean(options.force);
 
-    const moveInterval = setInterval(() => {
+    activeMoveInterval = setInterval(() => {
       if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'moving') {
-        clearInterval(moveInterval);
+        clearInterval(activeMoveInterval);
+        activeMoveInterval = null;
+        activeMoveForced = false;
         if (kiwi) kiwi.classList.remove('walking');
         return;
       }
@@ -123,7 +216,9 @@ function performWalk(options = {}) {
       currentStep++;
 
       if (currentStep >= steps) {
-        clearInterval(moveInterval);
+        clearInterval(activeMoveInterval);
+        activeMoveInterval = null;
+        activeMoveForced = false;
         x = targetX;
         y = targetY;
         if (typeof setWindowPos === 'function') setWindowPos(x, y);
@@ -136,7 +231,7 @@ function performWalk(options = {}) {
     }, 16);
 
     return true;
-  } catch(e) {
+  } catch (e) {
     console.error('Error in performWalk:', e);
     return false;
   }
@@ -176,26 +271,60 @@ function walkToCorner(options = {}) {
 }
 
 function startWanderingLoop() {
-  if (wanderingTimer) clearInterval(wanderingTimer);
+  if (wanderingTimer) {
+    clearInterval(wanderingTimer);
+    wanderingTimer = null;
+  }
 
+  const config = getWanderConfig();
+  if (!config.enableWandering) {
+    // 關閉自由散步時，若正在自主散步中則立即停下（不中斷鬧鐘等強制走動）
+    if (activeMoveInterval && !activeMoveForced) {
+      stopCurrentWalk();
+    }
+    return;
+  }
+
+  const { intervalMs, chance } = config.frequencyPreset;
   wanderingTimer = setInterval(() => {
     try {
+      const liveConfig = getWanderConfig();
+      if (!liveConfig.enableWandering) return;
       const { getCurrentAction } = deps;
       if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return;
 
-      if (Math.random() < 0.4) {
+      if (Math.random() < chance) {
         performWalk();
       }
-    } catch(e) {
+    } catch (e) {
       require('fs').writeFileSync('err_wandering.log', e.stack);
     }
-  }, 3000);
+  }, intervalMs);
+}
+
+function refreshConfig() {
+  startWanderingLoop();
+}
+
+function destroy() {
+  if (wanderingTimer) {
+    clearInterval(wanderingTimer);
+    wanderingTimer = null;
+  }
+  stopCurrentWalk();
 }
 
 module.exports = {
   init,
+  refreshConfig,
+  destroy,
+  stopCurrentWalk,
   triggerWalk,
   walkToCorner,
   setSnoozing,
-  getIsSnoozing
+  getIsSnoozing,
+  resolveWanderConfig,
+  DEFAULT_WANDER_SETTINGS,
+  WANDER_FREQUENCY_PRESETS,
+  WANDER_RANGE_PRESETS
 };

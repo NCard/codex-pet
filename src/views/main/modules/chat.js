@@ -12,12 +12,50 @@ let currentAlarmDismissCallback = null;
 let pomodoroTimer = null;
 
 let sessionContext = [];
+let currentSessionId = '';
+let currentSessionTurns = [];
 let lastInteractionTime = 0;
 let lastRealReply = '';
 let lastRealReplyRaw = '';
 let lastReasoningTrajectory = null;
 let pendingMonologueContext = '';
 const MAX_HISTORY_MESSAGES = 20;
+
+function createSessionId(prefix = 'ctx') {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function resetActiveSession() {
+  sessionContext = [];
+  currentSessionId = '';
+  currentSessionTurns = [];
+  lastRealReply = '';
+  lastRealReplyRaw = '';
+  lastReasoningTrajectory = null;
+  pendingMonologueContext = '';
+}
+
+function ensureActiveSessionId() {
+  if (!currentSessionId) {
+    currentSessionId = createSessionId('ctx');
+  }
+  return currentSessionId;
+}
+
+function pushSessionTurn(turn) {
+  currentSessionTurns.push({
+    role: turn.role,
+    text: String(turn.text || ''),
+    timestamp: turn.timestamp || Date.now(),
+    category: turn.category || 'ai',
+    model: turn.model || '',
+    agentName: turn.agentName || '',
+    images: Array.isArray(turn.images) ? turn.images.slice() : []
+  });
+  if (currentSessionTurns.length > MAX_HISTORY_MESSAGES * 2) {
+    currentSessionTurns.shift();
+  }
+}
 
 function getThinkingStepLimit(thinkingLevel) {
   switch (thinkingLevel) {
@@ -35,8 +73,16 @@ function getToolStatusHint(toolName) {
   switch (toolName) {
     case 'add_todo':
       return '正在記下待辦事項... (•ө•)✎';
+    case 'update_todo':
+      return '正在更新待辦事項... (•ө•)✎';
+    case 'delete_todo':
+      return '正在移除待辦事項... 🗑️';
     case 'add_alarm':
       return '正在設定鬧鐘... ⏰';
+    case 'update_alarm':
+      return '正在調整鬧鐘時間... ⏰';
+    case 'delete_alarm':
+      return '正在移除鬧鐘... ⏰';
     case 'change_outfit':
       return '正在挑選服飾配件... 🎀';
     case 'get_pet_status':
@@ -85,6 +131,262 @@ function init({
   let bubbleKind = 'none'; // 'none' | 'chat' | 'temp' | 'alarm' | 'reminder' | 'system'
   let isAIThinking = false;
   let isHoveringChat = false;
+
+  // 快慢腦混合模式：高階 CLI 代理切換狀態與工作目錄快選
+  const chatModeBar = typeof document !== 'undefined' ? document.getElementById('chat-mode-bar') : null;
+  const chatProToggle = typeof document !== 'undefined' ? document.getElementById('chat-pro-toggle') : null;
+  const chatWorkdirWrap = typeof document !== 'undefined' ? document.getElementById('chat-workdir-wrap') : null;
+  const chatWorkdirBtn = typeof document !== 'undefined' ? document.getElementById('chat-workdir-btn') : null;
+  const chatWorkdirPopover = typeof document !== 'undefined' ? document.getElementById('chat-workdir-popover') : null;
+  const chatAttachmentsBar = typeof document !== 'undefined' ? document.getElementById('chat-attachments-bar') : null;
+  let useHighTierMode = false;
+  let pendingImages = []; // array of base64 dataURLs (max 3)
+
+  function clearPendingImages() {
+    pendingImages = [];
+    renderPendingImages();
+  }
+
+  function renderPendingImages() {
+    if (!chatAttachmentsBar) return;
+    const inputOpen = chatInput && chatInput.style.display !== 'none';
+    if (!inputOpen || pendingImages.length === 0) {
+      chatAttachmentsBar.style.display = 'none';
+      chatAttachmentsBar.innerHTML = '';
+      return;
+    }
+    chatAttachmentsBar.style.display = 'flex';
+    chatAttachmentsBar.innerHTML = '';
+    pendingImages.forEach((dataUrl, idx) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'chat-attachment-thumb';
+      const img = document.createElement('img');
+      img.src = dataUrl;
+      img.alt = `截圖 ${idx + 1}`;
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'chat-attachment-remove';
+      rmBtn.textContent = '✕';
+      rmBtn.title = '移除這張截圖';
+      rmBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        pendingImages.splice(idx, 1);
+        renderPendingImages();
+        if (chatInput && chatInput.style.display !== 'none') chatInput.focus();
+      });
+      wrap.appendChild(img);
+      wrap.appendChild(rmBtn);
+      chatAttachmentsBar.appendChild(wrap);
+    });
+    const label = document.createElement('span');
+    label.className = 'chat-attachment-label';
+    label.textContent = `🖼️ 已附 ${pendingImages.length} 張截圖`;
+    chatAttachmentsBar.appendChild(label);
+  }
+
+  function addPendingImageDataUrl(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string') return;
+    if (!isHighTierEnabled()) {
+      showTempBubble('想讓我幫你看截圖的話，可以先到「設定中心 › ✨ 深度思考代理」開啟喔～ 🖼️', 4500);
+      return;
+    }
+    if (pendingImages.length >= 3) {
+      pendingImages.shift();
+    }
+    pendingImages.push(dataUrl);
+    if (!useHighTierMode) {
+      useHighTierMode = true;
+    }
+    syncChatModeBar();
+    renderPendingImages();
+    cancelChatAutoHide();
+  }
+
+  function getHighTierAgentLabel() {
+    const id = petState.settings?.highTierAgent || 'codex';
+    return id === 'antigravity' ? 'Antigravity' : 'Codex';
+  }
+
+  function isHighTierEnabled() {
+    return Boolean(petState.settings?.enableHighTierAgent);
+  }
+
+  function getWorkdirDisplayName(dirPath) {
+    const clean = String(dirPath || '').trim().replace(/[\\/]+$/, '');
+    if (!clean) return '暫存';
+    const parts = clean.split(/[\\/]/).filter(Boolean);
+    return parts[parts.length - 1] || clean;
+  }
+
+  function closeWorkdirPopover() {
+    if (chatWorkdirPopover) {
+      chatWorkdirPopover.style.display = 'none';
+    }
+  }
+
+  function setHighTierWorkdir(dirPath) {
+    if (!petState.settings) petState.settings = {};
+    const clean = String(dirPath || '').trim();
+    petState.settings.highTierWorkdir = clean;
+    if (clean) {
+      const prev = Array.isArray(petState.settings.highTierRecentWorkdirs)
+        ? petState.settings.highTierRecentWorkdirs.filter((p) => p && p !== clean)
+        : [];
+      petState.settings.highTierRecentWorkdirs = [clean, ...prev].slice(0, 5);
+    }
+    if (typeof savePetState === 'function') savePetState();
+    syncChatModeBar();
+  }
+
+  function renderWorkdirPopover() {
+    if (!chatWorkdirPopover) return;
+    const currentDir = String(petState.settings?.highTierWorkdir || '').trim();
+    const recentRaw = Array.isArray(petState.settings?.highTierRecentWorkdirs)
+      ? petState.settings.highTierRecentWorkdirs
+      : [];
+    const recentList = [...new Set([currentDir, ...recentRaw].filter(Boolean))].slice(0, 5);
+
+    chatWorkdirPopover.innerHTML = '';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'chat-workdir-popover-title';
+    titleEl.textContent = '📁 深度思考工作目錄';
+    chatWorkdirPopover.appendChild(titleEl);
+
+    recentList.forEach((dir) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = `chat-workdir-item${dir === currentDir ? ' active' : ''}`;
+      item.title = dir;
+      item.innerHTML = `<span class="chat-workdir-item-name">📁 ${escapeHtml(getWorkdirDisplayName(dir))}</span><span>${dir === currentDir ? '✓' : ''}</span>`;
+      item.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setHighTierWorkdir(dir);
+        closeWorkdirPopover();
+        if (chatInput && chatInput.style.display !== 'none') chatInput.focus();
+      });
+      chatWorkdirPopover.appendChild(item);
+    });
+
+    if (recentList.length > 0) {
+      const divider = document.createElement('div');
+      divider.className = 'chat-workdir-divider';
+      chatWorkdirPopover.appendChild(divider);
+    }
+
+    const browseBtn = document.createElement('button');
+    browseBtn.type = 'button';
+    browseBtn.className = 'chat-workdir-item';
+    browseBtn.innerHTML = '<span class="chat-workdir-item-name">📂 瀏覽其他資料夾...</span>';
+    browseBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      closeWorkdirPopover();
+      if (ipcRenderer && typeof ipcRenderer.invoke === 'function') {
+        const picked = await ipcRenderer.invoke('cli-agent-pick-workdir');
+        if (picked) {
+          setHighTierWorkdir(picked);
+        }
+      }
+      if (chatInput && chatInput.style.display !== 'none') chatInput.focus();
+    });
+    chatWorkdirPopover.appendChild(browseBtn);
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = `chat-workdir-item${!currentDir ? ' active' : ''}`;
+    clearBtn.innerHTML = `<span class="chat-workdir-item-name">🔒 不指定（安全暫存）</span><span>${!currentDir ? '✓' : ''}</span>`;
+    clearBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setHighTierWorkdir('');
+      closeWorkdirPopover();
+      if (chatInput && chatInput.style.display !== 'none') chatInput.focus();
+    });
+    chatWorkdirPopover.appendChild(clearBtn);
+  }
+
+  function syncChatModeBar() {
+    if (!chatModeBar || !chatProToggle) return;
+    const inputOpen = chatInput && chatInput.style.display !== 'none';
+    const enabled = isHighTierEnabled();
+    if (!enabled) {
+      useHighTierMode = false;
+      chatModeBar.style.display = 'none';
+      if (chatWorkdirWrap) chatWorkdirWrap.style.display = 'none';
+      closeWorkdirPopover();
+      if (typeof chatEscHint !== 'undefined' && chatEscHint) {
+        chatEscHint.textContent = '按 ESC 退出對話';
+      }
+      return;
+    }
+    chatModeBar.style.display = inputOpen ? 'inline-flex' : 'none';
+    if (!inputOpen) {
+      closeWorkdirPopover();
+      renderPendingImages();
+    } else {
+      renderPendingImages();
+    }
+    const agentLabel = getHighTierAgentLabel();
+    const forcedByNoApiKey = !resolveAI();
+    const active = useHighTierMode || forcedByNoApiKey;
+    chatProToggle.classList.toggle('active', active);
+    chatProToggle.textContent = active ? `✨ 深度思考 · ${agentLabel}` : '💬 一般模式';
+    chatProToggle.title = forcedByNoApiKey
+      ? `目前免金鑰直連 ${agentLabel} 深度思考模式`
+      : (active ? `本次將交由 ${agentLabel} 深度思考（點一下切回一般模式）` : '點一下切換深度思考模式，或直接輸入 /pro 問題');
+
+    // 僅在深度思考模式時顯示精巧的資料夾快選膠囊，避免一般模式擁擠
+    if (chatWorkdirWrap && chatWorkdirBtn) {
+      const showWorkdir = inputOpen && active;
+      chatWorkdirWrap.style.display = showWorkdir ? 'inline-flex' : 'none';
+      if (showWorkdir) {
+        const curDir = String(petState.settings?.highTierWorkdir || '').trim();
+        chatWorkdirBtn.textContent = `📁 ${getWorkdirDisplayName(curDir)}`;
+        chatWorkdirBtn.title = curDir
+          ? `目前工作目錄：${curDir}（點擊快速切換）`
+          : '目前使用安全暫存目錄（點擊快速指定專案資料夾）';
+      } else {
+        closeWorkdirPopover();
+      }
+    }
+    if (typeof chatEscHint !== 'undefined' && chatEscHint) {
+      chatEscHint.textContent = (inputOpen && active) ? 'ESC 退出' : '按 ESC 退出對話';
+    }
+  }
+
+  if (chatProToggle) {
+    chatProToggle.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isHighTierEnabled()) return;
+      useHighTierMode = !useHighTierMode;
+      syncChatModeBar();
+      if (chatInput && chatInput.style.display !== 'none') {
+        chatInput.focus();
+      }
+    });
+  }
+
+  if (chatWorkdirBtn && chatWorkdirPopover) {
+    chatWorkdirBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const isOpen = chatWorkdirPopover.style.display !== 'none';
+      if (isOpen) {
+        closeWorkdirPopover();
+      } else {
+        renderWorkdirPopover();
+        chatWorkdirPopover.style.display = 'flex';
+      }
+    });
+    window.addEventListener('click', (e) => {
+      if (chatWorkdirPopover.style.display !== 'none' && chatWorkdirWrap && !chatWorkdirWrap.contains(e.target)) {
+        closeWorkdirPopover();
+      }
+    });
+  }
 
   if (chatAutoHideTimer) {
     clearTimeout(chatAutoHideTimer);
@@ -179,6 +481,7 @@ function init({
 
     chatInput.style.display = 'none';
     if (typeof chatEscHint !== 'undefined' && chatEscHint) chatEscHint.style.display = 'none';
+    syncChatModeBar();
     chatBubble.style.display = 'none';
     bubbleKind = 'none';
     stopHoverWatch();
@@ -259,7 +562,7 @@ function init({
   // 透過全域 mousemove、document mouseleave 與 window blur 補齊離開偵測
   window.addEventListener('mousemove', (e) => {
     if (bubbleKind !== 'chat') return;
-    const overChat = Boolean(e.target && typeof e.target.closest === 'function' && e.target.closest('#chat-bubble, #chat-input'));
+    const overChat = Boolean(e.target && typeof e.target.closest === 'function' && e.target.closest('#chat-bubble, #chat-input, #chat-mode-bar'));
     handleChatHoverChange(overChat);
   });
 
@@ -298,6 +601,7 @@ function init({
       chatBubble.style.display = 'none';
       chatInput.style.display = 'none';
       if (typeof chatEscHint !== 'undefined' && chatEscHint) chatEscHint.style.display = 'none';
+      syncChatModeBar();
     }
   });
 
@@ -306,8 +610,10 @@ function init({
     chatExpandBtn.addEventListener('click', () => {
       const textToInspect = lastRealReplyRaw || chatContent.innerText || '';
       ipcRenderer.send('open-inspector', {
-        title: 'Agent 回覆檢閱板',
+        title: 'Wiki Wiki 對話展開檢閱',
         content: textToInspect,
+        sessionId: currentSessionId,
+        conversationTurns: currentSessionTurns.slice(),
         reasoningTrajectory: lastReasoningTrajectory,
         timestamp: Date.now()
       });
@@ -344,10 +650,7 @@ function init({
 
   if (chatClear) {
     chatClear.addEventListener('click', () => {
-      sessionContext = [];
-      lastRealReply = '';
-      lastRealReplyRaw = '';
-      pendingMonologueContext = '';
+      resetActiveSession();
       chatContent.innerHTML = `${namePrefix}${getDialogue('system', 'clearChat')}`;
       if (bubbleKind === 'chat') {
         scheduleChatAutoHide();
@@ -358,6 +661,10 @@ function init({
   // 按下 ESC 隱藏各種浮動面板與對話框 (全域監聽)
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (chatWorkdirPopover && chatWorkdirPopover.style.display !== 'none') {
+        closeWorkdirPopover();
+        return;
+      }
       if (customMenu && customMenu.style.display !== 'none') {
         customMenu.style.display = 'none';
         return;
@@ -371,6 +678,7 @@ function init({
         bubbleKind = 'none';
         chatInput.style.display = 'none';
         if (typeof chatEscHint !== 'undefined' && chatEscHint) chatEscHint.style.display = 'none';
+        syncChatModeBar();
         chatBubble.style.display = 'none';
         chatInput.value = '';
       }
@@ -506,13 +814,52 @@ function init({
     }
   }
   
+  // 監聽輸入框貼上圖片（支援 Win+Shift+S / PrintScreen 截圖直接 Ctrl+V 貼給深度思考分析）
+  chatInput.addEventListener('paste', (e) => {
+    let handledImage = false;
+    const items = e.clipboardData && e.clipboardData.items ? Array.from(e.clipboardData.items) : [];
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          handledImage = true;
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (typeof reader.result === 'string') {
+              addPendingImageDataUrl(reader.result);
+            }
+          };
+          reader.readAsDataURL(file);
+        }
+      }
+    }
+    if (!handledImage) {
+      try {
+        const { clipboard } = require('electron');
+        if (clipboard && typeof clipboard.readImage === 'function') {
+          const nativeImg = clipboard.readImage();
+          if (nativeImg && !nativeImg.isEmpty()) {
+            const hasText = Boolean((e.clipboardData && e.clipboardData.getData('text')) || '');
+            if (!hasText) {
+              handledImage = true;
+              addPendingImageDataUrl(nativeImg.toDataURL());
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    if (handledImage) {
+      e.preventDefault();
+    }
+  });
+
   // 監聽輸入框的 Enter 鍵事件，呼叫 Gemini
   chatInput.addEventListener('keydown', async (e) => {
     if (e.key === 'Tab') {
       const text = chatInput.value;
       if (text.startsWith('/')) {
         e.preventDefault(); // 防止失去焦點
-        const commands = ['/help', '/laser', '/md5', '/base64', '/uuid', '/calc', '/pomodoro', '/todo', '/clear'];
+        const commands = ['/help', '/pro', '/cd', '/laser', '/md5', '/base64', '/uuid', '/calc', '/pomodoro', '/todo', '/clear'];
         const match = commands.find(c => c.startsWith(text));
         if (match) {
           chatInput.value = match + ' ';
@@ -524,25 +871,40 @@ function init({
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault(); // 防止 textarea 換行
       const text = chatInput.value.trim();
-      if (!text) return;
-      await sendMessage(text);
+      if (!text && pendingImages.length === 0) return;
+      await sendMessage(text || '請幫我看看這張截圖並說明重點！');
     }
   });
 
   async function sendMessage(text) {
-    if (!text) return;
+    const attachedImages = pendingImages.slice();
+    if (!text && attachedImages.length === 0) return;
+    clearPendingImages();
 
     if (isAlarmActive) {
       dismissAlarm('message');
     }
 
     const currentAI = resolveAI();
-    // 防呆：如果沒有設定 API Key
-    if (!currentAI) {
+    const isExplicitProCmd = /^\/(pro|codex)(\s|$)/i.test(text);
+    const isOtherSlashCmd = text.startsWith('/') && !isExplicitProCmd;
+    // 鬧鐘、待辦、換裝等桌寵專屬本機工具需由內建 Agent 執行，若非手動 /pro 且已設定一般 API，自動交由內建 Agent 處理避免交給外部 CLI 徒勞搜尋專案
+    const isLocalPetToolIntent = Boolean(
+      currentAI &&
+      !isExplicitProCmd &&
+      /(鬧鐘|提醒我|待辦|todo|換裝|戴上|穿上|脫下|摘掉|全部脫掉)/i.test(text)
+    );
+    const canRouteHighTier = Boolean(ipcRenderer && typeof ipcRenderer.invoke === 'function') && !isLocalPetToolIntent && (
+      attachedImages.length > 0 || isExplicitProCmd || (isHighTierEnabled() && (useHighTierMode || !currentAI))
+    );
+
+    // 防呆：如果沒有設定 API Key 且未啟用高階代理模式（且非斜線指令）
+    if (!currentAI && !canRouteHighTier && !isOtherSlashCmd) {
       cancelChatAutoHide();
       chatInput.value = '';
       chatInput.style.display = 'none';
       if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'none';
+      syncChatModeBar();
       bubbleKind = 'temp';
       chatBubble.innerHTML = `${namePrefix}${getDialogue('system', 'missingApiKey')}`;
       chatBubble.style.display = 'block';
@@ -566,16 +928,52 @@ function init({
     }
     chatInput.style.display = 'none';
     if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'none';
+    syncChatModeBar();
     chatInput.disabled = true;
     chatInput.value = '';
     chatBubble.style.display = 'block';
     chatContent.innerHTML = `${namePrefix}${getDialogue('system', 'thinking')}`;
     
-    // 儲存使用者對話
-    saveChatHistory('user', text);
+    // 指令模式與上下文逾時檢查（先決定本次的 sessionId 與分類，再寫入對話紀錄）
+    const nowBeforeSend = Date.now();
+    const timeoutMinsBeforeSend = petState.settings.contextTimeout !== undefined ? petState.settings.contextTimeout : 5;
+    if (!isOtherSlashCmd && timeoutMinsBeforeSend > 0 && lastInteractionTime > 0 && nowBeforeSend - lastInteractionTime > timeoutMinsBeforeSend * 60 * 1000) {
+      resetActiveSession();
+    }
+
+    const turnCategory = isOtherSlashCmd ? 'command' : (canRouteHighTier ? 'pro' : 'ai');
+    const turnSessionId = isOtherSlashCmd ? createSessionId('cmd') : ensureActiveSessionId();
+
+    // 若有附加截圖，壓縮暫存至 chat_images 供展開檢閱板、歷史對話與 Codex 共用
+    let savedImageFiles = [];
+    if (attachedImages.length > 0 && ipcRenderer && typeof ipcRenderer.invoke === 'function') {
+      try {
+        const saved = await ipcRenderer.invoke('chat-images-save', attachedImages);
+        if (Array.isArray(saved)) savedImageFiles = saved;
+      } catch (_) {}
+    }
+
+    // 儲存使用者對話（帶入上下文 sessionId、分類與壓縮後的截圖檔名）
+    const displayUserText = attachedImages.length > 0 && savedImageFiles.length === 0
+      ? `${text}\n[🖼️ 已附上 ${attachedImages.length} 張截圖]`
+      : text;
+    saveChatHistory('user', displayUserText, {
+      sessionId: turnSessionId,
+      category: turnCategory,
+      images: savedImageFiles
+    });
+    if (!isOtherSlashCmd) {
+      pushSessionTurn({
+        role: 'user',
+        text: displayUserText,
+        timestamp: nowBeforeSend,
+        category: turnCategory,
+        images: savedImageFiles
+      });
+    }
       
-      // 指令模式判斷
-      if (text.startsWith('/')) {
+      // 指令模式判斷（/pro 與 /codex 交由下方高階代理路由處理）
+      if (isOtherSlashCmd) {
         const parts = text.split(' ');
         const cmd = parts[0];
         let argStr = parts.slice(1).join(' ').trim();
@@ -584,6 +982,8 @@ function init({
         if (cmd === '/help') {
           reply = 'Wiki Wiki 指令模式喵！<br>' +
                   '<b>/help</b> : 顯示這個說明<br>' +
+                  '<b>/pro [問題]</b> : 委由本機高階 CLI 代理（Codex / Antigravity）深度回答 🧠<br>' +
+                  '<b>/cd [clear]</b> : 快速切換（或清除）深度思考的工作目錄 📁<br>' +
                   '<b>/laser</b> : 開啟/關閉雷射筆追逐遊戲 🔴<br>' +
                   '<b>/md5 [字串]</b> : 轉成 md5 32碼（未帶字串則自動取剪貼簿並複製）<br>' +
                   '<b>/base64 [encode/decode] [字串]</b> : base64 轉換<br>' +
@@ -685,19 +1085,37 @@ function init({
             savePetState();
             reply = `記下來啦！✍️<br>「${argStr}」<br>已經加到待辦清單囉！(你可以右鍵打開「待辦事項」管理喔)`;
           }
+        } else if (cmd === '/cd') {
+          if (argStr.toLowerCase() === 'clear' || argStr === '-') {
+            setHighTierWorkdir('');
+            reply = '已切回 🔒 安全暫存目錄囉！接下來深度思考不會讀取本機專案資料夾～';
+          } else if (ipcRenderer && typeof ipcRenderer.invoke === 'function') {
+            const picked = await ipcRenderer.invoke('cli-agent-pick-workdir');
+            if (picked) {
+              setHighTierWorkdir(picked);
+              reply = `工作目錄已切換到 📁 <b>${escapeHtml(getWorkdirDisplayName(picked))}</b> 囉！<br><span style="font-size: 11px; color: #64748b;">${escapeHtml(picked)}</span>`;
+            } else {
+              reply = '保持原本的工作目錄不變喔～ (•ө•)';
+            }
+          } else {
+            reply = '目前環境無法開啟資料夾選擇器喔～';
+          }
         } else if (cmd === '/clear') {
           clearChatHistory();
+          resetActiveSession();
           reply = '咻！💨 已經幫你把歷史紀錄清得乾乾淨淨啦！';
         } else {
           reply = '這是什麼奇怪的指令呀？Wiki Wiki 聽不懂 (歪頭)<br>試試看 /help 吧！';
         }
         
         lastRealReply = reply;
+        lastRealReplyRaw = reply.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
         chatContent.innerHTML = `${namePrefix}${reply}`;
-        saveChatHistory('kiwi', reply);
+        saveChatHistory('kiwi', reply, { sessionId: turnSessionId, category: 'command' });
         
         chatInput.style.display = 'block';
         if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+        syncChatModeBar();
         chatInput.disabled = false;
         chatInput.placeholder = '對話... (Shift+Enter 換行)';
         chatInput.focus();
@@ -712,14 +1130,8 @@ function init({
         return;
       }
       
-      // 判斷是否逾時重置上下文
-      const now = Date.now();
-      const timeoutMins = petState.settings.contextTimeout !== undefined ? petState.settings.contextTimeout : 5;
-      if (timeoutMins > 0 && now - lastInteractionTime > timeoutMins * 60 * 1000) {
-        sessionContext = [];
-        lastRealReply = '';
-      }
-      lastInteractionTime = now;
+      // 更新最後互動時間
+      lastInteractionTime = Date.now();
       const contextLengthBeforeTurn = sessionContext.length;
 
       let currentTrajectory = null;
@@ -727,8 +1139,10 @@ function init({
         if (!ipcRenderer || typeof ipcRenderer.send !== 'function') return;
         try {
           ipcRenderer.send('update-inspector-live', {
-            title: 'Agent 回覆檢閱板',
+            title: 'Wiki Wiki 對話展開檢閱',
             content: content || lastRealReplyRaw || '',
+            sessionId: currentSessionId,
+            conversationTurns: currentSessionTurns.slice(),
             reasoningTrajectory: lastReasoningTrajectory,
             timestamp: Date.now()
           });
@@ -763,7 +1177,121 @@ ${personaText}
 ${monologueNote}
 ${scenarioText}
 
-【Agent 行動準則】
+【Agent 行動準則】`;
+
+        // 🧠 快慢腦混合模式：若本次選擇高階模式、使用 /pro|/codex、或未設 API Key 但啟用高階代理
+        if (canRouteHighTier) {
+          const cleanQuestion = isExplicitProCmd
+            ? text.replace(/^\/(pro|codex)\s*/i, '').trim()
+            : text;
+
+          if (!cleanQuestion) {
+            chatContent.innerHTML = `${namePrefix}請在 <code>/pro</code> 後面輸入你想交給高階模型思考的問題喔～例如：<code>/pro 幫我比較這兩個架構的優缺點</code>`;
+            chatInput.style.display = 'block';
+            if (typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+            syncChatModeBar();
+            chatInput.disabled = false;
+            chatInput.focus();
+            isAIThinking = false;
+            if (typeof onThinkingChange === 'function') onThinkingChange(false);
+            bubbleKind = 'chat';
+            scheduleChatAutoHide();
+            return;
+          }
+
+          const agentLabel = getHighTierAgentLabel();
+          const targetAgentId = /^\/codex(\s|$)/i.test(text) ? 'codex' : (petState.settings?.highTierAgent || 'codex');
+          const startWaitMs = Date.now();
+          chatContent.innerHTML = `${namePrefix}✨ 正在請 <b>${escapeHtml(agentLabel)}</b> 深度思考中... <span id="high-tier-elapsed" style="font-size: 11px; color: #64748b;">(0s)</span><div class="high-tier-cancel-row"><button id="btn-cancel-high-tier" type="button" class="high-tier-cancel-btn">✕ 取消</button></div>`;
+          const cancelBtn = document.getElementById('btn-cancel-high-tier');
+          if (cancelBtn) {
+            cancelBtn.addEventListener('click', () => {
+              ipcRenderer.send('cli-agent-cancel');
+            });
+          }
+          const elapsedTimer = setInterval(() => {
+            const el = document.getElementById('high-tier-elapsed');
+            if (el) {
+              const s = Math.max(1, Math.floor((Date.now() - startWaitMs) / 1000));
+              el.textContent = `(${s}s)`;
+            }
+          }, 1000);
+
+          let delegateRes = null;
+          try {
+            delegateRes = await ipcRenderer.invoke('cli-agent-delegate', {
+              agentId: targetAgentId,
+              userMessage: cleanQuestion,
+              personaInstruction: `${personaText}\n${scenarioText}`.trim(),
+              recentContext: sessionContext.slice(-6),
+              imageFiles: savedImageFiles,
+              images: savedImageFiles.length === 0 ? attachedImages : [],
+              settings: petState.settings || {}
+            });
+          } finally {
+            clearInterval(elapsedTimer);
+          }
+
+          if (delegateRes && delegateRes.ok && delegateRes.text) {
+            sessionContext.push({ role: 'user', parts: [{ text: cleanQuestion }] });
+            sessionContext.push({ role: 'model', parts: [{ text: delegateRes.text }] });
+            trimSessionContext(sessionContext);
+
+            const sec = ((delegateRes.elapsedMs || 0) / 1000).toFixed(1);
+            const badgeHtml = `<div class="high-tier-badge">✨ ${escapeHtml(delegateRes.agentName || agentLabel)} 深度思考 (${escapeHtml(delegateRes.model || 'Flagship')} • ${sec}s)</div>`;
+            lastRealReplyRaw = delegateRes.text;
+            const formattedHtml = badgeHtml + renderMarkdown(lastRealReplyRaw);
+            lastRealReply = formattedHtml;
+            chatContent.innerHTML = formattedHtml;
+            pushSessionTurn({
+              role: 'kiwi',
+              text: delegateRes.text,
+              timestamp: Date.now(),
+              category: 'pro',
+              model: delegateRes.model || '',
+              agentName: delegateRes.agentName || agentLabel
+            });
+            saveChatHistory('kiwi', delegateRes.text, {
+              sessionId: turnSessionId,
+              category: 'pro',
+              model: delegateRes.model || '',
+              agentName: delegateRes.agentName || agentLabel
+            });
+            broadcastLiveInspector(delegateRes.text);
+
+            kiwi.classList.add('jumping');
+            setTimeout(() => { kiwi.classList.remove('jumping'); }, 500);
+            if (typeof onSpeakBurst === 'function') onSpeakBurst(1800);
+          } else {
+            if (delegateRes && delegateRes.error) {
+              console.error('[HighTierAgent]', delegateRes.error);
+            }
+            const code = delegateRes && delegateRes.errorCode;
+            let personaError = `咕啾…剛才請 ${agentLabel} 幫忙想的時候好像卡住了 😵‍💫 要不要再試一次，或到設定裡點一下「測試委託」看看呢？`;
+            if (code === 'canceled' || (delegateRes && delegateRes.canceled)) {
+              personaError = '好喔！已經停下來不繼續想囉～ (•ө•)';
+            } else if (code === 'missing_cli') {
+              personaError = `咕啾？我好像還沒找到本機的 ${agentLabel} 幫手耶 🐥 主人可以先到「設定中心 › 深度思考代理」確認看看喔！`;
+            } else if (code === 'timeout') {
+              personaError = '呼～這題太燒腦，想太久超時啦 😵‍💫 主人可以縮短一點問題或調低推理強度再問我一次喔！';
+            }
+            chatContent.innerHTML = `${namePrefix}${escapeHtml(personaError)}`;
+          }
+
+          chatInput.style.display = 'block';
+          if (typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+          syncChatModeBar();
+          chatInput.disabled = false;
+          chatInput.placeholder = '對話... (Shift+Enter 換行)';
+          chatInput.focus();
+          isAIThinking = false;
+          if (typeof onThinkingChange === 'function') onThinkingChange(false);
+          bubbleKind = 'chat';
+          scheduleChatAutoHide();
+          return;
+        }
+
+        const fullSysInstruction = `${sysInstruction}
 1. 你是一個具備自主規劃與執行能力的桌面寵物 Agent。面對主人的複雜需求（例如同時要記待辦、設定鬧鐘、更換飾品、讀取剪貼簿或查詢狀態），你可以自主規劃並分步驟呼叫工具來完成任務。
 2. 當需要操作或查詢系統資料時，必須優先呼叫系統提供的工具 (Tools)。
 3. 當主人詢問剪貼簿內容、要求讀取剪貼簿或依剪貼簿內容處理任務時，請優先呼叫 read_clipboard 工具。若工具回報權限未啟用，請依你的性格自然提醒主人可至右鍵「設定中心」開啟「允許讀取系統剪貼簿」權限。
@@ -821,7 +1349,7 @@ ${scenarioText}
           const activeProvider = (petState.settings?.aiProvider || 'gemini').toLowerCase();
           const activeModel = petState.settings?.aiModel || 'gemini-3.5-flash-lite';
           const reqConfig = {
-            systemInstruction: sysInstruction,
+            systemInstruction: fullSysInstruction,
             tools: (activeTools && activeTools.length > 0) ? activeTools : undefined
           };
           if (activeProvider === 'gemini') {
@@ -1004,7 +1532,7 @@ ${scenarioText}
               functionResponses.push({ functionResponse: fnResp });
 
               // 即時反映本地狀態更新
-              if (call.name === 'add_todo' || call.name === 'change_outfit') {
+              if (call.name === 'add_todo' || call.name === 'update_todo' || call.name === 'delete_todo' || call.name === 'change_outfit') {
                 loadPetState();
                 if (call.name === 'change_outfit') {
                   if (typeof applyOutfitPos === 'function') {
@@ -1014,7 +1542,7 @@ ${scenarioText}
                 }
                 ipcRenderer.send('pet-state-changed');
               }
-              if (call.name === 'add_alarm') {
+              if (call.name === 'add_alarm' || call.name === 'update_alarm' || call.name === 'delete_alarm') {
                 ipcRenderer.send('alarms-changed');
               }
             } catch (e) {
@@ -1093,11 +1621,25 @@ ${scenarioText}
         chatContent.innerHTML = formattedHtml;
         
         // 儲存奇異鳥回答
-        saveChatHistory('kiwi', finalResponseText || "");
+        const activeModelForLog = petState.settings?.aiModel || 'gemini-3.5-flash-lite';
+        pushSessionTurn({
+          role: 'kiwi',
+          text: finalResponseText || '',
+          timestamp: Date.now(),
+          category: 'ai',
+          model: activeModelForLog
+        });
+        saveChatHistory('kiwi', finalResponseText || '', {
+          sessionId: turnSessionId,
+          category: 'ai',
+          model: activeModelForLog
+        });
+        broadcastLiveInspector(finalResponseText || '');
         
         // 重新啟用輸入框
         chatInput.style.display = 'block';
         if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+        syncChatModeBar();
         chatInput.disabled = false;
         chatInput.placeholder = '對話... (Shift+Enter 換行)';
         chatInput.focus();
@@ -1144,6 +1686,7 @@ ${scenarioText}
         }
         chatInput.style.display = 'block';
         if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+        syncChatModeBar();
         chatInput.disabled = false;
         chatInput.placeholder = '對話... (Shift+Enter 換行)';
         chatInput.focus();
@@ -1162,6 +1705,12 @@ ${scenarioText}
       return;
     }
 
+    // AI / 深度思考執行中：保留思考進度泡泡（若被隱藏則重新顯示），不覆寫成上一次紀錄
+    if (isAIThinking) {
+      chatBubble.style.display = 'block';
+      return;
+    }
+
     hideMonologueIfPresent();
     if (bubbleTimeout) {
       clearTimeout(bubbleTimeout);
@@ -1175,7 +1724,7 @@ ${scenarioText}
     // Check if memory has expired
     const timeoutMins = petState.settings.contextTimeout !== undefined ? petState.settings.contextTimeout : 5;
     if (timeoutMins > 0 && now - lastInteractionTime > timeoutMins * 60 * 1000) {
-      sessionContext = [];
+      resetActiveSession();
     } else if (sessionContext.length > 0) {
       hasMemory = true;
     }
@@ -1192,6 +1741,7 @@ ${scenarioText}
     if (typeof chatEscHint !== 'undefined' && chatEscHint) {
       chatEscHint.style.display = 'block';
     }
+    syncChatModeBar();
     chatInput.disabled = false;
     chatInput.placeholder = '對話... (Shift+Enter 換行)';
     chatInput.focus();
@@ -1200,6 +1750,10 @@ ${scenarioText}
 
   function openChatWithSeed(seedText) {
     if (isAlarmActive) return;
+    if (isAIThinking) {
+      chatBubble.style.display = 'block';
+      return;
+    }
     hideMonologueIfPresent();
     if (bubbleTimeout) {
       clearTimeout(bubbleTimeout);
@@ -1224,6 +1778,7 @@ ${scenarioText}
     if (typeof chatEscHint !== 'undefined' && chatEscHint) {
       chatEscHint.style.display = 'block';
     }
+    syncChatModeBar();
     chatInput.disabled = false;
     chatInput.placeholder = '接續聊聊... (Shift+Enter 換行)';
     chatInput.focus();
@@ -1238,6 +1793,7 @@ ${scenarioText}
     openChatWithSeed,
     sendMessage,
     refreshAutoHideTimer,
+    refreshChatModeBar: syncChatModeBar,
     getIsAlarmActive: () => isAlarmActive,
     dismissAlarm
   };

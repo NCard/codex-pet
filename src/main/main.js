@@ -92,6 +92,47 @@ let splashWindow = null;
 const SPLASH_MIN_MS = 500; // Splash 最短顯示時間
 let splashShownAt = 0;
 let mainReady = false;
+let keepAboveFullscreenEnabled = true;
+let topmostGuardTimer = null;
+let activeContextMenuWin = null;
+
+function isContextMenuOpen() {
+  return Boolean(activeContextMenuWin && !activeContextMenuWin.isDestroyed() && activeContextMenuWin.isVisible());
+}
+
+function applyMainWindowTopmost(forceMoveTop = false) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    // 若右鍵選單正在顯示，或其他自有子視窗（設定／歷史／檢閱板等）持有焦點，絕不重排 mainWindow 以免蓋住自家人
+    if (isContextMenuOpen()) return;
+    const focusedWin = BrowserWindow.getFocusedWindow();
+    const isOwnSubWindowFocused = Boolean(focusedWin && focusedWin !== mainWindow);
+    if (forceMoveTop && isOwnSubWindowFocused) return;
+
+    if (keepAboveFullscreenEnabled) {
+      mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
+      mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+      if (forceMoveTop && mainWindow.isVisible() && typeof mainWindow.moveTop === 'function') {
+        mainWindow.moveTop();
+      }
+    } else {
+      mainWindow.setAlwaysOnTop(true, 'normal');
+      mainWindow.setVisibleOnAllWorkspaces(false);
+    }
+  } catch (_) {}
+}
+
+function startTopmostGuard() {
+  if (topmostGuardTimer) {
+    clearInterval(topmostGuardTimer);
+    topmostGuardTimer = null;
+  }
+  topmostGuardTimer = setInterval(() => {
+    if (keepAboveFullscreenEnabled) {
+      applyMainWindowTopmost(true);
+    }
+  }, 1800);
+}
 
 function createSplashWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
@@ -126,6 +167,7 @@ function closeSplashAndShowMain() {
     }
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.show();
+      applyMainWindowTopmost(true);
     }
   }, remaining);
 }
@@ -162,6 +204,22 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false
+    }
+  });
+
+  keepAboveFullscreenEnabled = savedSettings.keepAboveFullscreen !== false;
+  applyMainWindowTopmost(false);
+  startTopmostGuard();
+
+  mainWindow.on('show', () => applyMainWindowTopmost(true));
+  mainWindow.on('blur', () => {
+    if (!keepAboveFullscreenEnabled) return;
+    setTimeout(() => applyMainWindowTopmost(true), 120);
+  });
+  mainWindow.on('closed', () => {
+    if (topmostGuardTimer) {
+      clearInterval(topmostGuardTimer);
+      topmostGuardTimer = null;
     }
   });
 
@@ -397,7 +455,8 @@ app.whenReady().then(() => {
     });
 
     contextMenuWin.loadFile(path.join(__dirname, '../views/context_menu/menu.html'));
-    contextMenuWin.setAlwaysOnTop(true, 'pop-up-menu');
+    contextMenuWin.setAlwaysOnTop(true, 'screen-saver', 2);
+    activeContextMenuWin = contextMenuWin;
 
     contextMenuWin.once('ready-to-show', () => {
       contextMenuReady = true;
@@ -405,6 +464,7 @@ app.whenReady().then(() => {
 
     contextMenuWin.on('closed', () => {
       contextMenuWin = null;
+      activeContextMenuWin = null;
       contextMenuReady = false;
       // 自動重建，保持預載狀態
       setTimeout(createContextMenuWin, 500);
@@ -451,8 +511,12 @@ app.whenReady().then(() => {
 
     contextMenuWin.setBounds({ x: Math.round(x), y: Math.round(y), width: estimatedW, height: estimatedH });
     contextMenuWin.webContents.send('reset-menu');
+    contextMenuWin.setAlwaysOnTop(true, 'screen-saver', 2);
     contextMenuWin.show();
     contextMenuWin.focus();
+    if (typeof contextMenuWin.moveTop === 'function') {
+      contextMenuWin.moveTop();
+    }
   });
 
   // 選單測量自己的尺寸後回報，讓視窗精確縮放
@@ -504,8 +568,10 @@ app.whenReady().then(() => {
     }
     historyWin = new BrowserWindow({
       icon: path.join(__dirname, '../../assets/images/kiwi.png'),
-      width: 600,
-      height: 800,
+      width: 880,
+      height: 720,
+      minWidth: 560,
+      minHeight: 500,
       title: 'Wiki Wiki 歷史對話紀錄',
       show: false,
       webPreferences: {
@@ -773,11 +839,19 @@ app.whenReady().then(() => {
   });
 
   ipcMain.on('settings-changed', (event, settingsData) => {
+    if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
+      keepAboveFullscreenEnabled = Boolean(settingsData.keepAboveFullscreen);
+      applyMainWindowTopmost(true);
+    }
     registerGlobalShortcut();
     if (mainWindow) mainWindow.webContents.send('update-settings', settingsData);
   });
 
   ipcMain.on('settings-preview', (event, settingsData) => {
+    if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
+      keepAboveFullscreenEnabled = Boolean(settingsData.keepAboveFullscreen);
+      applyMainWindowTopmost(true);
+    }
     if (mainWindow) mainWindow.webContents.send('preview-settings', settingsData);
   });
 
@@ -961,7 +1035,120 @@ autoUpdater.on('update-downloaded', () => {
   });
 });
 
+// --- 本機高階 CLI 代理委託與對話截圖快取 IPC ---
+const cliAgentDelegator = require('../services/cli_agent_delegator');
+const chatImageStore = require('../utils/chat_image_store');
+
+ipcMain.handle('chat-images-save', (_event, dataUrls = []) => {
+  return chatImageStore.saveChatImages(dataUrls);
+});
+
+ipcMain.handle('chat-images-stats', () => {
+  return chatImageStore.getChatImageCacheStats();
+});
+
+ipcMain.handle('chat-images-clear', () => {
+  return chatImageStore.clearChatImageCache();
+});
+
+ipcMain.handle('cli-agent-detect', async () => {
+  return cliAgentDelegator.detectAgents();
+});
+
+ipcMain.handle('cli-agent-pick-workdir', async (event) => {
+  const parentWin = BrowserWindow.fromWebContents(event.sender);
+  const res = await dialog.showOpenDialog(parentWin || undefined, {
+    title: '選擇高階代理預設工作目錄',
+    properties: ['openDirectory']
+  });
+  if (res.canceled || !res.filePaths || res.filePaths.length === 0) {
+    return null;
+  }
+  return res.filePaths[0];
+});
+
+ipcMain.handle('cli-agent-test', async (_event, options = {}) => {
+  const cfg = cliAgentDelegator.resolveDelegationConfig({
+    ...options,
+    enableHighTierAgent: true
+  });
+  return cliAgentDelegator.runDelegatedTask({
+    agentId: cfg.highTierAgent,
+    prompt: '請只回覆「OK」兩個英文字母，不要加上任何其他文字。',
+    workdir: cfg.highTierWorkdir,
+    sandboxMode: 'read-only',
+    effort: 'low',
+    model: cfg.highTierModel,
+    timeoutMs: 60000
+  });
+});
+
+ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
+  const cfg = cliAgentDelegator.resolveDelegationConfig({
+    ...(payload.settings || {}),
+    enableHighTierAgent: true
+  });
+  const prompt = cliAgentDelegator.buildDelegationPrompt({
+    userMessage: payload.userMessage || '',
+    personaInstruction: payload.personaInstruction || '',
+    recentContext: payload.recentContext || []
+  });
+
+  // 優先使用已儲存於 chat_images 的壓縮圖檔，否則降級將 DataURL 寫入暫存檔並在結束後清理
+  const persistedImagePaths = [];
+  if (Array.isArray(payload.imageFiles) && payload.imageFiles.length > 0) {
+    payload.imageFiles.slice(0, 3).forEach((name) => {
+      const p = chatImageStore.resolveChatImagePath(name);
+      if (p && fs.existsSync(p)) persistedImagePaths.push(p);
+    });
+  }
+
+  const tempImagePaths = [];
+  if (persistedImagePaths.length === 0 && Array.isArray(payload.images) && payload.images.length > 0) {
+    const tmpDir = require('os').tmpdir();
+    payload.images.slice(0, 3).forEach((dataUrl, idx) => {
+      if (typeof dataUrl !== 'string') return;
+      const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
+      if (!m) return;
+      const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase();
+      const filePath = path.join(tmpDir, `wiki-wiki-paste-${Date.now()}-${idx}.${ext}`);
+      try {
+        fs.writeFileSync(filePath, Buffer.from(m[2], 'base64'));
+        tempImagePaths.push(filePath);
+      } catch (_) {}
+    });
+  }
+
+  const allImagePaths = persistedImagePaths.length > 0 ? persistedImagePaths : tempImagePaths;
+
+  try {
+    return await cliAgentDelegator.runDelegatedTask({
+      agentId: payload.agentId || cfg.highTierAgent,
+      prompt,
+      workdir: payload.workdir !== undefined ? payload.workdir : cfg.highTierWorkdir,
+      sandboxMode: cfg.highTierSandbox,
+      effort: cfg.highTierEffort,
+      model: cfg.highTierModel,
+      imagePaths: allImagePaths,
+      timeoutMs: payload.timeoutMs || 120000
+    });
+  } finally {
+    tempImagePaths.forEach((p) => {
+      try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch (_) {}
+    });
+  }
+});
+
+ipcMain.on('cli-agent-cancel', () => {
+  cliAgentDelegator.cancelCurrentTask();
+});
+
 app.on('will-quit', () => {
+  if (topmostGuardTimer) {
+    clearInterval(topmostGuardTimer);
+    topmostGuardTimer = null;
+  }
+  cliAgentDelegator.cancelCurrentTask();
   globalShortcut.unregisterAll();
   if (!app.isPackaged) {
     cleanupCurrentDevInstance({ pidFilePath: devPidPath, pid: process.pid });

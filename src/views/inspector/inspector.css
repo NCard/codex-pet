@@ -488,3 +488,204 @@ strong {
   color: #0f172a;
 }
 
+
+/* ── 💬 連續上下文對話氣泡樣式 ── */
+.inspector-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.inspector-turn {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.inspector-turn.user {
+  flex-direction: row-reverse;
+}
+
+.inspector-turn-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  background: #e2e8f0;
+  overflow: hidden;
+  border: 1.5px solid #cbd5e1;
+}
+
+.inspector-turn.kiwi .inspector-turn-avatar {
+  background: #fef3c7;
+  border-color: #fcd34d;
+}
+
+.inspector-turn-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.inspector-turn-bubble {
+  max-width: 82%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+.inspector-turn.user .inspector-turn-bubble {
+  background: #e0f2fe;
+  border-color: #bae6fd;
+  border-top-right-radius: 4px;
+}
+
+.inspector-turn.kiwi .inspector-turn-bubble {
+  border-top-left-radius: 4px;
+}
+
+.inspector-turn-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.inspector-turn-sender {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.inspector-turn.kiwi .inspector-turn-sender {
+  color: #c2410c;
+}
+
+.inspector-turn-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.inspector-turn-badge.badge-ai {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.inspector-turn-badge.badge-pro {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.inspector-turn-badge.badge-command {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.inspector-turn-time {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.inspector-turn-body {
+  font-size: 14px;
+  line-height: 1.65;
+  color: #1e293b;
+}
+
+.inspector-turn-body p:first-child {
+  margin-top: 0;
+}
+
+.inspector-turn-body p:last-child {
+  margin-bottom: 0;
+}
+
+/* ── 🖼️ 截圖縮圖與點擊放大 Lightbox ── */
+.chat-img-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.chat-img-thumb {
+  max-width: 180px;
+  max-height: 120px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.55);
+  object-fit: cover;
+  cursor: zoom-in;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  display: block;
+}
+
+.chat-img-thumb:hover {
+  transform: scale(1.03);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
+}
+
+.chat-img-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #64748b;
+  background: rgba(148, 163, 184, 0.15);
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+
+.img-lightbox {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.86);
+  backdrop-filter: blur(4px);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  cursor: zoom-out;
+}
+
+.img-lightbox-img {
+  max-width: 94vw;
+  max-height: 90vh;
+  border-radius: 10px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  cursor: default;
+}
+
+.img-lightbox-close {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(15, 23, 42, 0.7);
+  color: #ffffff;
+  font-size: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.img-lightbox-close:hover {
+  background: #ef4444;
+  border-color: #ef4444;
+}

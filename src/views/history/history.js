@@ -1,9 +1,21 @@
 require('../../utils/logger');
+const { clipboard } = require('electron');
 const fs = require('fs');
-const path = require('path');
+const { pathToFileURL } = require('url');
 const historyContainer = document.getElementById('history-container');
 const { historyPath } = require('../../utils/paths');
 const cryptoUtils = require('../../utils/crypto_utils');
+const { resolveChatImagePath } = require('../../utils/chat_image_store');
+const {
+  groupHistorySessions,
+  filterSessions,
+  getDateStrFromItem,
+  CATEGORY_META
+} = require('../../utils/history_grouping');
+
+const lightboxEl = document.getElementById('img-lightbox');
+const lightboxImg = document.getElementById('img-lightbox-img');
+const lightboxClose = document.getElementById('img-lightbox-close');
 
 const toggleSearchBtn = document.getElementById('toggle-search-btn');
 const searchBox = document.getElementById('search-box');
@@ -18,10 +30,23 @@ const floatingDatePill = document.getElementById('floating-date-pill');
 const floatingDateText = document.getElementById('floating-date-text');
 const scrollBottomBtn = document.getElementById('scroll-bottom-btn');
 
+const sessionListEl = document.getElementById('session-list');
+const btnAllTimeline = document.getElementById('btn-all-timeline');
+const threadHeader = document.getElementById('thread-header');
+const threadBadge = document.getElementById('thread-badge');
+const threadTitle = document.getElementById('thread-title');
+const threadMeta = document.getElementById('thread-meta');
+const btnCopyThread = document.getElementById('btn-copy-thread');
+const catTabBtns = Array.from(document.querySelectorAll('#category-tabs .cat-pill'));
+
 let allHistory = [];
+let allSessions = [];
+let activeCategory = 'all'; // 'all' | 'ai' | 'pro' | 'non_ai'
+let viewMode = 'session'; // 'session' | 'timeline'
+let selectedSessionId = null;
+let currentVisibleMessages = [];
 let scrollTimer = null;
 
-// 收合/展開搜尋工具列 (保持當前搜尋狀態)
 if (toggleSearchBtn && searchBox) {
   toggleSearchBtn.addEventListener('click', () => {
     searchBox.classList.toggle('collapsed');
@@ -31,97 +56,86 @@ if (toggleSearchBtn && searchBox) {
   });
 }
 
-// 解析並格式化歷史紀錄中的日期為 YYYY-MM-DD
-function getItemDateStr(timestamp) {
-  if (!timestamp) return '';
-  const match = timestamp.match(/(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})/);
-  if (match) {
-    const yyyy = match[1];
-    const mm = match[2].padStart(2, '0');
-    const dd = match[3].padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-  }
-  const d = new Date(timestamp);
-  if (!isNaN(d.getTime())) {
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-  }
-  return '';
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-// 格式化 LINE 風格的日期分隔頁眉 (例如：2026年7月28日 星期二)
 function formatDateHeader(timestamp) {
   if (!timestamp) return '更早的對話';
-  const match = timestamp.match(/(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})/);
+  const match = String(timestamp).match(/(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})/);
   if (match) {
     const yyyy = match[1];
     const mm = parseInt(match[2], 10);
     const dd = parseInt(match[3], 10);
     const dateObj = new Date(yyyy, mm - 1, dd);
     const days = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-    const dayName = !isNaN(dateObj.getTime()) ? days[dateObj.getDay()] : '';
+    const dayName = !Number.isNaN(dateObj.getTime()) ? days[dateObj.getDay()] : '';
     return `${yyyy} 年 ${mm} 月 ${dd} 日 ${dayName}`;
   }
   return timestamp;
 }
 
-// 動態更新日期選單 (只顯示有歷史紀錄的日期，其他無資料日期自動排除)
 function updateDateSelectOptions() {
+  if (!dateSelect) return;
   const selectedVal = dateSelect.value;
   dateSelect.innerHTML = '<option value="">📅 所有日期</option>';
 
   const dateCounts = {};
-  allHistory.forEach(item => {
-    const dStr = getItemDateStr(item.timestamp);
+  allHistory.forEach((item) => {
+    const dStr = getDateStrFromItem(item);
     if (dStr) {
       dateCounts[dStr] = (dateCounts[dStr] || 0) + 1;
     }
   });
 
-  const availableDates = Object.keys(dateCounts).sort().reverse();
-  availableDates.forEach(dStr => {
-    const option = document.createElement('option');
-    option.value = dStr;
-    option.innerText = `${dStr.replace(/-/g, '/')} (${dateCounts[dStr]}則)`;
-    if (dStr === selectedVal) {
-      option.selected = true;
-    }
-    dateSelect.appendChild(option);
-  });
+  Object.keys(dateCounts)
+    .sort()
+    .reverse()
+    .forEach((dStr) => {
+      const option = document.createElement('option');
+      option.value = dStr;
+      option.innerText = `${dStr.replace(/-/g, '/')} (${dateCounts[dStr]}則)`;
+      if (dStr === selectedVal) option.selected = true;
+      dateSelect.appendChild(option);
+    });
 }
 
-// 解析 Markdown 與換行，並支援搜尋關鍵字高亮
+function updateCategoryCounts() {
+  const counts = {
+    all: allSessions.length,
+    ai: allSessions.filter((s) => s.isAI).length,
+    pro: allSessions.filter((s) => s.category === 'pro').length,
+    non_ai: allSessions.filter((s) => !s.isAI).length
+  };
+  for (const [k, v] of Object.entries(counts)) {
+    const el = document.getElementById(`count-${k}`);
+    if (el) el.textContent = String(v);
+  }
+}
+
 function formatMessageContent(rawText, keyword) {
   if (!rawText) return '';
 
-  let formatted = rawText;
+  let formatted = String(rawText)
+    .replace(/^\[高階模型:[^\]]+\]\s*/i, '')
+    .replace(/<br\s*\/?>/gi, '\n');
 
-  // 1. 將舊紀錄中存留的字面 <br> 或 <br/> 統一還原為 \n 換行
-  formatted = formatted.replace(/<br\s*\/?>/gi, '\n');
-
-  // 2. HTML 轉義防範 XSS
   formatted = formatted
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 
-  // 3. 處理三反引號 Markdown 程式碼區塊 ```...```
-  formatted = formatted.replace(/```([\s\S]*?)```/g, (match, code) => {
+  formatted = formatted.replace(/```([\s\S]*?)```/g, (_match, code) => {
     return `<pre><code>${code.trim()}</code></pre>`;
   });
-
-  // 4. 處理單反引號 行內程式碼 `...`
   formatted = formatted.replace(/`([^`]+)`/g, '<code>$1</code>');
-
-  // 5. 處理 **粗體**
   formatted = formatted.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-
-  // 6. 處理 \n 換行轉成 <br/>
   formatted = formatted.replace(/\n/g, '<br/>');
 
-  // 7. 搜尋關鍵字高亮 (避免破壞 HTML 標籤)
   if (keyword && keyword.trim()) {
     const escapedKw = keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(`(${escapedKw})(?![^<]*>)`, 'gi');
@@ -131,97 +145,62 @@ function formatMessageContent(rawText, keyword) {
   return formatted;
 }
 
-// 格式化為系統地區標準格式的日期時間 (例如：2026/7/28 16:17:07)
 function formatFullDateTime(timestampStr) {
   if (!timestampStr) return '';
   const d = new Date(timestampStr);
-  if (!isNaN(d.getTime())) {
+  if (!Number.isNaN(d.getTime())) {
     return d.toLocaleString();
   }
   return timestampStr;
 }
 
-// 判斷並更新「回到最下方按鈕」顯示/隱藏狀態
 function updateScrollBottomBtnVisibility() {
   if (!scrollBottomBtn || !historyContainer) return;
   const threshold = 60;
   const isAtBottom = (historyContainer.scrollHeight - historyContainer.scrollTop - historyContainer.clientHeight) <= threshold;
-
-  if (isAtBottom) {
-    scrollBottomBtn.classList.remove('visible');
-  } else {
-    scrollBottomBtn.classList.add('visible');
-  }
+  scrollBottomBtn.classList.toggle('visible', !isAtBottom);
 }
 
-// 監聽 historyContainer 滾動事件
-if (historyContainer) {
-  historyContainer.addEventListener('scroll', () => {
-    updateScrollBottomBtnVisibility();
-  });
+function getRoleBadgeHtml(item) {
+  if (item.role !== 'kiwi') return '';
+  const cat = item.resolvedCategory || 'ai';
+  if (cat === 'pro') {
+    const label = item.agentName ? `✨ ${item.agentName}` : '✨ 深度思考';
+    return `<span class="role-badge badge-pro">${escapeHtml(label)}</span>`;
+  }
+  if (cat === 'non_ai') {
+    return '<span class="role-badge badge-non_ai">⚡ 指令</span>';
+  }
+  return '<span class="role-badge">🤖 AI</span>';
 }
 
-// 根據篩選條件過濾並渲染歷史紀錄
-function renderHistory() {
-  if (allHistory.length === 0) {
-    historyContainer.innerHTML = '<div style="text-align: center; color: #888;">目前還沒有任何對話喔！快去跟 Wiki Wiki 聊天吧！</div>';
-    filterStatus.innerText = '';
-    if (searchActiveDot) searchActiveDot.style.display = 'none';
-    if (floatingDatePill) floatingDatePill.classList.remove('visible');
-    updateScrollBottomBtnVisibility();
-    return;
-  }
-
-  const keyword = keywordInput.value.trim().toLowerCase();
-  const selectedDate = dateSelect.value;
-  const isFiltering = Boolean(keyword || selectedDate);
-
-  if (searchActiveDot) {
-    searchActiveDot.style.display = isFiltering ? 'inline' : 'none';
-  }
-
-  if (clearKeywordBtn) {
-    clearKeywordBtn.style.display = keyword ? 'inline-block' : 'none';
-  }
-
-  const filtered = allHistory.filter(item => {
-    let matchKeyword = true;
-    if (keyword) {
-      const msgText = (item.message || '').toLowerCase();
-      const roleText = item.role === 'kiwi' ? 'wiki wiki' : '你';
-      matchKeyword = msgText.includes(keyword) || roleText.includes(keyword);
+function renderHistoryImagesHtml(images) {
+  if (!Array.isArray(images) || images.length === 0) return '';
+  const items = images.map((name) => {
+    const fullPath = resolveChatImagePath(name);
+    if (fullPath && fs.existsSync(fullPath)) {
+      const url = pathToFileURL(fullPath).href;
+      return `<img class="chat-img-thumb" src="${escapeHtml(url)}" data-full-src="${escapeHtml(url)}" alt="附加截圖" title="點擊放大檢視" />`;
     }
-
-    let matchDate = true;
-    if (selectedDate) {
-      const itemDate = getItemDateStr(item.timestamp);
-      matchDate = itemDate === selectedDate;
-    }
-
-    return matchKeyword && matchDate;
+    return '<span class="chat-img-missing">🖼️ 截圖已清理</span>';
   });
+  return `<div class="chat-img-gallery">${items.join('')}</div>`;
+}
 
-  // 更新數量統計
-  if (isFiltering) {
-    filterStatus.innerText = `🔍 找到 ${filtered.length} / ${allHistory.length} 則相關紀錄`;
-  } else {
-    filterStatus.innerText = `💬 共 ${allHistory.length} 則歷史對話`;
-  }
-
-  if (filtered.length === 0) {
-    historyContainer.innerHTML = '<div style="text-align: center; color: #888; padding: 30px 0; font-size: 14px;">未找到符合條件的對話紀錄 🔍</div>';
-    if (floatingDatePill) floatingDatePill.classList.remove('visible');
-    updateScrollBottomBtnVisibility();
-    return;
-  }
-
+function renderMessageList(messages, keyword) {
+  currentVisibleMessages = messages;
   historyContainer.innerHTML = '';
+
+  if (!messages || messages.length === 0) {
+    historyContainer.innerHTML = '<div style="text-align: center; color: #888; padding: 36px 0; font-size: 14px;">目前這個分類還沒有符合條件的對話紀錄 🔍</div>';
+    if (floatingDatePill) floatingDatePill.classList.remove('visible');
+    updateScrollBottomBtnVisibility();
+    return;
+  }
+
   let lastDateStr = '';
-
-  filtered.forEach(item => {
-    const currentDateStr = getItemDateStr(item.timestamp);
-
-    // 每日日期隔開：當日期變更時，插入 LINE 風格的日期分隔條
+  messages.forEach((item) => {
+    const currentDateStr = item.dateStr || getDateStrFromItem(item);
     if (currentDateStr && currentDateStr !== lastDateStr) {
       lastDateStr = currentDateStr;
       const dateDivider = document.createElement('div');
@@ -234,15 +213,15 @@ function renderHistory() {
     const chatRow = document.createElement('div');
     chatRow.className = `chat-row ${item.role}`;
 
-    const formattedContent = formatMessageContent(item.message, keywordInput.value.trim());
-    const fullTimeStr = formatFullDateTime(item.timestamp);
-
     const isKiwi = item.role === 'kiwi';
-    const avatarHtml = isKiwi 
-      ? `<div class="avatar kiwi-avatar"><img src="../../../assets/images/kiwi.png" alt="Kiwi"/></div>`
-      : `<div class="avatar user-avatar"><div class="user-icon-inner">👤</div></div>`;
+    const avatarHtml = isKiwi
+      ? '<div class="avatar kiwi-avatar"><img src="../../../assets/images/kiwi.png" alt="Kiwi"/></div>'
+      : '<div class="avatar user-avatar"><div class="user-icon-inner">👤</div></div>';
 
-    const badgeHtml = isKiwi ? `<span class="role-badge">AI</span>` : '';
+    const formattedContent = formatMessageContent(item.message, keyword);
+    const imagesHtml = renderHistoryImagesHtml(item.images);
+    const fullTimeStr = formatFullDateTime(item.timestamp);
+    const badgeHtml = getRoleBadgeHtml(item);
 
     chatRow.innerHTML = `
       ${avatarHtml}
@@ -251,8 +230,8 @@ function renderHistory() {
           <span class="msg-sender ${item.role}-sender">${isKiwi ? 'Wiki Wiki' : '你'}</span>
           ${badgeHtml}
         </div>
-        <div class="msg-content">${formattedContent}</div>
-        <div class="timestamp"><span class="clock-icon">🕒</span> ${fullTimeStr}</div>
+        <div class="msg-content">${formattedContent}${imagesHtml}</div>
+        <div class="timestamp"><span class="clock-icon">🕒</span> ${escapeHtml(fullTimeStr)}</div>
       </div>
     `;
     historyContainer.appendChild(chatRow);
@@ -262,6 +241,124 @@ function renderHistory() {
   updateFloatingDatePill();
 }
 
+function renderSessionSidebar(filteredSessions) {
+  if (!sessionListEl) return;
+  sessionListEl.innerHTML = '';
+
+  if (btnAllTimeline) {
+    btnAllTimeline.classList.toggle('active', viewMode === 'timeline');
+  }
+
+  if (filteredSessions.length === 0) {
+    sessionListEl.innerHTML = '<div style="text-align: center; color: #94a3b8; font-size: 12px; padding: 24px 8px;">沒有符合的對話話題</div>';
+    return;
+  }
+
+  filteredSessions.forEach((session) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `session-card${viewMode === 'session' && session.id === selectedSessionId ? ' active' : ''}`;
+    btn.innerHTML = `
+      <div class="session-card-top">
+        <span class="session-cat-tag cat-${session.category}">${session.categoryIcon} ${escapeHtml(session.categoryShortLabel)}</span>
+        <span class="session-card-count">${session.messageCount} 則</span>
+      </div>
+      <div class="session-card-title">${escapeHtml(session.title)}</div>
+      <div class="session-card-preview">${escapeHtml(session.preview)}</div>
+      <div class="session-card-time">${escapeHtml(session.endTime || session.startTime || '')}</div>
+    `;
+    btn.addEventListener('click', () => {
+      viewMode = 'session';
+      selectedSessionId = session.id;
+      renderHistory();
+      if (historyContainer) historyContainer.scrollTop = historyContainer.scrollHeight;
+    });
+    sessionListEl.appendChild(btn);
+  });
+}
+
+function renderHistory() {
+  updateCategoryCounts();
+
+  if (allHistory.length === 0) {
+    if (sessionListEl) {
+      sessionListEl.innerHTML = '<div style="text-align: center; color: #94a3b8; font-size: 12px; padding: 24px 8px;">尚無對話話題</div>';
+    }
+    if (threadHeader) threadHeader.style.display = 'none';
+    historyContainer.innerHTML = '<div style="text-align: center; color: #888; padding: 40px 0;">目前還沒有任何對話喔！快去跟 Wiki Wiki 聊天吧！</div>';
+    if (filterStatus) filterStatus.innerText = '';
+    if (searchActiveDot) searchActiveDot.style.display = 'none';
+    if (floatingDatePill) floatingDatePill.classList.remove('visible');
+    updateScrollBottomBtnVisibility();
+    return;
+  }
+
+  const keyword = keywordInput ? keywordInput.value.trim() : '';
+  const selectedDate = dateSelect ? dateSelect.value : '';
+  const isFiltering = Boolean(keyword || selectedDate || activeCategory !== 'all');
+
+  if (searchActiveDot) {
+    searchActiveDot.style.display = (keyword || selectedDate) ? 'inline' : 'none';
+  }
+  if (clearKeywordBtn) {
+    clearKeywordBtn.style.display = keyword ? 'inline-block' : 'none';
+  }
+
+  const filteredSessions = filterSessions(allSessions, {
+    categoryFilter: activeCategory,
+    keyword,
+    dateStr: selectedDate
+  });
+
+  // 確保 selectedSessionId 指向有效的話題
+  if (viewMode === 'session') {
+    const exists = filteredSessions.some((s) => s.id === selectedSessionId);
+    if (!exists) {
+      selectedSessionId = filteredSessions.length > 0 ? filteredSessions[0].id : null;
+    }
+  }
+
+  const totalFilteredMsgs = filteredSessions.reduce((sum, s) => sum + s.messageCount, 0);
+  if (filterStatus) {
+    filterStatus.innerText = isFiltering
+      ? `🔍 共 ${filteredSessions.length} 個話題（${totalFilteredMsgs} / ${allHistory.length} 則紀錄）`
+      : `💬 共 ${allSessions.length} 個上下文話題・${allHistory.length} 則歷史對話`;
+  }
+
+  renderSessionSidebar(filteredSessions);
+
+  if (filteredSessions.length === 0) {
+    if (threadHeader) threadHeader.style.display = 'none';
+    renderMessageList([], keyword);
+    return;
+  }
+
+  if (viewMode === 'timeline') {
+    const timelineMsgs = [...filteredSessions]
+      .reverse()
+      .flatMap((s) => s.messages);
+    if (threadHeader) {
+      threadHeader.style.display = 'flex';
+      const metaObj = CATEGORY_META[activeCategory] || { icon: '📜', label: '全部時間軸' };
+      threadBadge.className = `thread-cat-badge cat-${activeCategory}`;
+      threadBadge.textContent = activeCategory === 'all' ? '📜 全部時間軸' : `${metaObj.icon} ${metaObj.label}`;
+      threadTitle.textContent = '依時間順序檢視全部對話';
+      threadMeta.textContent = `${timelineMsgs.length} 則訊息`;
+    }
+    renderMessageList(timelineMsgs, keyword);
+  } else {
+    const activeSession = filteredSessions.find((s) => s.id === selectedSessionId) || filteredSessions[0];
+    if (threadHeader) {
+      threadHeader.style.display = 'flex';
+      threadBadge.className = `thread-cat-badge cat-${activeSession.category}`;
+      threadBadge.textContent = `${activeSession.categoryIcon} ${activeSession.categoryLabel}`;
+      threadTitle.textContent = activeSession.title;
+      threadMeta.textContent = `${activeSession.messageCount} 則連續對話`;
+    }
+    renderMessageList(activeSession.messages, keyword);
+  }
+}
+
 let lastHistoryData = null;
 
 function loadHistory() {
@@ -269,6 +366,7 @@ function loadHistory() {
     if (lastHistoryData !== null) {
       lastHistoryData = null;
       allHistory = [];
+      allSessions = [];
       updateDateSelectOptions();
       renderHistory();
     }
@@ -276,16 +374,14 @@ function loadHistory() {
   }
   try {
     const data = fs.readFileSync(historyPath, 'utf8');
-    if (data === lastHistoryData) {
-      return; // Data hasn't changed, skip re-rendering
-    }
+    if (data === lastHistoryData) return;
     lastHistoryData = data;
-    
+
     if (data && data.trim() !== '') {
       try {
         const decrypted = cryptoUtils.decryptData(data);
         allHistory = JSON.parse(decrypted);
-      } catch (e1) {
+      } catch (_e1) {
         try {
           allHistory = JSON.parse(data);
         } catch (e2) {
@@ -296,14 +392,15 @@ function loadHistory() {
     } else {
       allHistory = [];
     }
-    if (!Array.isArray(allHistory)) {
-      allHistory = [];
-    }
+    if (!Array.isArray(allHistory)) allHistory = [];
+
+    allSessions = groupHistorySessions(allHistory);
     updateDateSelectOptions();
     renderHistory();
   } catch (err) {
     console.error('loadHistory error:', err);
     allHistory = [];
+    allSessions = [];
     updateDateSelectOptions();
     renderHistory();
   }
@@ -311,8 +408,7 @@ function loadHistory() {
 
 function updateFloatingDatePill() {
   updateScrollBottomBtnVisibility();
-
-  if (!floatingDatePill || !floatingDateText) return;
+  if (!floatingDatePill || !floatingDateText || !historyContainer) return;
 
   const dividers = document.querySelectorAll('.date-divider');
   if (dividers.length === 0) {
@@ -324,97 +420,137 @@ function updateFloatingDatePill() {
   let activeDateText = '';
   let isAnyDividerVisibleInViewport = false;
 
-  dividers.forEach(divider => {
+  dividers.forEach((divider) => {
     const rect = divider.getBoundingClientRect();
-
-    // 只要日期分隔標籤有任何一部分在容器的可見範圍內，即判定為「看得到日期」
-    if (rect.bottom > containerRect.top && rect.top < containerRect.bottom) {
+    if (rect.bottom > containerRect.top + 5 && rect.top < containerRect.bottom - 5) {
       isAnyDividerVisibleInViewport = true;
     }
-
-    // 取得當前捲過或位於 Container 頂部的日期標題
-    if (rect.top <= containerRect.top + 60) {
-      activeDateText = divider.dataset.dateText || divider.querySelector('span').innerText;
+    if (rect.top <= containerRect.top + 20) {
+      activeDateText = divider.dataset.dateText;
     }
   });
 
-  // 如果畫面上看得到任何日期標題，或者未捲動過任何日期標題 -> 強制隱藏懸浮日期！
-  if (isAnyDividerVisibleInViewport || !activeDateText) {
-    floatingDatePill.classList.remove('visible');
-  } else {
-    // 畫面上完全看不到任何日期標籤時 -> 漸出顯示懸浮日期！
-    floatingDateText.innerText = activeDateText.startsWith('📅') ? activeDateText : `📅 ${activeDateText}`;
-    floatingDatePill.style.top = `${containerRect.top + 12}px`;
+  if (activeDateText && !isAnyDividerVisibleInViewport) {
+    floatingDateText.innerText = `📅 ${activeDateText}`;
     floatingDatePill.classList.add('visible');
+  } else {
+    floatingDatePill.classList.remove('visible');
+  }
+}
 
-    // 停止滾動 2 秒後自動淡出隱藏
+if (historyContainer) {
+  historyContainer.addEventListener('click', (e) => {
+    const thumb = e.target.closest('.chat-img-thumb');
+    if (thumb && lightboxEl && lightboxImg) {
+      lightboxImg.src = thumb.getAttribute('data-full-src') || thumb.src;
+      lightboxEl.style.display = 'flex';
+    }
+  });
+  historyContainer.addEventListener('scroll', () => {
+    updateFloatingDatePill();
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => {
-      floatingDatePill.classList.remove('visible');
-    }, 2000);
-  }
-}
-
-// 智慧型懸浮日期標籤與「回到最下方按鈕」滾動監聽 (綁定於歷史容器 historyContainer)
-historyContainer.addEventListener('scroll', updateFloatingDatePill);
-
-// 監聽關鍵字與日期選項變更
-keywordInput.addEventListener('input', () => {
-  renderHistory();
-});
-
-dateSelect.addEventListener('change', () => {
-  renderHistory();
-});
-
-if (clearKeywordBtn) {
-  clearKeywordBtn.addEventListener('click', () => {
-    keywordInput.value = '';
-    renderHistory();
-    keywordInput.focus();
+      if (floatingDatePill) floatingDatePill.classList.remove('visible');
+    }, 1500);
   });
 }
 
-resetFilterBtn.addEventListener('click', () => {
-  keywordInput.value = '';
-  dateSelect.value = '';
-  renderHistory();
-});
-
-// 初次載入歷史紀錄並捲動到最底部
-loadHistory();
-if (historyContainer) {
-  historyContainer.scrollTop = historyContainer.scrollHeight;
-}
-updateScrollBottomBtnVisibility();
-
-document.getElementById('clear-history-btn').addEventListener('click', () => {
-  if (confirm('確定要清空所有的對話紀錄嗎？這項操作無法復原喔！')) {
-    try {
-      const encryptedStr = cryptoUtils.encryptData("[]");
-      fs.writeFileSync(historyPath, encryptedStr, 'utf8');
-      loadHistory();
-    } catch (e) {
-      console.error('Failed to clear history:', e);
-      alert('清空失敗了 😢');
-    }
-  }
-});
-
-// 定時拉取歷史紀錄，當使用者正在搜尋時保持結果不被干擾
-setInterval(() => {
-  const isFiltering = keywordInput.value.trim() !== '' || dateSelect.value !== '';
-  if (!isFiltering && historyContainer) {
-    const isAtBottom = (historyContainer.scrollHeight - historyContainer.scrollTop - historyContainer.clientHeight) <= 20;
-    loadHistory();
-    if (isAtBottom) {
-      historyContainer.scrollTop = historyContainer.scrollHeight;
-    }
-  }
-}, 3000);
-
-if (scrollBottomBtn && historyContainer) {
+if (scrollBottomBtn) {
   scrollBottomBtn.addEventListener('click', () => {
     historyContainer.scrollTo({ top: historyContainer.scrollHeight, behavior: 'smooth' });
   });
 }
+
+catTabBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeCategory = btn.getAttribute('data-cat') || 'all';
+    catTabBtns.forEach((b) => b.classList.toggle('active', b === btn));
+    renderHistory();
+  });
+});
+
+if (btnAllTimeline) {
+  btnAllTimeline.addEventListener('click', () => {
+    viewMode = viewMode === 'timeline' ? 'session' : 'timeline';
+    renderHistory();
+    if (historyContainer) historyContainer.scrollTop = historyContainer.scrollHeight;
+  });
+}
+
+if (btnCopyThread) {
+  btnCopyThread.addEventListener('click', () => {
+    if (!currentVisibleMessages || currentVisibleMessages.length === 0) return;
+    const text = currentVisibleMessages
+      .map((m) => {
+        const cleanMsg = String(m.message || '').replace(/^\[高階模型:[^\]]+\]\s*/i, '').replace(/<br\s*\/?>/gi, '\n');
+        return `${m.role === 'kiwi' ? 'Wiki Wiki' : '你'}：${cleanMsg}`;
+      })
+      .join('\n\n');
+    clipboard.writeText(text);
+    const orig = btnCopyThread.textContent;
+    btnCopyThread.textContent = '✅ 已複製！';
+    setTimeout(() => { btnCopyThread.textContent = orig; }, 1400);
+  });
+}
+
+if (keywordInput) keywordInput.addEventListener('input', renderHistory);
+if (dateSelect) dateSelect.addEventListener('change', renderHistory);
+
+if (clearKeywordBtn) {
+  clearKeywordBtn.addEventListener('click', () => {
+    keywordInput.value = '';
+    keywordInput.focus();
+    renderHistory();
+  });
+}
+
+if (resetFilterBtn) {
+  resetFilterBtn.addEventListener('click', () => {
+    keywordInput.value = '';
+    dateSelect.value = '';
+    activeCategory = 'all';
+    catTabBtns.forEach((b) => b.classList.toggle('active', b.getAttribute('data-cat') === 'all'));
+    renderHistory();
+  });
+}
+
+document.getElementById('clear-history-btn').addEventListener('click', () => {
+  if (confirm('確定要清空所有與 Wiki Wiki 的歷史對話紀錄嗎？清空後無法復原喔！')) {
+    try {
+      const encryptedStr = cryptoUtils.encryptData('[]');
+      fs.writeFileSync(historyPath, encryptedStr, 'utf8');
+      lastHistoryData = null;
+      allHistory = [];
+      allSessions = [];
+      selectedSessionId = null;
+      updateDateSelectOptions();
+      renderHistory();
+    } catch (e) {
+      alert('清空失敗: ' + e.message);
+    }
+  }
+});
+
+if (lightboxEl) {
+  lightboxEl.addEventListener('click', (e) => {
+    if (e.target === lightboxEl || e.target === lightboxClose) {
+      lightboxEl.style.display = 'none';
+      if (lightboxImg) lightboxImg.src = '';
+    }
+  });
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && lightboxEl && lightboxEl.style.display !== 'none') {
+    lightboxEl.style.display = 'none';
+    if (lightboxImg) lightboxImg.src = '';
+  }
+});
+
+loadHistory();
+setTimeout(() => {
+  if (historyContainer) historyContainer.scrollTop = historyContainer.scrollHeight;
+  updateScrollBottomBtnVisibility();
+}, 100);
+
+setInterval(loadHistory, 2000);

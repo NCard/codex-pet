@@ -27,6 +27,11 @@ const POSE_SLOT_OFFSETS = {
     head: { dx: 1, dy: 2, dRotate: 4 },
     face: { dx: 1, dy: 3, dRotate: 3 },
     body: { dx: 0, dy: 1, dRotate: 0 }
+  },
+  curious: {
+    head: { dx: -2, dy: -1, dRotate: -10 },
+    face: { dx: -1, dy: -2, dRotate: -10 },
+    body: { dx: 0, dy: 0, dRotate: -3 }
   }
 };
 

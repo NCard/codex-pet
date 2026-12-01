@@ -18,8 +18,11 @@
       </div>
     </div>
     <div class="header-actions">
-      <button id="btn-copy-all" class="action-btn primary" title="複製全部回覆內容">
-        📋 複製全部
+      <button id="btn-copy-latest" class="action-btn" title="僅複製最新一則回覆">
+        📄 複製最新
+      </button>
+      <button id="btn-copy-all" class="action-btn primary" title="複製本次上下文整段對話">
+        📋 複製整段
       </button>
     </div>
   </div>
@@ -49,6 +52,11 @@
     <div id="inspector-content" class="inspector-content">
       <!-- 完整渲染後的 Markdown 內容 -->
     </div>
+  </div>
+
+  <div id="img-lightbox" class="img-lightbox" style="display: none;">
+    <button id="img-lightbox-close" class="img-lightbox-close" title="關閉放大預覽">✕</button>
+    <img id="img-lightbox-img" class="img-lightbox-img" alt="放大截圖" />
   </div>
 
   <script src="inspector.js"></script>
