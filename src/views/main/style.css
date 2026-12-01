@@ -620,9 +620,11 @@ body, html {
 
 .chat-workdir-popover {
   position: absolute;
-  bottom: calc(100% + 6px);
+  top: calc(100% + 6px);
   right: 0;
   width: 230px;
+  max-height: 220px;
+  overflow-y: auto;
   background: rgba(255, 255, 255, 0.98);
   border: 1px solid rgba(99, 102, 241, 0.3);
   border-radius: 12px;
