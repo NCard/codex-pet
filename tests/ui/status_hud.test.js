@@ -116,6 +116,23 @@ describe('Pet RPG Status HUD Unit Tests (HP / MP / SP)', () => {
     expect(statusHud.shouldAutoSelfFeed({ hunger: 0, rng: () => 0.01 })).toBe(true);
   });
 
+  test('rollStatDecayAmount produces subtle randomness (0/1/2) with exact expected value 1.0', () => {
+    expect(statusHud.rollStatDecayAmount(() => 0.0)).toBe(0);
+    expect(statusHud.rollStatDecayAmount(() => 0.24)).toBe(0);
+    expect(statusHud.rollStatDecayAmount(() => 0.25)).toBe(1);
+    expect(statusHud.rollStatDecayAmount(() => 0.74)).toBe(1);
+    expect(statusHud.rollStatDecayAmount(() => 0.75)).toBe(2);
+    expect(statusHud.rollStatDecayAmount(() => 0.99)).toBe(2);
+
+    // Uniform grid across [0, 1) verifies exact expected value = 1.0
+    const samples = 1000;
+    let sum = 0;
+    for (let i = 0; i < samples; i++) {
+      sum += statusHud.rollStatDecayAmount(() => i / samples);
+    }
+    expect(sum / samples).toBe(1.0);
+  });
+
   test('petting interaction recovers +15 MP immediately on every stroke (not only on completion)', () => {
     jest.useFakeTimers();
     document.body.innerHTML += `

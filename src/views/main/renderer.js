@@ -440,7 +440,10 @@ setInterval(() => {
     lastStatDecayAt = now;
     if (hungerEnabled) {
       const prevHunger = typeof petState.hunger === 'number' ? petState.hunger : 100;
-      petState.mood = Math.max(0, petState.mood - 1);
+      const prevMood = typeof petState.mood === 'number' ? petState.mood : 100;
+      const hpDecay = statusHudModule.rollStatDecayAmount();
+      const mpDecay = statusHudModule.rollStatDecayAmount();
+      petState.mood = Math.max(0, prevMood - mpDecay);
 
       if (prevHunger <= 1) {
         petState.hunger = 1;
@@ -462,7 +465,7 @@ setInterval(() => {
           savePetState();
         }
       } else {
-        petState.hunger = Math.max(1, prevHunger - 1);
+        petState.hunger = Math.max(1, prevHunger - hpDecay);
         savePetState();
       }
     }
