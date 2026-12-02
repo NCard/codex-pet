@@ -65,7 +65,8 @@ const defaultSettings = {
   enableAlarmStalking: true,
   enableAlarmScreenJump: true,
   alarmStalkingDelay: 15,
-  enableAlarmSound: true
+  enableAlarmSound: true,
+  enableHourlyChime: true
 };
 
 let petState = {};
@@ -143,7 +144,8 @@ const els = {
   enableAlarmStalking: document.getElementById('setting-enableAlarmStalking'),
   enableAlarmScreenJump: document.getElementById('setting-enableAlarmScreenJump'),
   alarmStalkingDelay: document.getElementById('setting-alarmStalkingDelay'),
-  enableAlarmSound: document.getElementById('setting-enableAlarmSound')
+  enableAlarmSound: document.getElementById('setting-enableAlarmSound'),
+  enableHourlyChime: document.getElementById('setting-enableHourlyChime')
 };
 
 const vals = {
@@ -497,6 +499,9 @@ function initUI() {
   }
   els.alarmStalkingDelay.value = s.alarmStalkingDelay ?? defaultSettings.alarmStalkingDelay;
   els.enableAlarmSound.checked = s.enableAlarmSound !== undefined ? Boolean(s.enableAlarmSound) : defaultSettings.enableAlarmSound;
+  if (els.enableHourlyChime) {
+    els.enableHourlyChime.checked = s.enableHourlyChime !== undefined ? Boolean(s.enableHourlyChime) : defaultSettings.enableHourlyChime;
+  }
   updateAlarmStalkingOptionsUI();
   
   if (els.aiPersonality.value === 'custom') {
@@ -1560,7 +1565,8 @@ function checkDirty() {
     current.enableAlarmStalking !== (s.enableAlarmStalking ?? defaultSettings.enableAlarmStalking) ||
     current.enableAlarmScreenJump !== (s.enableAlarmScreenJump ?? defaultSettings.enableAlarmScreenJump) ||
     current.alarmStalkingDelay !== (s.alarmStalkingDelay ?? defaultSettings.alarmStalkingDelay) ||
-    current.enableAlarmSound !== (s.enableAlarmSound ?? defaultSettings.enableAlarmSound)
+    current.enableAlarmSound !== (s.enableAlarmSound ?? defaultSettings.enableAlarmSound) ||
+    current.enableHourlyChime !== (s.enableHourlyChime ?? defaultSettings.enableHourlyChime)
   );
   setDirty(hasChanged);
 }
@@ -1624,7 +1630,8 @@ function getFormValues() {
     enableAlarmStalking: Boolean(els.enableAlarmStalking.checked),
     enableAlarmScreenJump: els.enableAlarmScreenJump ? Boolean(els.enableAlarmScreenJump.checked) : defaultSettings.enableAlarmScreenJump,
     alarmStalkingDelay: parseInt(els.alarmStalkingDelay.value, 10) || 15,
-    enableAlarmSound: Boolean(els.enableAlarmSound.checked)
+    enableAlarmSound: Boolean(els.enableAlarmSound.checked),
+    enableHourlyChime: els.enableHourlyChime ? Boolean(els.enableHourlyChime.checked) : defaultSettings.enableHourlyChime
   };
 }
 
@@ -1822,6 +1829,11 @@ els.enableAlarmStalking.addEventListener('change', () => {
 });
 
 els.enableAlarmScreenJump?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.enableHourlyChime?.addEventListener('change', () => {
   checkDirty();
   previewBroadcast();
 });

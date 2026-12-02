@@ -242,6 +242,7 @@ ipcRenderer.on('update-settings', (event, newSettings) => {
   if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
   if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
   if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
+  if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 
@@ -253,6 +254,7 @@ ipcRenderer.on('preview-settings', (event, newSettings) => {
   if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
   if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
   if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
+  if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 
@@ -767,6 +769,18 @@ alarmModule.init({
   triggerWalk: (opts) => wandering.triggerWalk(opts),
   walkToCorner: (opts) => wandering.walkToCorner(opts),
   setSnoozing: (v) => wandering.setSnoozing(v)
+});
+
+const hourlyChimeModule = require('./modules/hourly_chime');
+hourlyChimeModule.init({
+  getPetState: () => petState,
+  getCurrentAction: () => currentAction,
+  getIsWorking: () => isWorking,
+  getIsAlarmActive,
+  laser,
+  chatInput,
+  kiwi,
+  showTempBubble
 });
 
 // 所有模組初始化完成，通知 main.js 關閉 Splash 並顯示主視窗

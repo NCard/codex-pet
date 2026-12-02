@@ -68,7 +68,44 @@ function playReliefChirp(volume = 0.2) {
   } catch {}
 }
 
+function playHourlyChime(volume = 0.18) {
+  try {
+    if (typeof window === 'undefined') return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    // 柔和清脆的雙音整點鐘聲 (C6 1046.5Hz -> E6 1318.5Hz)
+    const notes = [
+      { freq: 1046.5, start: 0, dur: 0.24 },
+      { freq: 1318.5, start: 0.22, dur: 0.38 }
+    ];
+
+    notes.forEach(({ freq, start, dur }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + start);
+
+      gain.gain.setValueAtTime(0.001, now + start);
+      gain.gain.linearRampToValueAtTime(volume, now + start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + start);
+      osc.stop(now + start + dur);
+    });
+
+    setTimeout(() => {
+      try { ctx.close(); } catch {}
+    }, 800);
+  } catch {}
+}
+
 module.exports = {
   playAlarmChirp,
-  playReliefChirp
+  playReliefChirp,
+  playHourlyChime
 };
