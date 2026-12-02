@@ -427,16 +427,22 @@ app.whenReady().then(() => {
   registerGlobalShortcut();
   createWindow();
 
-  // ── 右鍵選單：預先建立隱藏視窗，避免每次開啟都要載入造成延遲 ──
+  let isAppQuitting = false;
+
+  // ── 右鍵選單：預先建立隱藏視窗，每次關閉後立即在背景重建全新視窗，徹底避開 Windows 透明視窗 hide()->show() 的 DWM 二次閃爍 ──
   let contextMenuWin = null;
   let contextMenuReady = false;
+  let contextMenuLastHideTime = 0;
+  let lastContextMenuSize = { width: 184, height: 356 };
+  let pendingMenuShow = null;
 
   function createContextMenuWin() {
+    if (isAppQuitting) return;
     if (contextMenuWin && !contextMenuWin.isDestroyed()) return;
 
-    contextMenuWin = new BrowserWindow({
-      width: 200,
-      height: 360,
+    const win = new BrowserWindow({
+      width: lastContextMenuSize.width,
+      height: lastContextMenuSize.height,
       show: false,             // 預先建立但隱藏
       transparent: true,
       frame: false,
@@ -452,55 +458,70 @@ app.whenReady().then(() => {
       }
     });
 
-    contextMenuWin.loadFile(path.join(__dirname, '../views/context_menu/menu.html'));
-    contextMenuWin.setAlwaysOnTop(true, 'screen-saver', 2);
-    activeContextMenuWin = contextMenuWin;
+    contextMenuWin = win;
+    contextMenuReady = false;
+    activeContextMenuWin = win;
 
-    contextMenuWin.once('ready-to-show', () => {
+    win.loadFile(path.join(__dirname, '../views/context_menu/menu.html'));
+    win.setAlwaysOnTop(true, 'screen-saver', 2);
+
+    win.once('ready-to-show', () => {
+      if (contextMenuWin !== win || win.isDestroyed()) return;
       contextMenuReady = true;
+      if (pendingMenuShow) {
+        const bounds = pendingMenuShow;
+        pendingMenuShow = null;
+        win.setBounds(bounds);
+        win.show();
+      }
     });
 
-    contextMenuWin.on('closed', () => {
-      contextMenuWin = null;
-      activeContextMenuWin = null;
-      contextMenuReady = false;
-      // 自動重建，保持預載狀態
-      setTimeout(createContextMenuWin, 500);
+    win.on('closed', () => {
+      if (contextMenuWin === win) {
+        contextMenuWin = null;
+        activeContextMenuWin = null;
+        contextMenuReady = false;
+        pendingMenuShow = null;
+        setTimeout(createContextMenuWin, 50);
+      }
     });
 
-    contextMenuWin.on('blur', () => {
-      hideContextMenu();
+    win.on('blur', () => {
+      if (contextMenuWin === win && win.isVisible()) {
+        hideContextMenu();
+      }
     });
   }
 
-  let contextMenuLastHideTime = 0;
-  let lastContextMenuSize = { width: 184, height: 356 };
-
   function hideContextMenu() {
-    if (contextMenuWin && !contextMenuWin.isDestroyed()) {
-      if (contextMenuWin.isVisible()) {
-        contextMenuWin.hide();
+    pendingMenuShow = null;
+    const oldWin = contextMenuWin;
+    if (!oldWin || oldWin.isDestroyed()) return;
+    contextMenuWin = null;
+    activeContextMenuWin = null;
+    contextMenuReady = false;
+    contextMenuLastHideTime = Date.now();
+    try {
+      if (oldWin.isVisible()) {
+        oldWin.hide();
       }
-      contextMenuLastHideTime = Date.now();
-      // 隱藏時就在背景收合子選單，下次開啟完全不需重排或閃爍
-      contextMenuWin.webContents.send('reset-menu');
-    }
+      oldWin.destroy();
+    } catch (_) {}
+    // 立即於背景預建下一個全新透明視窗，下次右鍵開啟與第一次一樣完全無閃爍
+    setImmediate(() => {
+      createContextMenuWin();
+    });
   }
 
   // 啟動時就預建選單視窗（後台載入，右鍵時秒開）
   createContextMenuWin();
 
   ipcMain.on('show-context-menu', (event, screenX, screenY) => {
-    if (Date.now() - contextMenuLastHideTime < 250) {
+    if (Date.now() - contextMenuLastHideTime < 200) {
       return; // 防止連點時因 blur 隱藏後立刻又被觸發顯示
     }
-    
-    if (!contextMenuWin || contextMenuWin.isDestroyed()) {
-      createContextMenuWin();
-      return; // 第一次還在載入中，忽略（通常不會到這，因為 createWindow 後就預建了）
-    }
 
-    if (contextMenuWin.isVisible()) {
+    if (contextMenuWin && !contextMenuWin.isDestroyed() && contextMenuWin.isVisible()) {
       return;
     }
 
@@ -520,7 +541,20 @@ app.whenReady().then(() => {
     if (x < dx) x = dx;
     if (y < dy) y = dy;
 
-    contextMenuWin.setBounds({ x: Math.round(x), y: Math.round(y), width: estimatedW, height: estimatedH });
+    const targetBounds = { x: Math.round(x), y: Math.round(y), width: estimatedW, height: estimatedH };
+
+    if (!contextMenuWin || contextMenuWin.isDestroyed()) {
+      pendingMenuShow = targetBounds;
+      createContextMenuWin();
+      return;
+    }
+
+    if (!contextMenuReady) {
+      pendingMenuShow = targetBounds;
+      return;
+    }
+
+    contextMenuWin.setBounds(targetBounds);
     contextMenuWin.show();
   });
 
@@ -803,7 +837,6 @@ app.whenReady().then(() => {
     if (outfitWin) outfitWin.webContents.send('outfit-pos-updated', data);
   });
 
-  let isAppQuitting = false;
   let settingsWindowReady = false;
   let showSettingsWhenReady = false;
   let settingsPrewarmTimer = null;
