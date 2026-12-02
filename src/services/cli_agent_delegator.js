@@ -140,7 +140,7 @@ function verifyBinaryExecutable(binaryPath, execFileFn = execFile) {
     const isWinCmd = process.platform === 'win32' && /\.(cmd|bat)$/i.test(binaryPath);
     const cmd = isWinCmd ? 'cmd.exe' : binaryPath;
     const args = isWinCmd ? ['/d', '/s', '/c', `"${binaryPath}" --version`] : ['--version'];
-    execFileFn(cmd, args, { timeout: 3000, windowsHide: true }, (err) => {
+    execFileFn(cmd, args, { timeout: 5000, windowsHide: true }, (err) => {
       resolve(!err);
     });
   });
@@ -280,7 +280,7 @@ function findCodexInIdeExtensions({ platform = process.platform, homedir = os.ho
 function locateWindowsStoreCodex(execFileFn = execFile, fsModule = fs) {
   return new Promise((resolve) => {
     const psCmd = "(Get-AppxPackage -Name 'OpenAI.Codex' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty InstallLocation)";
-    execFileFn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd], { timeout: 2500, windowsHide: true }, async (err, stdout) => {
+    execFileFn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd], { timeout: 6000, windowsHide: true }, async (err, stdout) => {
       if (err || !stdout) {
         resolve(null);
         return;
