@@ -721,7 +721,7 @@
             <label>活動範圍</label>
             <select id="setting-wanderRange" style="width: 100%; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; margin-top: 4px;">
               <option value="small">🏠 小範圍漫步（在目前位置附近活動）</option>
-              <option value="medium" selected>🌿 適中範圍（預設）</option>
+              <option value="medium" selected>🌿 適中範圍（預設，不離開目前螢幕）</option>
               <option value="wide">🗺️ 全螢幕探險（偶爾長距離橫跨桌面）</option>
               <option value="horizontal">↔️ 僅水平散步（固定高度左右漫步，不遮擋上方視窗）</option>
             </select>
@@ -816,6 +816,16 @@
           </label>
           <div style="font-size: 11px; color: #666; margin-top: 4px;">
             * 預設開啟。若鬧鐘響起後未即時關閉，奇異鳥會慢慢朝滑鼠走來並在周圍徘徊撒嬌催促。
+          </div>
+        </div>
+
+        <div class="control-group" id="group-alarm-screen-jump" style="margin-bottom: 12px;">
+          <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
+            <span style="font-weight: bold;">🖥️ 鬧鐘跨螢幕跳躍跟隨</span>
+            <input type="checkbox" id="setting-enableAlarmScreenJump" style="width: 18px; height: 18px; cursor: pointer;">
+          </label>
+          <div style="font-size: 11px; color: #666; margin-top: 4px;">
+            * 預設開啟。多螢幕環境下鬧鐘跟隨時，若滑鼠移到其他螢幕，奇異鳥會瞬間跳過去提醒；關閉則只留在目前螢幕內提醒。
           </div>
         </div>
 

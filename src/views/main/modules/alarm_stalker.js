@@ -221,8 +221,16 @@ function startPhysicsLoop() {
       const mouseX = (cursorData && typeof cursorData.x === 'number') ? cursorData.x : 0;
       const mouseY = (cursorData && typeof cursorData.y === 'number') ? cursorData.y : 0;
       const workArea = cursorData?.displayWorkArea || null;
+      const windowWorkArea = cursorData?.windowWorkArea || null;
       const cursorDisplayId = cursorData?.cursorDisplayId;
       const windowDisplayId = cursorData?.windowDisplayId;
+      const liveSettings = (typeof deps.getPetState === 'function' ? deps.getPetState()?.settings : null) || {};
+      const enableScreenJump = liveSettings.enableAlarmScreenJump !== false;
+      const isDifferentDisplay = (
+        cursorDisplayId != null &&
+        windowDisplayId != null &&
+        cursorDisplayId !== windowDisplayId
+      );
 
       const currentPos = typeof getRealWindowPos === 'function' ? getRealWindowPos() : { x: 0, y: 0 };
       const scale = getResolutionScale();
@@ -245,64 +253,68 @@ function startPhysicsLoop() {
 
       // =========================================================================
       // 跨螢幕瞬間跳躍 (Multi-Monitor Teleport & Jump)
-      // 當使用者游標跨至不同螢幕時，奇異鳥瞬間跳躍至該螢幕並喊出「跳躍！」
+      // 當使用者游標跨至不同螢幕時，若已啟用跨螢幕跳躍跟隨則瞬間跳過去提醒；
+      // 若關閉則留在目前螢幕內原地等待，不跨螢幕移動。
       // =========================================================================
-      if (
-        cursorDisplayId != null &&
-        windowDisplayId != null &&
-        cursorDisplayId !== windowDisplayId &&
-        workArea &&
-        now - lastJumpTime > 600
-      ) {
-        lastJumpTime = now;
-
-        const offsetX = kiwiRect ? (kiwiRect.left + kiwiRect.width / 2) : 160;
-        const offsetY = kiwiRect ? (kiwiRect.top + kiwiRect.height / 2) : 450;
-
-        const screenMidX = workArea.x + workArea.width / 2;
-        const landOffsetX = (mouseX > screenMidX ? -180 : 180) * scale;
-        const landKiwiX = mouseX + landOffsetX;
-        const landKiwiY = mouseY;
-
-        const clampedLand = clampScreenBounds(landKiwiX - offsetX, landKiwiY - offsetY, kiwiRect, workArea);
-        const jumpX = Math.round(clampedLand.x);
-        const jumpY = Math.round(clampedLand.y);
-
-        ipcRenderer.send('window-move', jumpX, jumpY);
-        if (typeof setWindowPos === 'function') {
-          setWindowPos(jumpX, jumpY);
+      if (isDifferentDisplay) {
+        if (!enableScreenJump) {
+          if (kiwi && kiwi.classList.contains('walking')) {
+            kiwi.classList.remove('walking');
+          }
+          wanderTarget = null;
+          stalkerLoopTimer = requestAnimationFrame(step);
+          return;
         }
+        if (workArea && now - lastJumpTime > 600) {
+          lastJumpTime = now;
 
-        if (kiwi) {
-          kiwi.classList.remove('walking');
-          kiwi.classList.add('jumping');
-          setTimeout(() => { if (kiwi) kiwi.classList.remove('jumping'); }, 600);
+          const offsetX = kiwiRect ? (kiwiRect.left + kiwiRect.width / 2) : 160;
+          const offsetY = kiwiRect ? (kiwiRect.top + kiwiRect.height / 2) : 450;
+
+          const screenMidX = workArea.x + workArea.width / 2;
+          const landOffsetX = (mouseX > screenMidX ? -180 : 180) * scale;
+          const landKiwiX = mouseX + landOffsetX;
+          const landKiwiY = mouseY;
+
+          const clampedLand = clampScreenBounds(landKiwiX - offsetX, landKiwiY - offsetY, kiwiRect, workArea);
+          const jumpX = Math.round(clampedLand.x);
+          const jumpY = Math.round(clampedLand.y);
+
+          ipcRenderer.send('window-move', jumpX, jumpY);
+          if (typeof setWindowPos === 'function') {
+            setWindowPos(jumpX, jumpY);
+          }
+
+          if (kiwi) {
+            kiwi.classList.remove('walking');
+            kiwi.classList.add('jumping');
+            setTimeout(() => { if (kiwi) kiwi.classList.remove('jumping'); }, 600);
+          }
+
+          const jumpPhrase = getDialogue('alarm', 'jump');
+          if (typeof updateAlarmDialogue === 'function' && jumpPhrase) {
+            updateAlarmDialogue(jumpPhrase);
+          }
+
+          if (kiwiAccessory) {
+            const prevAccessory = kiwiAccessory.innerText;
+            kiwiAccessory.innerText = '✨';
+            setTimeout(() => {
+              if (isStalkingActive && kiwiAccessory) {
+                kiwiAccessory.innerText = prevAccessory || (currentStage === 3 ? '❗' : '💦');
+              }
+            }, 1200);
+          }
+
+          if (liveSettings.enableAlarmSound !== false) {
+            playAlarmChirp(0.22);
+          }
+
+          pauseUntil = now + 1500;
+          wanderTarget = null;
+          stalkerLoopTimer = requestAnimationFrame(step);
+          return;
         }
-
-        const jumpPhrase = getDialogue('alarm', 'jump');
-        if (typeof updateAlarmDialogue === 'function' && jumpPhrase) {
-          updateAlarmDialogue(jumpPhrase);
-        }
-
-        if (kiwiAccessory) {
-          const prevAccessory = kiwiAccessory.innerText;
-          kiwiAccessory.innerText = '✨';
-          setTimeout(() => {
-            if (isStalkingActive && kiwiAccessory) {
-              kiwiAccessory.innerText = prevAccessory || (currentStage === 3 ? '❗' : '💦');
-            }
-          }, 1200);
-        }
-
-        const state = typeof deps.getPetState === 'function' ? deps.getPetState() : {};
-        if (state?.settings?.enableAlarmSound !== false) {
-          playAlarmChirp(0.22);
-        }
-
-        pauseUntil = now + 1500;
-        wanderTarget = null;
-        stalkerLoopTimer = requestAnimationFrame(step);
-        return;
       }
 
       // =========================================================================
@@ -414,7 +426,8 @@ function startPhysicsLoop() {
       }
 
       // 多螢幕與工作區邊界拘束保護
-      const clamped = clampScreenBounds(nextX, nextY, kiwiRect, workArea);
+      const activeWorkArea = (!enableScreenJump && windowWorkArea) ? windowWorkArea : workArea;
+      const clamped = clampScreenBounds(nextX, nextY, kiwiRect, activeWorkArea);
       const roundedX = Math.round(clamped.x);
       const roundedY = Math.round(clamped.y);
 

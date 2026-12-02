@@ -229,5 +229,27 @@ describe('Alarm Stalker 3-Stage State Machine Unit Tests', () => {
     // Verify updateAlarmDialogue is called with jump phrase
     expect(mockUpdateDialogue).toHaveBeenCalled();
   });
+
+  test('does NOT jump or move to another screen when enableAlarmScreenJump is false', () => {
+    petState.settings.enableAlarmScreenJump = false;
+
+    // Cursor is on Right monitor (id: 2), window is on Middle monitor (id: 1)
+    ipcRenderer.sendSync.mockReturnValue({
+      x: 2500,
+      y: 400,
+      cursorDisplayId: 2,
+      windowDisplayId: 1,
+      displayWorkArea: { x: 1920, y: 0, width: 1920, height: 1080 },
+      windowWorkArea: { x: 0, y: 0, width: 1920, height: 1080 }
+    });
+
+    stalkerModule.startStalking({ message: '站立提醒' });
+    jest.advanceTimersByTime(15000); // Stage 2 starts
+    jest.advanceTimersByTime(100);
+
+    // Must NOT move/jump window onto monitor 2
+    expect(ipcRenderer.send).not.toHaveBeenCalledWith('window-move', expect.any(Number), expect.any(Number));
+    expect(kiwi.classList.contains('walking')).toBe(false);
+  });
 });
 

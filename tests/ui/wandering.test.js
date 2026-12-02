@@ -147,4 +147,56 @@ describe('Wandering Toggle & Settings UI Tests', () => {
     jest.advanceTimersByTime(3000);
     expect(currentAction).toBe('moving');
   });
+
+  test('medium wanderRange strictly stays inside the current display workArea without crossing to neighbor monitor', () => {
+    const def = wandering.resolveWanderConfig({ wanderRange: 'medium' });
+    expect(def.rangePreset.stayInCurrentDisplay).toBe(true);
+    expect(def.rangePreset.longRoamChance).toBe(0);
+
+    // Secondary monitor starts at x = 1920, width = 1920; pet starts near left edge of monitor 2
+    wandering.destroy();
+    pos = { x: 1930, y: 300 };
+    movedCoords = [];
+    currentAction = 'idle';
+    wandering.init({
+      laser: { getIsLaserGameActive: () => false },
+      getCurrentAction: () => currentAction,
+      setCurrentAction: (a) => { currentAction = a; },
+      getPetState: () => petState,
+      kiwi,
+      getIsWorking: () => false,
+      chatBubble: { style: { display: 'none' } },
+      chatInput: { style: { display: 'none' } },
+      getRealWindowPos: () => ({ ...pos }),
+      getResolutionScale: () => 1,
+      ipcRenderer: {
+        send: (ch, nx, ny) => {
+          if (ch === 'window-move') movedCoords.push({ x: nx, y: ny });
+        },
+        sendSync: (ch) => {
+          if (ch === 'get-cursor-pos') {
+            return {
+              windowBounds: { x: pos.x, y: pos.y, width: 320, height: 560 },
+              windowWorkArea: { x: 1920, y: 0, width: 1920, height: 1080 }
+            };
+          }
+          return null;
+        }
+      },
+      setWindowPos: (nx, ny) => {
+        pos = { x: nx, y: ny };
+      }
+    });
+
+    // Force random = 0 so moveX tries to go strongly left (towards monitor 1)
+    randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.0);
+    jest.advanceTimersByTime(3000);
+    jest.advanceTimersByTime(3000);
+
+    expect(movedCoords.length).toBeGreaterThan(0);
+    for (const c of movedCoords) {
+      expect(c.x).toBeGreaterThanOrEqual(1920);
+      expect(c.x).toBeLessThanOrEqual(1920 + 1920 - 320);
+    }
+  });
 });

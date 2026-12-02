@@ -722,6 +722,7 @@ app.whenReady().then(() => {
       windowBounds,
       displayBounds: cursorDisplay ? cursorDisplay.bounds : null,
       displayWorkArea: cursorDisplay ? cursorDisplay.workArea : null,
+      windowWorkArea: windowDisplay ? windowDisplay.workArea : null,
       cursorDisplayId: cursorDisplay ? cursorDisplay.id : null,
       windowDisplayId: windowDisplay ? windowDisplay.id : null
     };

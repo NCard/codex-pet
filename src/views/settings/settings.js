@@ -63,6 +63,7 @@ const defaultSettings = {
   enableClipboard: false,
   enableClipboardSmartWatch: false,
   enableAlarmStalking: true,
+  enableAlarmScreenJump: true,
   alarmStalkingDelay: 15,
   enableAlarmSound: true
 };
@@ -140,6 +141,7 @@ const els = {
   enableClipboard: document.getElementById('setting-enableClipboard'),
   enableClipboardSmartWatch: document.getElementById('setting-enableClipboardSmartWatch'),
   enableAlarmStalking: document.getElementById('setting-enableAlarmStalking'),
+  enableAlarmScreenJump: document.getElementById('setting-enableAlarmScreenJump'),
   alarmStalkingDelay: document.getElementById('setting-alarmStalkingDelay'),
   enableAlarmSound: document.getElementById('setting-enableAlarmSound')
 };
@@ -488,8 +490,12 @@ function initUI() {
   els.enableClipboard.checked = s.enableClipboard !== undefined ? Boolean(s.enableClipboard) : defaultSettings.enableClipboard;
   els.enableClipboardSmartWatch.checked = s.enableClipboardSmartWatch !== undefined ? Boolean(s.enableClipboardSmartWatch) : defaultSettings.enableClipboardSmartWatch;
   els.enableAlarmStalking.checked = s.enableAlarmStalking !== undefined ? Boolean(s.enableAlarmStalking) : defaultSettings.enableAlarmStalking;
+  if (els.enableAlarmScreenJump) {
+    els.enableAlarmScreenJump.checked = s.enableAlarmScreenJump !== undefined ? Boolean(s.enableAlarmScreenJump) : defaultSettings.enableAlarmScreenJump;
+  }
   els.alarmStalkingDelay.value = s.alarmStalkingDelay ?? defaultSettings.alarmStalkingDelay;
   els.enableAlarmSound.checked = s.enableAlarmSound !== undefined ? Boolean(s.enableAlarmSound) : defaultSettings.enableAlarmSound;
+  updateAlarmStalkingOptionsUI();
   
   if (els.aiPersonality.value === 'custom') {
     document.getElementById('custom-personality-group').style.display = 'block';
@@ -1550,6 +1556,7 @@ function checkDirty() {
     current.enableClipboard !== (s.enableClipboard ?? defaultSettings.enableClipboard) ||
     current.enableClipboardSmartWatch !== (s.enableClipboardSmartWatch ?? defaultSettings.enableClipboardSmartWatch) ||
     current.enableAlarmStalking !== (s.enableAlarmStalking ?? defaultSettings.enableAlarmStalking) ||
+    current.enableAlarmScreenJump !== (s.enableAlarmScreenJump ?? defaultSettings.enableAlarmScreenJump) ||
     current.alarmStalkingDelay !== (s.alarmStalkingDelay ?? defaultSettings.alarmStalkingDelay) ||
     current.enableAlarmSound !== (s.enableAlarmSound ?? defaultSettings.enableAlarmSound)
   );
@@ -1613,6 +1620,7 @@ function getFormValues() {
     enableClipboard: Boolean(els.enableClipboard.checked),
     enableClipboardSmartWatch: Boolean(els.enableClipboardSmartWatch.checked),
     enableAlarmStalking: Boolean(els.enableAlarmStalking.checked),
+    enableAlarmScreenJump: els.enableAlarmScreenJump ? Boolean(els.enableAlarmScreenJump.checked) : defaultSettings.enableAlarmScreenJump,
     alarmStalkingDelay: parseInt(els.alarmStalkingDelay.value, 10) || 15,
     enableAlarmSound: Boolean(els.enableAlarmSound.checked)
   };
@@ -1795,7 +1803,23 @@ els.enableClipboardSmartWatch.addEventListener('change', () => {
   previewBroadcast();
 });
 
+function updateAlarmStalkingOptionsUI() {
+  const enabled = els.enableAlarmStalking ? Boolean(els.enableAlarmStalking.checked) : true;
+  const screenJumpGroup = document.getElementById('group-alarm-screen-jump');
+  const delayGroup = document.getElementById('group-alarm-stalking-delay');
+  if (screenJumpGroup) screenJumpGroup.style.opacity = enabled ? '1' : '0.5';
+  if (delayGroup) delayGroup.style.opacity = enabled ? '1' : '0.5';
+  if (els.enableAlarmScreenJump) els.enableAlarmScreenJump.disabled = !enabled;
+  if (els.alarmStalkingDelay) els.alarmStalkingDelay.disabled = !enabled;
+}
+
 els.enableAlarmStalking.addEventListener('change', () => {
+  updateAlarmStalkingOptionsUI();
+  checkDirty();
+  previewBroadcast();
+});
+
+els.enableAlarmScreenJump?.addEventListener('change', () => {
   checkDirty();
   previewBroadcast();
 });
