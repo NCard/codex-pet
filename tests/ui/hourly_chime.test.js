@@ -4,6 +4,7 @@
 
 const hourlyChime = require('../../src/views/main/modules/hourly_chime');
 const { defaultScheduler } = require('../../src/utils/scheduler');
+const audio = require('../../src/utils/audio');
 
 describe('Hourly Chime Module UI Tests', () => {
   let kiwi;
@@ -109,5 +110,26 @@ describe('Hourly Chime Module UI Tests', () => {
     chatInput.style.display = 'block';
     expect(hourlyChime.checkNow(new Date(2026, 11, 2, 12, 0, 0))).toBe(false);
     expect(showTempBubble).toHaveBeenCalledTimes(1);
+  });
+
+  test('passes soundVolume to audio and respects enableHourlyChimeSound=false', () => {
+    petState.settings.enableAlarmSound = true;
+    petState.settings.enableHourlyChimeSound = true;
+    petState.settings.soundVolume = 40;
+
+    expect(hourlyChime.checkNow(new Date(2026, 11, 2, 14, 0, 0))).toBe(true);
+    expect(playHourlyChime).toHaveBeenCalledWith(0.18, 40);
+
+    // Muting hourly chime sound independently still shows bubble without playing sound
+    petState.settings.enableHourlyChimeSound = false;
+    expect(hourlyChime.checkNow(new Date(2026, 11, 2, 15, 0, 0))).toBe(true);
+    expect(showTempBubble).toHaveBeenCalledTimes(2);
+    expect(playHourlyChime).toHaveBeenCalledTimes(1);
+
+    // Volume helper scales cleanly and mutes at 0
+    expect(audio.resolveEffectiveVolume(0.25, 0)).toBe(0);
+    expect(audio.resolveEffectiveVolume(0.25, 70)).toBeCloseTo(0.25, 5);
+    expect(audio.resolveEffectiveVolume(0.25, 100)).toBeGreaterThan(0.25);
+    expect(audio.resolveEffectiveVolume(0.25, 999)).toBeLessThanOrEqual(0.5);
   });
 });

@@ -13,6 +13,7 @@ const modelCache = require('../../utils/model_cache');
 const cryptoUtils = require('../../utils/crypto_utils');
 const { getScenarioPreset } = require('../../utils/scenarios');
 const { getAdaptiveChatSize, resolveChatSize } = require('../../utils/chat_sizing');
+const { playAlarmChirp, playHourlyChime, DEFAULT_SOUND_VOLUME } = require('../../utils/audio');
 require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 const { AIProviderFactory } = require('../../services/ai_provider');
 
@@ -66,7 +67,9 @@ const defaultSettings = {
   enableAlarmScreenJump: true,
   alarmStalkingDelay: 15,
   enableAlarmSound: true,
-  enableHourlyChime: true
+  soundVolume: DEFAULT_SOUND_VOLUME,
+  enableHourlyChime: true,
+  enableHourlyChimeSound: true
 };
 
 let petState = {};
@@ -145,7 +148,10 @@ const els = {
   enableAlarmScreenJump: document.getElementById('setting-enableAlarmScreenJump'),
   alarmStalkingDelay: document.getElementById('setting-alarmStalkingDelay'),
   enableAlarmSound: document.getElementById('setting-enableAlarmSound'),
-  enableHourlyChime: document.getElementById('setting-enableHourlyChime')
+  soundVolume: document.getElementById('setting-soundVolume'),
+  soundOptionsGroup: document.getElementById('sound-options-group'),
+  enableHourlyChime: document.getElementById('setting-enableHourlyChime'),
+  enableHourlyChimeSound: document.getElementById('setting-enableHourlyChimeSound')
 };
 
 const vals = {
@@ -153,7 +159,8 @@ const vals = {
   animSpeed: document.getElementById('val-anim-speed'),
   wanderSpeed: document.getElementById('val-wander-speed'),
   chatWidth: document.getElementById('val-chat-width'),
-  chatHeight: document.getElementById('val-chat-height')
+  chatHeight: document.getElementById('val-chat-height'),
+  soundVolume: document.getElementById('val-sound-volume')
 };
 
 function getDetectedDisplaySize() {
@@ -499,10 +506,17 @@ function initUI() {
   }
   els.alarmStalkingDelay.value = s.alarmStalkingDelay ?? defaultSettings.alarmStalkingDelay;
   els.enableAlarmSound.checked = s.enableAlarmSound !== undefined ? Boolean(s.enableAlarmSound) : defaultSettings.enableAlarmSound;
+  if (els.soundVolume) {
+    els.soundVolume.value = s.soundVolume !== undefined ? Number(s.soundVolume) : defaultSettings.soundVolume;
+  }
   if (els.enableHourlyChime) {
     els.enableHourlyChime.checked = s.enableHourlyChime !== undefined ? Boolean(s.enableHourlyChime) : defaultSettings.enableHourlyChime;
   }
+  if (els.enableHourlyChimeSound) {
+    els.enableHourlyChimeSound.checked = s.enableHourlyChimeSound !== undefined ? Boolean(s.enableHourlyChimeSound) : defaultSettings.enableHourlyChimeSound;
+  }
   updateAlarmStalkingOptionsUI();
+  updateSoundOptionsUI();
   
   if (els.aiPersonality.value === 'custom') {
     document.getElementById('custom-personality-group').style.display = 'block';
@@ -1511,6 +1525,7 @@ function updateLabels() {
   if (vals.wanderSpeed && els.wanderSpeed) vals.wanderSpeed.innerText = formatWanderSpeedLabel(els.wanderSpeed.value);
   if (vals.chatWidth && els.chatWidth) vals.chatWidth.innerText = els.chatWidth.value + 'px';
   if (vals.chatHeight && els.chatHeight) vals.chatHeight.innerText = els.chatHeight.value + 'px';
+  if (vals.soundVolume && els.soundVolume) vals.soundVolume.innerText = els.soundVolume.value + '%';
 }
 
 function checkDirty() {
@@ -1566,7 +1581,9 @@ function checkDirty() {
     current.enableAlarmScreenJump !== (s.enableAlarmScreenJump ?? defaultSettings.enableAlarmScreenJump) ||
     current.alarmStalkingDelay !== (s.alarmStalkingDelay ?? defaultSettings.alarmStalkingDelay) ||
     current.enableAlarmSound !== (s.enableAlarmSound ?? defaultSettings.enableAlarmSound) ||
-    current.enableHourlyChime !== (s.enableHourlyChime ?? defaultSettings.enableHourlyChime)
+    current.soundVolume !== (s.soundVolume ?? defaultSettings.soundVolume) ||
+    current.enableHourlyChime !== (s.enableHourlyChime ?? defaultSettings.enableHourlyChime) ||
+    current.enableHourlyChimeSound !== (s.enableHourlyChimeSound ?? defaultSettings.enableHourlyChimeSound)
   );
   setDirty(hasChanged);
 }
@@ -1631,7 +1648,9 @@ function getFormValues() {
     enableAlarmScreenJump: els.enableAlarmScreenJump ? Boolean(els.enableAlarmScreenJump.checked) : defaultSettings.enableAlarmScreenJump,
     alarmStalkingDelay: parseInt(els.alarmStalkingDelay.value, 10) || 15,
     enableAlarmSound: Boolean(els.enableAlarmSound.checked),
-    enableHourlyChime: els.enableHourlyChime ? Boolean(els.enableHourlyChime.checked) : defaultSettings.enableHourlyChime
+    soundVolume: els.soundVolume ? parseInt(els.soundVolume.value, 10) : defaultSettings.soundVolume,
+    enableHourlyChime: els.enableHourlyChime ? Boolean(els.enableHourlyChime.checked) : defaultSettings.enableHourlyChime,
+    enableHourlyChimeSound: els.enableHourlyChimeSound ? Boolean(els.enableHourlyChimeSound.checked) : defaultSettings.enableHourlyChimeSound
   };
 }
 
@@ -1838,9 +1857,44 @@ els.enableHourlyChime?.addEventListener('change', () => {
   previewBroadcast();
 });
 
+function updateSoundOptionsUI() {
+  const enabled = els.enableAlarmSound ? Boolean(els.enableAlarmSound.checked) : true;
+  if (els.soundOptionsGroup) {
+    els.soundOptionsGroup.style.opacity = enabled ? '1' : '0.5';
+  }
+  if (els.soundVolume) els.soundVolume.disabled = !enabled;
+  if (els.enableHourlyChimeSound) els.enableHourlyChimeSound.disabled = !enabled;
+  const btnTestAlarm = document.getElementById('btn-test-alarm-sound');
+  const btnTestChime = document.getElementById('btn-test-chime-sound');
+  if (btnTestAlarm) btnTestAlarm.disabled = !enabled;
+  if (btnTestChime) btnTestChime.disabled = !enabled;
+}
+
 els.enableAlarmSound.addEventListener('change', () => {
+  updateSoundOptionsUI();
   checkDirty();
   previewBroadcast();
+});
+
+els.soundVolume?.addEventListener('input', () => {
+  updateLabels();
+  checkDirty();
+  previewBroadcast();
+});
+
+els.enableHourlyChimeSound?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+document.getElementById('btn-test-alarm-sound')?.addEventListener('click', () => {
+  const vol = els.soundVolume ? parseInt(els.soundVolume.value, 10) : DEFAULT_SOUND_VOLUME;
+  playAlarmChirp(0.25, vol);
+});
+
+document.getElementById('btn-test-chime-sound')?.addEventListener('click', () => {
+  const vol = els.soundVolume ? parseInt(els.soundVolume.value, 10) : DEFAULT_SOUND_VOLUME;
+  playHourlyChime(0.18, vol);
 });
 
 els.chatAutoHideSeconds?.addEventListener('change', () => {

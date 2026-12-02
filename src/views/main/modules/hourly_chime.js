@@ -83,9 +83,10 @@ function checkNow(nowDate = new Date()) {
   }
 
   const state = typeof deps.getPetState === 'function' ? deps.getPetState() : null;
-  if (state?.settings?.enableAlarmSound !== false) {
+  const soundEnabled = state?.settings?.enableAlarmSound !== false && state?.settings?.enableHourlyChimeSound !== false;
+  if (soundEnabled) {
     const playFn = typeof deps.playHourlyChime === 'function' ? deps.playHourlyChime : playHourlyChime;
-    playFn(0.18);
+    playFn(0.18, state?.settings?.soundVolume);
   }
 
   const action = typeof deps.getCurrentAction === 'function' ? deps.getCurrentAction() : 'idle';

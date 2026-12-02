@@ -106,7 +106,7 @@ function startStalking(_alarm) {
 
   // 1. 播放輕脆鳥鳴提示音
   if (settings.enableAlarmSound !== false) {
-    playAlarmChirp(0.25);
+    playAlarmChirp(0.25, settings.soundVolume);
   }
 
   // 頭頂配件切換為鬧鐘圖示
@@ -128,7 +128,7 @@ function startStalking(_alarm) {
       kiwi.classList.add('jumping');
       setTimeout(() => { if (kiwi) kiwi.classList.remove('jumping'); }, 500);
       if (settings.enableAlarmSound !== false) {
-        playAlarmChirp(0.18);
+        playAlarmChirp(0.18, settings.soundVolume);
       }
     }
   }, 7000);
@@ -160,7 +160,7 @@ function startStalking(_alarm) {
     }
 
     if (settings.enableAlarmSound !== false) {
-      playAlarmChirp(0.2);
+      playAlarmChirp(0.2, settings.soundVolume);
     }
 
     startPhysicsLoop();
@@ -183,7 +183,7 @@ function startStalking(_alarm) {
     }
 
     if (settings.enableAlarmSound !== false) {
-      playAlarmChirp(0.25);
+      playAlarmChirp(0.25, settings.soundVolume);
     }
   }
 }
@@ -307,7 +307,7 @@ function startPhysicsLoop() {
           }
 
           if (liveSettings.enableAlarmSound !== false) {
-            playAlarmChirp(0.22);
+            playAlarmChirp(0.22, liveSettings.soundVolume);
           }
 
           pauseUntil = now + 1500;
@@ -492,7 +492,10 @@ function stopStalking(reason = 'ok') {
         }
       }, reason === 'snooze' ? 3000 : 1800);
     }
-    playReliefChirp(reason === 'snooze' ? 0.15 : 0.2);
+    const reliefSettings = (typeof deps.getPetState === 'function' ? deps.getPetState()?.settings : null) || {};
+    if (reliefSettings.enableAlarmSound !== false) {
+      playReliefChirp(reason === 'snooze' ? 0.15 : 0.2, reliefSettings.soundVolume);
+    }
 
     if (reason === 'snooze') {
       const { showTempBubble } = deps;

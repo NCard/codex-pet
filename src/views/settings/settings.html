@@ -807,8 +807,8 @@
         </div>
       </div>
 
-      <div class="section" data-search-path="外觀互動 › 快捷與鬧鐘" data-search-keywords="鬧鐘 跟隨 催促 延遲 音效 鳥鳴 聲音 alarm stalking sound audio">
-        <div class="section-title">⏰ 鬧鐘微互動 (Alarm Interactions)</div>
+      <div class="section" data-search-path="外觀互動 › 快捷與鬧鐘" data-search-keywords="鬧鐘 跟隨 催促 延遲 整點 報時 alarm stalking hourly chime">
+        <div class="section-title">⏰ 鬧鐘與整點提醒 (Alarm &amp; Chime)</div>
         <div class="control-group" style="margin-bottom: 12px;">
           <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
             <span style="font-weight: bold;">🐣 鬧鐘逾時頑皮跟隨 (Alarm Stalking)</span>
@@ -838,23 +838,50 @@
           </select>
         </div>
 
-        <div class="control-group" style="margin-bottom: 12px;">
-          <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
-            <span style="font-weight: bold;">🔔 鬧鐘提示鳥鳴聲 (Web Audio)</span>
-            <input type="checkbox" id="setting-enableAlarmSound" style="width: 18px; height: 18px; cursor: pointer;">
-          </label>
-          <div style="font-size: 11px; color: #666; margin-top: 4px;">
-            * 預設開啟。採用原生合成輕脆雙音鳥鳴，無額外音效檔案依賴。
-          </div>
-        </div>
-
         <div class="control-group">
           <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
             <span style="font-weight: bold;">🕰️ 整點報時提醒 (Hourly Chime)</span>
             <input type="checkbox" id="setting-enableHourlyChime" style="width: 18px; height: 18px; cursor: pointer;">
           </label>
           <div style="font-size: 11px; color: #666; margin-top: 4px;">
-            * 預設開啟。每個整點（如 14:00、15:00）奇異鳥會彈出時段問候氣泡並輕響報時鐘聲（若關閉上方提示音則靜音報時）。
+            * 預設開啟。每個整點（如 14:00、15:00）奇異鳥會彈出時段問候氣泡提醒你喝水與休息。
+          </div>
+        </div>
+      </div>
+
+      <div class="section" data-search-path="外觀互動 › 快捷與鬧鐘 › 音效與音量" data-search-keywords="音量 音效 聲音 靜音 鳥鳴 鐘聲 試聽 volume sound audio mute chime">
+        <div class="section-title">🔊 音效與音量設定 (Sound &amp; Volume)</div>
+        <div class="control-group" style="margin-bottom: 12px;">
+          <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
+            <span style="font-weight: bold;">🔊 啟用提示音效（總開關）</span>
+            <input type="checkbox" id="setting-enableAlarmSound" style="width: 18px; height: 18px; cursor: pointer;">
+          </label>
+          <div style="font-size: 11px; color: #666; margin-top: 4px;">
+            * 預設開啟。採用原生 Web Audio 合成提示音，關閉則所有鬧鐘與報時皆靜音。
+          </div>
+        </div>
+
+        <div id="sound-options-group" style="transition: opacity 0.2s;">
+          <div class="control-group" style="margin-bottom: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <label style="margin: 0;">🎚️ 提示音音量</label>
+              <span id="val-sound-volume" style="font-weight: bold; color: #0284c7; font-size: 12px;">70%</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">
+              <input type="range" id="setting-soundVolume" min="0" max="100" step="5" value="70" style="flex: 1; cursor: pointer;">
+              <button type="button" id="btn-test-alarm-sound" class="btn-secondary" style="flex-shrink: 0; padding: 4px 8px; font-size: 11.5px; border-radius: 5px; cursor: pointer;" title="試聽鬧鐘提示音">🔔 試聽鬧鐘</button>
+              <button type="button" id="btn-test-chime-sound" class="btn-secondary" style="flex-shrink: 0; padding: 4px 8px; font-size: 11.5px; border-radius: 5px; cursor: pointer;" title="試聽整點鐘聲">🕰️ 試聽整點</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
+              <span style="font-weight: bold;">🕰️ 整點報時鐘聲</span>
+              <input type="checkbox" id="setting-enableHourlyChimeSound" style="width: 18px; height: 18px; cursor: pointer;">
+            </label>
+            <div style="font-size: 11px; color: #666; margin-top: 4px;">
+              * 可單獨關閉整點報時的鐘聲（保留整點文字氣泡與鬧鐘鳥鳴聲）。
+            </div>
           </div>
         </div>
       </div>
