@@ -471,15 +471,23 @@ app.whenReady().then(() => {
     });
 
     contextMenuWin.on('blur', () => {
-      if (contextMenuWin && !contextMenuWin.isDestroyed()) {
-        contextMenuWin.hide();
-        contextMenuLastHideTime = Date.now();
-      }
+      hideContextMenu();
     });
   }
 
   let contextMenuLastHideTime = 0;
   let lastContextMenuSize = { width: 184, height: 356 };
+
+  function hideContextMenu() {
+    if (contextMenuWin && !contextMenuWin.isDestroyed()) {
+      if (contextMenuWin.isVisible()) {
+        contextMenuWin.hide();
+      }
+      contextMenuLastHideTime = Date.now();
+      // 隱藏時就在背景收合子選單，下次開啟完全不需重排或閃爍
+      contextMenuWin.webContents.send('reset-menu');
+    }
+  }
 
   // 啟動時就預建選單視窗（後台載入，右鍵時秒開）
   createContextMenuWin();
@@ -492,6 +500,10 @@ app.whenReady().then(() => {
     if (!contextMenuWin || contextMenuWin.isDestroyed()) {
       createContextMenuWin();
       return; // 第一次還在載入中，忽略（通常不會到這，因為 createWindow 後就預建了）
+    }
+
+    if (contextMenuWin.isVisible()) {
+      return;
     }
 
     // 取得滑鼠所在的螢幕（支援多螢幕）
@@ -511,13 +523,7 @@ app.whenReady().then(() => {
     if (y < dy) y = dy;
 
     contextMenuWin.setBounds({ x: Math.round(x), y: Math.round(y), width: estimatedW, height: estimatedH });
-    contextMenuWin.webContents.send('reset-menu');
-    contextMenuWin.setAlwaysOnTop(true, 'screen-saver', 2);
     contextMenuWin.show();
-    contextMenuWin.focus();
-    if (typeof contextMenuWin.moveTop === 'function') {
-      contextMenuWin.moveTop();
-    }
   });
 
   // 選單測量自己的尺寸後回報，讓視窗精確縮放
@@ -532,7 +538,8 @@ app.whenReady().then(() => {
       lastContextMenuSize = { width: newW, height: newH };
     }
     const [curW, curH] = win.getSize();
-    if (curW === newW && curH === newH) return;
+    // 忽略高 DPI ±2px 捨入誤差，避免開啟瞬間二次重繪
+    if (Math.abs(curW - newW) <= 2 && Math.abs(curH - newH) <= 2) return;
     const [curX, curY] = win.getPosition();
 
     const display = screen.getDisplayNearestPoint({ x: curX, y: curY });
@@ -545,17 +552,13 @@ app.whenReady().then(() => {
     if (x < dx) x = dx;
     if (y < dy) y = dy;
 
-    win.setPosition(Math.round(x), Math.round(y));
-    win.setSize(newW, newH);
+    win.setBounds({ x: Math.round(x), y: Math.round(y), width: newW, height: newH });
   });
 
   // 選單項目被點擊
   ipcMain.on('menu-item-clicked', (event, action) => {
-    // 點擊後隱藏選單
-    if (contextMenuWin && !contextMenuWin.isDestroyed()) {
-      contextMenuWin.hide();
-      contextMenuLastHideTime = Date.now();
-    }
+    // 點擊後隱藏選單並收合子選單
+    hideContextMenu();
     if (action === 'quit') {
       app.quit();
       return;
@@ -802,11 +805,28 @@ app.whenReady().then(() => {
     if (outfitWin) outfitWin.webContents.send('outfit-pos-updated', data);
   });
 
-  ipcMain.on('open-settings', () => {
-    if (settingsWindow) {
-      settingsWindow.focus();
+  let isAppQuitting = false;
+  let settingsWindowReady = false;
+  let showSettingsWhenReady = false;
+
+  function ensureSettingsWindow({ showWhenReady = false } = {}) {
+    if (settingsWindow && !settingsWindow.isDestroyed()) {
+      if (showWhenReady) {
+        if (settingsWindowReady) {
+          settingsWindow.webContents.send('reload-data');
+          if (!settingsWindow.isVisible()) {
+            settingsWindow.show();
+          }
+          settingsWindow.focus();
+        } else {
+          showSettingsWhenReady = true;
+        }
+      }
       return;
     }
+
+    settingsWindowReady = false;
+    showSettingsWhenReady = showWhenReady;
     settingsWindow = new BrowserWindow({
       icon: path.join(__dirname, '../../assets/images/kiwi.png'),
       width: 480,
@@ -823,11 +843,44 @@ app.whenReady().then(() => {
       }
     });
     settingsWindow.loadFile(path.join(__dirname, '../views/settings/settings.html'));
-    settingsWindow.once('ready-to-show', () => settingsWindow.show());
+    settingsWindow.once('ready-to-show', () => {
+      settingsWindowReady = true;
+      if (showSettingsWhenReady && settingsWindow && !settingsWindow.isDestroyed()) {
+        showSettingsWhenReady = false;
+        settingsWindow.webContents.send('reload-data');
+        settingsWindow.show();
+        settingsWindow.focus();
+      }
+    });
+    // 關閉時改為隱藏複用，避免每次重新啟動 Chromium 程序造成 1~2 秒延遲
+    settingsWindow.on('close', (e) => {
+      if (!isAppQuitting && settingsWindow && !settingsWindow.isDestroyed()) {
+        e.preventDefault();
+        settingsWindow.hide();
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('settings-closed');
+      }
+    });
     settingsWindow.on('closed', () => {
       settingsWindow = null;
-      if (mainWindow) mainWindow.webContents.send('settings-closed');
+      settingsWindowReady = false;
+      showSettingsWhenReady = false;
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('settings-closed');
     });
+  }
+
+  // 主視窗啟動後背景預熱設定視窗，讓第一次點擊設定也能秒開
+  setTimeout(() => {
+    if (!isAppQuitting && (!settingsWindow || settingsWindow.isDestroyed())) {
+      ensureSettingsWindow({ showWhenReady: false });
+    }
+  }, 1500);
+
+  app.on('before-quit', () => {
+    isAppQuitting = true;
+  });
+
+  ipcMain.on('open-settings', () => {
+    ensureSettingsWindow({ showWhenReady: true });
   });
 
   ipcMain.on('open-guide', (event, mode = 'features') => {

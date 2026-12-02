@@ -41,12 +41,7 @@ window.addEventListener('DOMContentLoaded', () => {
     ipcRenderer.send('menu-item-clicked', item.dataset.action);
   });
 
-  // 失焦時關閉
-  window.addEventListener('blur', () => {
-    ipcRenderer.send('menu-item-clicked', 'cancel');
-  });
-
-  // 接收重置選單狀態指令（僅收合子選單，不再於顯示後重啟 opacity 動畫避免二次閃爍）
+  // 接收重置選單狀態指令（隱藏時背景收合子選單，下次開啟零閃爍）
   ipcRenderer.on('reset-menu', () => {
     clearTimeout(hideTimer);
     trigger.classList.remove('active');

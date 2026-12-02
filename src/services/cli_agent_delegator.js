@@ -418,25 +418,27 @@ async function locateAgentBinary(agentId, options = {}) {
 async function detectAgents(execFileFn = execFile, options = {}) {
   const customPaths = sanitizeBinaryPathsMap(options.customPaths || options.highTierBinaryPaths);
   const results = {};
-  for (const [id, preset] of Object.entries(CLI_AGENT_PRESETS)) {
-    const found = await locateAgentBinary(id, {
-      ...options,
-      execFile: execFileFn,
-      customPath: customPaths[id] || ''
-    });
-    results[id] = {
-      id: preset.id,
-      name: preset.name,
-      shortName: preset.shortName,
-      command: preset.command,
-      available: found.available,
-      binaryPath: found.binaryPath,
-      source: found.source || '',
-      sourceLabel: found.sourceLabel || '',
-      warning: found.warning || '',
-      installHint: preset.installHint
-    };
-  }
+  await Promise.all(
+    Object.entries(CLI_AGENT_PRESETS).map(async ([id, preset]) => {
+      const found = await locateAgentBinary(id, {
+        ...options,
+        execFile: execFileFn,
+        customPath: customPaths[id] || ''
+      });
+      results[id] = {
+        id: preset.id,
+        name: preset.name,
+        shortName: preset.shortName,
+        command: preset.command,
+        available: found.available,
+        binaryPath: found.binaryPath,
+        source: found.source || '',
+        sourceLabel: found.sourceLabel || '',
+        warning: found.warning || '',
+        installHint: preset.installHint
+      };
+    })
+  );
   return results;
 }
 

@@ -2276,4 +2276,22 @@ btnModalCancel.addEventListener('click', () => {
   confirmModal.style.display = 'none';
 });
 
+ipcRenderer.on('reload-data', () => {
+  pendingClose = false;
+  if (confirmModal) confirmModal.style.display = 'none';
+  try {
+    if (fs.existsSync(statePath)) {
+      const savedState = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+      if (savedState && typeof savedState === 'object') {
+        petState = savedState;
+        if (!petState.settings) petState.settings = { ...defaultSettings };
+        if (petState.settings.summonShortcut) {
+          petState.settings.summonShortcut = petState.settings.summonShortcut.replace(/CommandOrControl/g, 'Ctrl');
+        }
+      }
+    }
+  } catch (_) {}
+  initUI();
+});
+
 initUI();
