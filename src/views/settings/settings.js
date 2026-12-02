@@ -53,6 +53,7 @@ const defaultSettings = {
   highTierSandbox: 'read-only',
   highTierWorkdir: '',
   highTierRecentWorkdirs: [],
+  highTierBinaryPaths: {},
   aiScenario: 'general',
   aiCustomScenario: '',
   aiPersonality: 'default',
@@ -124,6 +125,8 @@ const els = {
   highTierModel: document.getElementById('setting-highTierModel'),
   highTierSandbox: document.getElementById('setting-highTierSandbox'),
   highTierWorkdir: document.getElementById('setting-highTierWorkdir'),
+  highTierBinaryPath: document.getElementById('setting-highTierBinaryPath'),
+  highTierBinaryHint: document.getElementById('high-tier-binary-hint'),
   highTierRecentWorkdirsList: document.getElementById('high-tier-recent-workdirs-list'),
   highTierOptionsGroup: document.getElementById('high-tier-options-group'),
   highTierDetectBadge: document.getElementById('high-tier-detect-badge'),
@@ -370,6 +373,13 @@ function initUI() {
   }
   if (els.highTierWorkdir) {
     els.highTierWorkdir.value = s.highTierWorkdir || defaultSettings.highTierWorkdir;
+  }
+  workingBinaryPaths = (s.highTierBinaryPaths && typeof s.highTierBinaryPaths === 'object')
+    ? { ...s.highTierBinaryPaths }
+    : {};
+  if (els.highTierBinaryPath) {
+    const activeAgent = els.highTierAgent ? els.highTierAgent.value : defaultSettings.highTierAgent;
+    els.highTierBinaryPath.value = workingBinaryPaths[activeAgent] || '';
   }
   workingRecentWorkdirs = Array.isArray(s.highTierRecentWorkdirs)
     ? [...new Set(s.highTierRecentWorkdirs.map((d) => String(d || '').trim()).filter(Boolean))].slice(0, 5)
@@ -1319,6 +1329,7 @@ function updateWanderOptionsUI() {
 
 let cachedCliDetection = null;
 let workingRecentWorkdirs = [];
+let workingBinaryPaths = {};
 
 function getWorkdirShortName(dirPath) {
   const clean = String(dirPath || '').trim().replace(/[\\/]+$/, '');
@@ -1427,16 +1438,26 @@ function renderHighTierDetectBadge() {
   if (!info) {
     els.highTierDetectBadge.textContent = '偵測中...';
     els.highTierDetectBadge.className = 'quota-badge safe';
+    if (els.highTierBinaryHint) els.highTierBinaryHint.textContent = '';
     return;
   }
   if (info.available) {
-    els.highTierDetectBadge.textContent = `✅ 已偵測 ${info.command}`;
+    const srcText = info.sourceLabel ? `（${info.sourceLabel}）` : '';
+    els.highTierDetectBadge.textContent = `✅ 已偵測 ${info.command}${srcText}`;
     els.highTierDetectBadge.className = 'quota-badge safe';
     els.highTierDetectBadge.title = info.binaryPath || '';
+    if (els.highTierBinaryHint) {
+      els.highTierBinaryHint.style.color = '#0f766e';
+      els.highTierBinaryHint.textContent = info.binaryPath ? `目前使用：${info.binaryPath}` : '';
+    }
   } else {
     els.highTierDetectBadge.textContent = `⚠️ 未安裝 ${info.command}`;
     els.highTierDetectBadge.className = 'quota-badge warning';
-    els.highTierDetectBadge.title = info.installHint || '';
+    els.highTierDetectBadge.title = info.warning || info.installHint || '';
+    if (els.highTierBinaryHint) {
+      els.highTierBinaryHint.style.color = '#b45309';
+      els.highTierBinaryHint.textContent = info.warning || '未自動偵測到執行檔，可依下方引導安裝，或直接點「📂 瀏覽」手動指定執行檔。';
+    }
     const guideEl = document.getElementById('cli-install-guide');
     if (guideEl) guideEl.open = true;
   }
@@ -1445,7 +1466,9 @@ function renderHighTierDetectBadge() {
 async function refreshDetectedCliAgents() {
   if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
   try {
-    cachedCliDetection = await ipcRenderer.invoke('cli-agent-detect');
+    cachedCliDetection = await ipcRenderer.invoke('cli-agent-detect', {
+      highTierBinaryPaths: { ...workingBinaryPaths }
+    });
     renderHighTierDetectBadge();
   } catch (_) {
     if (els.highTierDetectBadge) {
@@ -1460,6 +1483,9 @@ function updateHighTierOptionsUI() {
     els.highTierOptionsGroup.style.opacity = enabled ? '1' : '0.5';
   }
   if (els.highTierAgent) els.highTierAgent.disabled = !enabled;
+  if (els.highTierBinaryPath) els.highTierBinaryPath.disabled = !enabled;
+  const pickBinBtn = document.getElementById('btn-pick-high-tier-binary');
+  if (pickBinBtn) pickBinBtn.disabled = !enabled;
   if (els.highTierEffort) els.highTierEffort.disabled = !enabled;
   if (els.highTierModel) els.highTierModel.disabled = !enabled;
   if (els.highTierSandbox) els.highTierSandbox.disabled = !enabled;
@@ -1514,6 +1540,7 @@ function checkDirty() {
     current.highTierSandbox !== (s.highTierSandbox ?? defaultSettings.highTierSandbox) ||
     current.highTierWorkdir !== (s.highTierWorkdir ?? defaultSettings.highTierWorkdir) ||
     JSON.stringify(current.highTierRecentWorkdirs) !== JSON.stringify(Array.isArray(s.highTierRecentWorkdirs) ? s.highTierRecentWorkdirs : defaultSettings.highTierRecentWorkdirs) ||
+    JSON.stringify(current.highTierBinaryPaths) !== JSON.stringify((s.highTierBinaryPaths && typeof s.highTierBinaryPaths === 'object') ? s.highTierBinaryPaths : defaultSettings.highTierBinaryPaths) ||
     current.aiScenario !== (s.aiScenario ?? defaultSettings.aiScenario) ||
     current.aiCustomScenario !== (s.aiCustomScenario ?? defaultSettings.aiCustomScenario) ||
     current.aiPersonality !== (s.aiPersonality ?? defaultSettings.aiPersonality) ||
@@ -1576,6 +1603,7 @@ function getFormValues() {
     highTierSandbox: els.highTierSandbox ? els.highTierSandbox.value : defaultSettings.highTierSandbox,
     highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : defaultSettings.highTierWorkdir,
     highTierRecentWorkdirs: [...workingRecentWorkdirs],
+    highTierBinaryPaths: { ...workingBinaryPaths },
     aiScenario: els.aiScenario ? els.aiScenario.value : 'general',
     aiCustomScenario: els.aiCustomScenario ? els.aiCustomScenario.value.trim() : '',
     aiPersonality: els.aiPersonality.value,
@@ -1916,9 +1944,42 @@ els.enableHighTierAgent?.addEventListener('change', () => {
 });
 
 els.highTierAgent?.addEventListener('change', () => {
+  const activeAgent = els.highTierAgent.value || 'codex';
+  if (els.highTierBinaryPath) {
+    els.highTierBinaryPath.value = workingBinaryPaths[activeAgent] || '';
+  }
   renderHighTierDetectBadge();
   checkDirty();
   previewBroadcast();
+});
+
+els.highTierBinaryPath?.addEventListener('input', () => {
+  const activeAgent = els.highTierAgent ? els.highTierAgent.value : 'codex';
+  const val = els.highTierBinaryPath.value.trim();
+  if (val) {
+    workingBinaryPaths[activeAgent] = val;
+  } else {
+    delete workingBinaryPaths[activeAgent];
+  }
+  checkDirty();
+  previewBroadcast();
+});
+
+els.highTierBinaryPath?.addEventListener('blur', () => {
+  refreshDetectedCliAgents();
+});
+
+document.getElementById('btn-pick-high-tier-binary')?.addEventListener('click', async () => {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  const picked = await ipcRenderer.invoke('cli-agent-pick-binary');
+  if (picked && els.highTierBinaryPath) {
+    const activeAgent = els.highTierAgent ? els.highTierAgent.value : 'codex';
+    els.highTierBinaryPath.value = picked;
+    workingBinaryPaths[activeAgent] = picked;
+    checkDirty();
+    previewBroadcast();
+    refreshDetectedCliAgents();
+  }
 });
 
 els.highTierEffort?.addEventListener('change', () => {
@@ -2000,7 +2061,8 @@ document.getElementById('btn-test-cli-agent')?.addEventListener('click', async (
     const res = await ipcRenderer.invoke('cli-agent-test', {
       highTierAgent: els.highTierAgent ? els.highTierAgent.value : 'codex',
       highTierModel: els.highTierModel ? els.highTierModel.value.trim() : '',
-      highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : ''
+      highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : '',
+      highTierBinaryPaths: { ...workingBinaryPaths }
     });
     if (statusEl) {
       if (res && res.ok) {

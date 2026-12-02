@@ -40,12 +40,25 @@ const DEFAULT_DELEGATION_SETTINGS = {
   highTierEffort: 'medium',
   highTierModel: '',
   highTierSandbox: 'read-only',
-  highTierWorkdir: ''
+  highTierWorkdir: '',
+  highTierBinaryPaths: {}
 };
 
 let activeChildProcess = null;
 let activeCancelFinish = null;
 let activeTaskCanceled = false;
+
+function sanitizeBinaryPathsMap(rawMap) {
+  const clean = {};
+  if (!rawMap || typeof rawMap !== 'object') return clean;
+  for (const id of Object.keys(CLI_AGENT_PRESETS)) {
+    const val = rawMap[id];
+    if (typeof val === 'string' && val.trim()) {
+      clean[id] = val.trim();
+    }
+  }
+  return clean;
+}
 
 function resolveDelegationConfig(settings = {}) {
   const enableHighTierAgent = Boolean(settings.enableHighTierAgent);
@@ -60,6 +73,12 @@ function resolveDelegationConfig(settings = {}) {
     : DEFAULT_DELEGATION_SETTINGS.highTierSandbox;
   const highTierModel = typeof settings.highTierModel === 'string' ? settings.highTierModel.trim() : '';
   const highTierWorkdir = typeof settings.highTierWorkdir === 'string' ? settings.highTierWorkdir.trim() : '';
+  const highTierBinaryPaths = sanitizeBinaryPathsMap(settings.highTierBinaryPaths);
+  const directCustomPath = typeof settings.highTierBinaryPath === 'string' ? settings.highTierBinaryPath.trim() : '';
+  if (directCustomPath && !highTierBinaryPaths[highTierAgent]) {
+    highTierBinaryPaths[highTierAgent] = directCustomPath;
+  }
+  const highTierBinaryPath = highTierBinaryPaths[highTierAgent] || '';
 
   return {
     enableHighTierAgent,
@@ -68,8 +87,23 @@ function resolveDelegationConfig(settings = {}) {
     highTierEffort,
     highTierModel,
     highTierSandbox,
-    highTierWorkdir
+    highTierWorkdir,
+    highTierBinaryPaths,
+    highTierBinaryPath
   };
+}
+
+function isExistingFile(filePath, fsModule = fs) {
+  if (!filePath || typeof filePath !== 'string') return false;
+  try {
+    if (!fsModule.existsSync(filePath)) return false;
+    if (typeof fsModule.statSync === 'function') {
+      return fsModule.statSync(filePath).isFile();
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 function locateBinary(command, execFileFn = execFile) {
@@ -97,10 +131,299 @@ function locateBinary(command, execFileFn = execFile) {
   });
 }
 
-async function detectAgents(execFileFn = execFile) {
+function verifyBinaryExecutable(binaryPath, execFileFn = execFile) {
+  return new Promise((resolve) => {
+    if (!binaryPath) {
+      resolve(false);
+      return;
+    }
+    const isWinCmd = process.platform === 'win32' && /\.(cmd|bat)$/i.test(binaryPath);
+    const cmd = isWinCmd ? 'cmd.exe' : binaryPath;
+    const args = isWinCmd ? ['/d', '/s', '/c', `"${binaryPath}" --version`] : ['--version'];
+    execFileFn(cmd, args, { timeout: 3000, windowsHide: true }, (err) => {
+      resolve(!err);
+    });
+  });
+}
+
+function getDesktopCandidatePaths(agentId, { platform = process.platform, env = process.env, homedir = os.homedir() } = {}) {
+  const candidates = [];
+  const localAppData = env.LOCALAPPDATA || (homedir ? path.join(homedir, 'AppData', 'Local') : '');
+  const appData = env.APPDATA || (homedir ? path.join(homedir, 'AppData', 'Roaming') : '');
+  const programFiles = env.ProgramFiles || 'C:\\Program Files';
+
+  if (agentId === 'codex') {
+    if (platform === 'win32') {
+      if (localAppData) {
+        candidates.push(
+          { path: path.join(localAppData, 'Programs', 'OpenAI', 'Codex', 'resources', 'codex.exe'), source: 'desktop', sourceLabel: 'Codex 桌面版' },
+          { path: path.join(localAppData, 'Programs', 'OpenAI', 'Codex', 'bin', 'codex.exe'), source: 'desktop', sourceLabel: 'Codex 桌面版' },
+          { path: path.join(localAppData, 'Programs', 'Codex', 'resources', 'codex.exe'), source: 'desktop', sourceLabel: 'Codex 桌面版' },
+          { path: path.join(localAppData, 'Programs', 'Codex', 'bin', 'codex.exe'), source: 'desktop', sourceLabel: 'Codex 桌面版' }
+        );
+      }
+      candidates.push(
+        { path: path.join(programFiles, 'OpenAI', 'Codex', 'resources', 'codex.exe'), source: 'desktop', sourceLabel: 'Codex 桌面版' },
+        { path: path.join(programFiles, 'OpenAI', 'Codex', 'bin', 'codex.exe'), source: 'desktop', sourceLabel: 'Codex 桌面版' }
+      );
+      if (appData) {
+        candidates.push(
+          { path: path.join(appData, 'npm', 'codex.cmd'), source: 'npm', sourceLabel: '全域 npm' },
+          { path: path.join(appData, 'npm', 'codex.exe'), source: 'npm', sourceLabel: '全域 npm' }
+        );
+      }
+    } else if (platform === 'darwin') {
+      candidates.push(
+        { path: '/Applications/Codex.app/Contents/Resources/codex', source: 'desktop', sourceLabel: 'Codex 桌面版' },
+        { path: '/Applications/Codex.app/Contents/MacOS/codex', source: 'desktop', sourceLabel: 'Codex 桌面版' },
+        { path: '/opt/homebrew/bin/codex', source: 'path', sourceLabel: 'Homebrew CLI' },
+        { path: '/usr/local/bin/codex', source: 'path', sourceLabel: '系統 CLI' }
+      );
+    } else {
+      if (homedir) {
+        candidates.push({ path: path.join(homedir, '.local', 'bin', 'codex'), source: 'path', sourceLabel: '使用者 CLI' });
+      }
+      candidates.push({ path: '/usr/local/bin/codex', source: 'path', sourceLabel: '系統 CLI' });
+    }
+  } else if (agentId === 'antigravity') {
+    if (platform === 'win32') {
+      if (localAppData) {
+        candidates.push(
+          { path: path.join(localAppData, 'Programs', 'Antigravity', 'bin', 'agy.cmd'), source: 'desktop', sourceLabel: 'Antigravity 桌面版' },
+          { path: path.join(localAppData, 'Programs', 'Antigravity', 'bin', 'agy.exe'), source: 'desktop', sourceLabel: 'Antigravity 桌面版' },
+          { path: path.join(localAppData, 'Programs', 'Antigravity', 'resources', 'app', 'bin', 'agy.cmd'), source: 'desktop', sourceLabel: 'Antigravity 桌面版' }
+        );
+      }
+      candidates.push(
+        { path: path.join(programFiles, 'Antigravity', 'bin', 'agy.cmd'), source: 'desktop', sourceLabel: 'Antigravity 桌面版' },
+        { path: path.join(programFiles, 'Antigravity', 'bin', 'agy.exe'), source: 'desktop', sourceLabel: 'Antigravity 桌面版' }
+      );
+      if (homedir) {
+        candidates.push(
+          { path: path.join(homedir, '.antigravity', 'bin', 'agy.cmd'), source: 'desktop', sourceLabel: 'Antigravity CLI' },
+          { path: path.join(homedir, '.antigravity', 'bin', 'agy.exe'), source: 'desktop', sourceLabel: 'Antigravity CLI' }
+        );
+      }
+      if (appData) {
+        candidates.push({ path: path.join(appData, 'npm', 'agy.cmd'), source: 'npm', sourceLabel: '全域 npm' });
+      }
+    } else if (platform === 'darwin') {
+      candidates.push(
+        { path: '/Applications/Antigravity.app/Contents/Resources/app/bin/agy', source: 'desktop', sourceLabel: 'Antigravity 桌面版' },
+        { path: '/opt/homebrew/bin/agy', source: 'path', sourceLabel: 'Homebrew CLI' },
+        { path: '/usr/local/bin/agy', source: 'path', sourceLabel: '系統 CLI' }
+      );
+    } else {
+      if (homedir) {
+        candidates.push({ path: path.join(homedir, '.local', 'bin', 'agy'), source: 'path', sourceLabel: '使用者 CLI' });
+      }
+      candidates.push({ path: '/usr/local/bin/agy', source: 'path', sourceLabel: '系統 CLI' });
+    }
+  }
+
+  return candidates;
+}
+
+function findCodexInIdeExtensions({ platform = process.platform, homedir = os.homedir(), fsModule = fs } = {}) {
+  if (!homedir || typeof fsModule.readdirSync !== 'function') return null;
+  const ideRoots = [
+    { dir: path.join(homedir, '.vscode', 'extensions'), label: 'VS Code 擴充套件' },
+    { dir: path.join(homedir, '.cursor', 'extensions'), label: 'Cursor 擴充套件' },
+    { dir: path.join(homedir, '.antigravity', 'extensions'), label: 'Antigravity 擴充套件' },
+    { dir: path.join(homedir, '.windsurf', 'extensions'), label: 'Windsurf 擴充套件' }
+  ];
+
+  const relBinaries = platform === 'win32'
+    ? [
+        path.join('bin', 'windows-x86_64', 'codex.exe'),
+        path.join('bin', 'win32-x64', 'codex.exe'),
+        path.join('bin', 'codex.exe')
+      ]
+    : platform === 'darwin'
+      ? [
+          path.join('bin', 'macos-aarch64', 'codex'),
+          path.join('bin', 'macos-x86_64', 'codex'),
+          path.join('bin', 'codex')
+        ]
+      : [
+          path.join('bin', 'linux-x86_64', 'codex'),
+          path.join('bin', 'codex')
+        ];
+
+  for (const root of ideRoots) {
+    if (!fsModule.existsSync(root.dir)) continue;
+    let entries = [];
+    try {
+      entries = fsModule.readdirSync(root.dir)
+        .filter((name) => /^openai\.chatgpt-/i.test(String(name)))
+        .sort((a, b) => String(b).localeCompare(String(a), undefined, { numeric: true, sensitivity: 'base' }));
+    } catch (_) {
+      continue;
+    }
+
+    for (const extDir of entries) {
+      for (const rel of relBinaries) {
+        const candidate = path.join(root.dir, extDir, rel);
+        if (isExistingFile(candidate, fsModule)) {
+          return {
+            binaryPath: candidate,
+            source: 'ide_extension',
+            sourceLabel: root.label
+          };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function locateWindowsStoreCodex(execFileFn = execFile, fsModule = fs) {
+  return new Promise((resolve) => {
+    const psCmd = "(Get-AppxPackage -Name 'OpenAI.Codex' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty InstallLocation)";
+    execFileFn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd], { timeout: 2500, windowsHide: true }, async (err, stdout) => {
+      if (err || !stdout) {
+        resolve(null);
+        return;
+      }
+      const installLoc = String(stdout).trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0];
+      if (!installLoc) {
+        resolve(null);
+        return;
+      }
+      const candidates = [
+        path.join(installLoc, 'app', 'resources', 'codex.exe'),
+        path.join(installLoc, 'resources', 'codex.exe'),
+        path.join(installLoc, 'codex.exe')
+      ];
+      for (const candidate of candidates) {
+        if (!isExistingFile(candidate, fsModule)) continue;
+        const runnable = await verifyBinaryExecutable(candidate, execFileFn);
+        if (runnable) {
+          resolve({
+            available: true,
+            binaryPath: candidate,
+            source: 'msix_desktop',
+            sourceLabel: 'Codex 桌面版 (Store)'
+          });
+          return;
+        }
+        resolve({
+          available: false,
+          binaryPath: '',
+          blockedPath: candidate,
+          warning: '偵測到 Microsoft Store 版 Codex 桌面版，但受 WindowsApps 權限保護無法直接呼叫；建議安裝 VS Code Codex 擴充套件、執行 npm i -g @openai/codex，或於下方手動指定執行檔路徑。'
+        });
+        return;
+      }
+      resolve(null);
+    });
+  });
+}
+
+async function locateAgentBinary(agentId, options = {}) {
+  const preset = CLI_AGENT_PRESETS[agentId];
+  if (!preset) {
+    return { available: false, binaryPath: '', source: '', sourceLabel: '' };
+  }
+
+  const execFileFn = options.execFile || execFile;
+  const fsModule = options.fs || fs;
+  const env = options.env || process.env;
+  const platform = options.platform || process.platform;
+  const homedir = options.homedir !== undefined ? options.homedir : os.homedir();
+  const customPath = typeof options.customPath === 'string' ? options.customPath.trim() : '';
+
+  // 1. 使用者於設定頁手動指定的執行檔路徑
+  if (customPath && isExistingFile(customPath, fsModule)) {
+    return {
+      available: true,
+      binaryPath: customPath,
+      source: 'custom',
+      sourceLabel: '自訂路徑'
+    };
+  }
+
+  // 2. 環境變數覆寫（如 CODEX_CLI_PATH / AGY_CLI_PATH）
+  const envKeys = agentId === 'codex'
+    ? ['CODEX_CLI_PATH']
+    : ['AGY_CLI_PATH', 'ANTIGRAVITY_CLI_PATH'];
+  for (const key of envKeys) {
+    const envPath = typeof env[key] === 'string' ? env[key].trim() : '';
+    if (envPath && isExistingFile(envPath, fsModule)) {
+      return {
+        available: true,
+        binaryPath: envPath,
+        source: 'env',
+        sourceLabel: `環境變數 ${key}`
+      };
+    }
+  }
+
+  // 3. 系統 PATH（where.exe / which）
+  const fromPath = await locateBinary(preset.command, execFileFn);
+  if (fromPath.available) {
+    return {
+      available: true,
+      binaryPath: fromPath.binaryPath,
+      source: 'path',
+      sourceLabel: '系統 PATH'
+    };
+  }
+
+  // 4. 桌面版獨立安裝路徑 / 全域 npm 目錄
+  const desktopCandidates = getDesktopCandidatePaths(agentId, { platform, env, homedir });
+  for (const item of desktopCandidates) {
+    if (isExistingFile(item.path, fsModule)) {
+      return {
+        available: true,
+        binaryPath: item.path,
+        source: item.source,
+        sourceLabel: item.sourceLabel
+      };
+    }
+  }
+
+  // 5. IDE 擴充套件內建的 codex 執行檔（VS Code / Cursor / Antigravity / Windsurf）
+  if (agentId === 'codex') {
+    const fromIde = findCodexInIdeExtensions({ platform, homedir, fsModule });
+    if (fromIde) {
+      return {
+        available: true,
+        binaryPath: fromIde.binaryPath,
+        source: fromIde.source,
+        sourceLabel: fromIde.sourceLabel
+      };
+    }
+  }
+
+  // 6. Windows Microsoft Store (MSIX) 版 Codex 桌面版
+  if (agentId === 'codex' && platform === 'win32') {
+    const fromStore = await locateWindowsStoreCodex(execFileFn, fsModule);
+    if (fromStore) {
+      if (fromStore.available) return fromStore;
+      return {
+        available: false,
+        binaryPath: '',
+        source: '',
+        sourceLabel: '',
+        blockedPath: fromStore.blockedPath || '',
+        warning: fromStore.warning || ''
+      };
+    }
+  }
+
+  return { available: false, binaryPath: '', source: '', sourceLabel: '' };
+}
+
+async function detectAgents(execFileFn = execFile, options = {}) {
+  const customPaths = sanitizeBinaryPathsMap(options.customPaths || options.highTierBinaryPaths);
   const results = {};
   for (const [id, preset] of Object.entries(CLI_AGENT_PRESETS)) {
-    const found = await locateBinary(preset.command, execFileFn);
+    const found = await locateAgentBinary(id, {
+      ...options,
+      execFile: execFileFn,
+      customPath: customPaths[id] || ''
+    });
     results[id] = {
       id: preset.id,
       name: preset.name,
@@ -108,6 +431,9 @@ async function detectAgents(execFileFn = execFile) {
       command: preset.command,
       available: found.available,
       binaryPath: found.binaryPath,
+      source: found.source || '',
+      sourceLabel: found.sourceLabel || '',
+      warning: found.warning || '',
       installHint: preset.installHint
     };
   }
@@ -241,6 +567,7 @@ async function runDelegatedTask({
   sandboxMode = 'read-only',
   effort = 'medium',
   model = '',
+  binaryPath = '',
   imagePaths = [],
   timeoutMs = 120000
 } = {}, deps = {}) {
@@ -257,13 +584,20 @@ async function runDelegatedTask({
     };
   }
 
-  const found = await locateBinary(preset.command, execFileFn);
+  const found = await locateAgentBinary(agentId, {
+    customPath: binaryPath,
+    execFile: execFileFn,
+    fs: deps.fs,
+    env: deps.env,
+    platform: deps.platform,
+    homedir: deps.homedir
+  });
   if (!found.available) {
     return {
       ok: false,
       agentId,
       errorCode: 'missing_cli',
-      error: `本機尚未安裝 ${preset.name}（找不到 \`${preset.command}\` 指令）。${preset.installHint}`
+      error: found.warning || `本機尚未安裝 ${preset.name}（找不到 \`${preset.command}\` 指令）。${preset.installHint}`
     };
   }
 
@@ -430,6 +764,9 @@ module.exports = {
   DEFAULT_DELEGATION_SETTINGS,
   resolveDelegationConfig,
   locateBinary,
+  locateAgentBinary,
+  getDesktopCandidatePaths,
+  findCodexInIdeExtensions,
   detectAgents,
   buildDelegationPrompt,
   buildCodexExecArgs,

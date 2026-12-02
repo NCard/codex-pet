@@ -1059,8 +1059,27 @@ ipcMain.handle('chat-images-clear', () => {
   return chatImageStore.clearChatImageCache();
 });
 
-ipcMain.handle('cli-agent-detect', async () => {
-  return cliAgentDelegator.detectAgents();
+ipcMain.handle('cli-agent-detect', async (_event, options = {}) => {
+  return cliAgentDelegator.detectAgents(undefined, options || {});
+});
+
+ipcMain.handle('cli-agent-pick-binary', async (event) => {
+  const parentWin = BrowserWindow.fromWebContents(event.sender);
+  const filters = process.platform === 'win32'
+    ? [
+        { name: '執行檔 (*.exe, *.cmd, *.bat)', extensions: ['exe', 'cmd', 'bat'] },
+        { name: '所有檔案', extensions: ['*'] }
+      ]
+    : [{ name: '所有檔案', extensions: ['*'] }];
+  const res = await dialog.showOpenDialog(parentWin || undefined, {
+    title: '選擇高階代理 CLI 執行檔（例如 codex.exe / agy.cmd）',
+    properties: ['openFile'],
+    filters
+  });
+  if (res.canceled || !res.filePaths || res.filePaths.length === 0) {
+    return null;
+  }
+  return res.filePaths[0];
 });
 
 ipcMain.handle('cli-agent-pick-workdir', async (event) => {
@@ -1087,6 +1106,7 @@ ipcMain.handle('cli-agent-test', async (_event, options = {}) => {
     sandboxMode: 'read-only',
     effort: 'low',
     model: cfg.highTierModel,
+    binaryPath: cfg.highTierBinaryPath,
     timeoutMs: 60000
   });
 });
@@ -1137,6 +1157,7 @@ ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
       sandboxMode: cfg.highTierSandbox,
       effort: cfg.highTierEffort,
       model: cfg.highTierModel,
+      binaryPath: cfg.highTierBinaryPath,
       imagePaths: allImagePaths,
       timeoutMs: payload.timeoutMs || 120000
     });

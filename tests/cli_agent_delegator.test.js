@@ -75,12 +75,124 @@ test('CLI Agent Delegator Unit Tests', async (t) => {
 
   await t.test('runDelegatedTask returns helpful error when binary is missing', async () => {
     const fakeExecFile = (_bin, _args, _opts, cb) => cb(new Error('not found'), '');
+    const emptyFs = { existsSync: () => false, readdirSync: () => [] };
     const res = await delegator.runDelegatedTask(
       { agentId: 'antigravity', prompt: 'hello' },
-      { execFile: fakeExecFile }
+      { execFile: fakeExecFile, fs: emptyFs, env: {}, homedir: 'C:\\Users\\demo' }
     );
     assert.equal(res.ok, false);
     assert.match(res.error, /尚未安裝/);
+  });
+
+  await t.test('locateAgentBinary prioritizes custom path, env var, desktop app, IDE extension, and MSIX Store app', async () => {
+    const failExec = (_bin, _args, _opts, cb) => cb(new Error('not found'), '');
+    const makeMockFs = (existingFiles, dirEntries = {}) => ({
+      existsSync: (p) => existingFiles.includes(p) || Object.prototype.hasOwnProperty.call(dirEntries, p),
+      statSync: (p) => ({ isFile: () => existingFiles.includes(p) }),
+      readdirSync: (p) => dirEntries[p] || []
+    });
+
+    // 1. Custom path wins over everything
+    const customFile = 'D:\\MyTools\\codex.exe';
+    const rCustom = await delegator.locateAgentBinary('codex', {
+      customPath: customFile,
+      execFile: failExec,
+      fs: makeMockFs([customFile]),
+      env: {},
+      platform: 'win32',
+      homedir: 'C:\\Users\\demo'
+    });
+    assert.equal(rCustom.available, true);
+    assert.equal(rCustom.binaryPath, customFile);
+    assert.equal(rCustom.source, 'custom');
+
+    // 2. CODEX_CLI_PATH env var
+    const envFile = 'C:\\Custom\\codex.exe';
+    const rEnv = await delegator.locateAgentBinary('codex', {
+      execFile: failExec,
+      fs: makeMockFs([envFile]),
+      env: { CODEX_CLI_PATH: envFile },
+      platform: 'win32',
+      homedir: 'C:\\Users\\demo'
+    });
+    assert.equal(rEnv.available, true);
+    assert.equal(rEnv.binaryPath, envFile);
+    assert.equal(rEnv.source, 'env');
+
+    // 3. Standalone Codex Desktop app under LOCALAPPDATA
+    const desktopFile = 'C:\\Users\\demo\\AppData\\Local\\Programs\\OpenAI\\Codex\\resources\\codex.exe';
+    const rDesktop = await delegator.locateAgentBinary('codex', {
+      execFile: failExec,
+      fs: makeMockFs([desktopFile]),
+      env: { LOCALAPPDATA: 'C:\\Users\\demo\\AppData\\Local' },
+      platform: 'win32',
+      homedir: 'C:\\Users\\demo'
+    });
+    assert.equal(rDesktop.available, true);
+    assert.equal(rDesktop.binaryPath, desktopFile);
+    assert.equal(rDesktop.source, 'desktop');
+
+    // 4. Antigravity Desktop app under LOCALAPPDATA
+    const agyDesktopFile = 'C:\\Users\\demo\\AppData\\Local\\Programs\\Antigravity\\bin\\agy.cmd';
+    const rAgyDesktop = await delegator.locateAgentBinary('antigravity', {
+      execFile: failExec,
+      fs: makeMockFs([agyDesktopFile]),
+      env: { LOCALAPPDATA: 'C:\\Users\\demo\\AppData\\Local' },
+      platform: 'win32',
+      homedir: 'C:\\Users\\demo'
+    });
+    assert.equal(rAgyDesktop.available, true);
+    assert.equal(rAgyDesktop.binaryPath, agyDesktopFile);
+    assert.equal(rAgyDesktop.source, 'desktop');
+
+    // 5. VS Code Codex extension (picks newest version)
+    const extRoot = 'C:\\Users\\demo\\.vscode\\extensions';
+    const oldBin = `${extRoot}\\openai.chatgpt-0.4.10\\bin\\windows-x86_64\\codex.exe`;
+    const newBin = `${extRoot}\\openai.chatgpt-0.5.2\\bin\\windows-x86_64\\codex.exe`;
+    const rExt = await delegator.locateAgentBinary('codex', {
+      execFile: failExec,
+      fs: makeMockFs([oldBin, newBin], { [extRoot]: ['openai.chatgpt-0.4.10', 'openai.chatgpt-0.5.2'] }),
+      env: {},
+      platform: 'win32',
+      homedir: 'C:\\Users\\demo'
+    });
+    assert.equal(rExt.available, true);
+    assert.equal(rExt.binaryPath, newBin);
+    assert.equal(rExt.source, 'ide_extension');
+
+    // 6. Microsoft Store MSIX Codex Desktop (executable)
+    const msixRoot = 'C:\\Program Files\\WindowsApps\\OpenAI.Codex_1.0.0_x64__abc';
+    const msixBin = `${msixRoot}\\app\\resources\\codex.exe`;
+    const msixExecOk = (bin, args, _opts, cb) => {
+      if (bin === 'powershell.exe') return cb(null, `${msixRoot}\r\n`);
+      if (bin === msixBin && args.includes('--version')) return cb(null, 'codex 1.0.0');
+      return cb(new Error('not found'), '');
+    };
+    const rMsixOk = await delegator.locateAgentBinary('codex', {
+      execFile: msixExecOk,
+      fs: makeMockFs([msixBin]),
+      env: {},
+      platform: 'win32',
+      homedir: 'C:\\Users\\demo'
+    });
+    assert.equal(rMsixOk.available, true);
+    assert.equal(rMsixOk.binaryPath, msixBin);
+    assert.equal(rMsixOk.source, 'msix_desktop');
+
+    // 7. Microsoft Store MSIX Codex Desktop (blocked by WindowsApps ACL -> helpful warning)
+    const msixExecBlocked = (bin, _args, _opts, cb) => {
+      if (bin === 'powershell.exe') return cb(null, `${msixRoot}\r\n`);
+      return cb(new Error('EACCES'), '');
+    };
+    const rMsixBlocked = await delegator.locateAgentBinary('codex', {
+      execFile: msixExecBlocked,
+      fs: makeMockFs([msixBin]),
+      env: {},
+      platform: 'win32',
+      homedir: 'C:\\Users\\demo'
+    });
+    assert.equal(rMsixBlocked.available, false);
+    assert.match(rMsixBlocked.warning, /WindowsApps/);
   });
 
   await t.test('runDelegatedTask reads clean final output file and parses model from stdout', async () => {

@@ -170,6 +170,15 @@
             </div>
             <div id="high-tier-test-status" style="display: none; margin-top: 8px; font-size: 11.5px; padding: 6px 10px; border-radius: 6px;"></div>
 
+            <div style="margin-top: 8px;">
+              <label style="font-size: 11.5px; color: #475569;">執行檔路徑（選填，留空將自動偵測桌面版 / IDE 擴充套件 / PATH）</label>
+              <div style="display: flex; gap: 6px; margin-top: 4px; align-items: center;">
+                <input type="text" id="setting-highTierBinaryPath" placeholder="留空自動偵測（例如 Codex 桌面版、VS Code 擴充套件或系統 PATH）" style="flex: 1; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; font-family: inherit; font-size: 11.5px;">
+                <button type="button" id="btn-pick-high-tier-binary" class="btn-secondary" style="flex-shrink: 0; white-space: nowrap; padding: 6px 10px; border-radius: 5px; font-size: 12px; cursor: pointer;">📂 瀏覽</button>
+              </div>
+              <div id="high-tier-binary-hint" style="font-size: 11px; color: #64748b; margin-top: 4px; word-break: break-all;"></div>
+            </div>
+
             <details id="cli-install-guide" style="margin-top: 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px;">
               <summary id="cli-install-guide-summary" style="cursor: pointer; font-size: 12px; font-weight: 700; color: #334155; user-select: none;">
                 📖 OpenAI Codex CLI（codex）安裝與登入引導
@@ -177,7 +186,8 @@
               <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 10px; font-size: 11.5px; color: #334155; line-height: 1.55;">
                 <div id="cli-guide-codex" style="background: #ffffff; border: 1px solid #dbeafe; border-radius: 7px; padding: 8px 10px;">
                   <div style="font-weight: 700; color: #1d4ed8; margin-bottom: 4px;">🤖 OpenAI Codex CLI（codex）安裝步驟</div>
-                  <div>1. 先確認電腦已安裝 <b>Node.js 18+</b>（終端機可執行 <code>npm</code>）。</div>
+                  <div style="color: #0f766e; margin-bottom: 4px;">💡 若已安裝 <b>Codex 桌面版</b>或 <b>VS Code / Cursor Codex 擴充套件</b>，系統會優先自動偵測內建 <code>codex.exe</code>（免額外安裝）；若未抓到，亦可直接於上方「📂 瀏覽」指定執行檔。</div>
+                  <div>1. 若需獨立安裝 CLI，先確認電腦已安裝 <b>Node.js 18+</b>（終端機可執行 <code>npm</code>）。</div>
                   <div style="display: flex; align-items: center; gap: 6px; margin: 4px 0;">
                     <span>2. 安裝指令：</span>
                     <code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; flex: 1;">npm install -g @openai/codex</code>
