@@ -199,4 +199,29 @@ describe('Wandering Toggle & Settings UI Tests', () => {
       expect(c.x).toBeLessThanOrEqual(1920 + 1920 - 320);
     }
   });
+
+  test('setMenuPaused(true) stops active walk immediately and resumes after setMenuPaused(false)', () => {
+    randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.1);
+
+    // Start an autonomous walk
+    jest.advanceTimersByTime(3000);
+    expect(currentAction).toBe('moving');
+    expect(kiwi.classList.contains('walking')).toBe(true);
+
+    // Right-click menu opens -> immediately pauses wandering
+    wandering.setMenuPaused(true);
+    expect(currentAction).toBe('idle');
+    expect(kiwi.classList.contains('walking')).toBe(false);
+
+    // While menu stays open, no new autonomous walks start
+    const countWhileOpen = movedCoords.length;
+    jest.advanceTimersByTime(9000);
+    expect(currentAction).toBe('idle');
+    expect(movedCoords.length).toBe(countWhileOpen);
+
+    // Closing menu resumes wandering
+    wandering.setMenuPaused(false);
+    jest.advanceTimersByTime(3000);
+    expect(currentAction).toBe('moving');
+  });
 });

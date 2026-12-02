@@ -772,6 +772,18 @@ alarmModule.init({
 // 所有模組初始化完成，通知 main.js 關閉 Splash 並顯示主視窗
 ipcRenderer.send('app-ready');
 
+ipcRenderer.on('context-menu-visibility', (_event, visible) => {
+  if (wandering && typeof wandering.setMenuPaused === 'function') {
+    wandering.setMenuPaused(Boolean(visible));
+  }
+});
+
+kiwi.addEventListener('contextmenu', () => {
+  if (wandering && typeof wandering.setMenuPaused === 'function') {
+    wandering.setMenuPaused(true);
+  }
+});
+
 ipcRenderer.on('menu-action', (event, action) => {
   switch (action) {
     case 'todo': document.getElementById('menu-todo')?.click(); break;

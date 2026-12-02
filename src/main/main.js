@@ -473,6 +473,9 @@ app.whenReady().then(() => {
         pendingMenuShow = null;
         win.setBounds(bounds);
         win.show();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('context-menu-visibility', true);
+        }
       }
     });
 
@@ -507,6 +510,9 @@ app.whenReady().then(() => {
       }
       oldWin.destroy();
     } catch (_) {}
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('context-menu-visibility', false);
+    }
     // 立即於背景預建下一個全新透明視窗，下次右鍵開啟與第一次一樣完全無閃爍
     setImmediate(() => {
       createContextMenuWin();
@@ -556,6 +562,9 @@ app.whenReady().then(() => {
 
     contextMenuWin.setBounds(targetBounds);
     contextMenuWin.show();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('context-menu-visibility', true);
+    }
   });
 
   // 選單測量自己的尺寸後回報，讓視窗精確縮放

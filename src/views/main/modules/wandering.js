@@ -4,6 +4,7 @@ let deps = {};
 let activeMoveInterval = null;
 let activeMoveForced = false;
 let isSnoozing = false;
+let isPausedByMenu = false;
 
 const DEFAULT_WANDER_SETTINGS = {
   enableWandering: true,
@@ -83,6 +84,13 @@ function getIsSnoozing() {
   return isSnoozing;
 }
 
+function setMenuPaused(val) {
+  isPausedByMenu = Boolean(val);
+  if (isPausedByMenu && activeMoveInterval && !activeMoveForced) {
+    stopCurrentWalk();
+  }
+}
+
 function getCurrentDisplayInfo(ipcRenderer) {
   if (ipcRenderer && typeof ipcRenderer.sendSync === 'function') {
     try {
@@ -152,9 +160,10 @@ function performWalk(options = {}) {
     if (kiwi && kiwi.classList.contains('sleeping')) return false;
     if (typeof getIsWorking === 'function' && getIsWorking()) return false;
 
-    // 非強制走動時，若關閉自由散步或正在說話／輸入／稍後提醒待命中則暫緩
+    // 非強制走動時，若關閉自由散步或正在說話／輸入／右鍵選單開啟／稍後提醒待命中則暫緩
     if (!options.force) {
       if (!config.enableWandering) return false;
+      if (isPausedByMenu) return false;
       if (isSnoozing) return false;
       if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return false;
       if (chatBubble && chatBubble.style.display === 'block') return false;
@@ -324,7 +333,7 @@ function startWanderingLoop() {
     () => {
       try {
         const liveConfig = getWanderConfig();
-        if (!liveConfig.enableWandering) return;
+        if (!liveConfig.enableWandering || isPausedByMenu) return;
         const { getCurrentAction } = deps;
         if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return;
 
@@ -344,6 +353,7 @@ function refreshConfig() {
 }
 
 function destroy() {
+  isPausedByMenu = false;
   defaultScheduler.unregister('pet:wandering-loop');
   stopCurrentWalk();
 }
@@ -357,6 +367,7 @@ module.exports = {
   walkToCorner,
   setSnoozing,
   getIsSnoozing,
+  setMenuPaused,
   resolveWanderConfig,
   getWanderBounds,
   DEFAULT_WANDER_SETTINGS,
