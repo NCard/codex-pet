@@ -2294,10 +2294,6 @@ ipcRenderer.on('reload-data', () => {
     }
   } catch (_) {}
   initUI();
-  // 等瀏覽器完成一次離屏重繪後再通知主程序顯示視窗，避免二次開啟閃爍
-  requestAnimationFrame(() => {
-    ipcRenderer.send('settings-reload-done');
-  });
 });
 
 initUI();

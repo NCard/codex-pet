@@ -806,33 +806,34 @@ app.whenReady().then(() => {
   let isAppQuitting = false;
   let settingsWindowReady = false;
   let showSettingsWhenReady = false;
+  let settingsPrewarmTimer = null;
 
-  function showSettingsWindowAfterReload() {
-    if (!settingsWindow || settingsWindow.isDestroyed()) return;
-    if (settingsWindow.isVisible()) {
-      settingsWindow.focus();
-      return;
+  function scheduleSettingsPrewarm(delayMs = 300) {
+    if (settingsPrewarmTimer) {
+      clearTimeout(settingsPrewarmTimer);
+      settingsPrewarmTimer = null;
     }
-    let shown = false;
-    const reveal = () => {
-      if (shown) return;
-      shown = true;
-      clearTimeout(fallbackTimer);
-      ipcMain.removeListener('settings-reload-done', reveal);
-      if (settingsWindow && !settingsWindow.isDestroyed() && !settingsWindow.isVisible()) {
-        settingsWindow.show();
+    settingsPrewarmTimer = setTimeout(() => {
+      settingsPrewarmTimer = null;
+      if (!isAppQuitting && (!settingsWindow || settingsWindow.isDestroyed())) {
+        ensureSettingsWindow({ showWhenReady: false });
       }
-    };
-    const fallbackTimer = setTimeout(reveal, 150);
-    ipcMain.once('settings-reload-done', reveal);
-    settingsWindow.webContents.send('reload-data');
+    }, delayMs);
   }
 
   function ensureSettingsWindow({ showWhenReady = false } = {}) {
+    if (settingsPrewarmTimer) {
+      clearTimeout(settingsPrewarmTimer);
+      settingsPrewarmTimer = null;
+    }
+
     if (settingsWindow && !settingsWindow.isDestroyed()) {
       if (showWhenReady) {
-        if (settingsWindowReady) {
-          showSettingsWindowAfterReload();
+        if (settingsWindow.isVisible()) {
+          settingsWindow.focus();
+        } else if (settingsWindowReady) {
+          // 預熱完成且從未 hide() 過的新視窗，直接 show() 秒開無閃爍
+          settingsWindow.show();
         } else {
           showSettingsWhenReady = true;
         }
@@ -865,31 +866,28 @@ app.whenReady().then(() => {
         settingsWindow.show();
       }
     });
-    // 關閉時改為隱藏複用，避免每次重新啟動 Chromium 程序造成 1~2 秒延遲
-    settingsWindow.on('close', (e) => {
-      if (!isAppQuitting && settingsWindow && !settingsWindow.isDestroyed()) {
-        e.preventDefault();
-        settingsWindow.hide();
-        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('settings-closed');
-      }
-    });
+    // 關閉時正常銷毀視窗，並在背景預熱一個全新視窗：
+    // 避開 Windows Electron hide()->show() 的 DWM 表面重建閃爍，同時維持每次開啟皆秒開！
     settingsWindow.on('closed', () => {
       settingsWindow = null;
       settingsWindowReady = false;
       showSettingsWhenReady = false;
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('settings-closed');
+      if (!isAppQuitting) {
+        scheduleSettingsPrewarm(300);
+      }
     });
   }
 
   // 主視窗啟動後背景預熱設定視窗，讓第一次點擊設定也能秒開
-  setTimeout(() => {
-    if (!isAppQuitting && (!settingsWindow || settingsWindow.isDestroyed())) {
-      ensureSettingsWindow({ showWhenReady: false });
-    }
-  }, 1500);
+  scheduleSettingsPrewarm(1500);
 
   app.on('before-quit', () => {
     isAppQuitting = true;
+    if (settingsPrewarmTimer) {
+      clearTimeout(settingsPrewarmTimer);
+      settingsPrewarmTimer = null;
+    }
   });
 
   ipcMain.on('open-settings', () => {
