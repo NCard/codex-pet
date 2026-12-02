@@ -547,10 +547,17 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+const { defaultScheduler: historyScheduler } = require('../../utils/scheduler');
+
 loadHistory();
 setTimeout(() => {
   if (historyContainer) historyContainer.scrollTop = historyContainer.scrollHeight;
   updateScrollBottomBtnVisibility();
 }, 100);
 
-setInterval(loadHistory, 2000);
+historyScheduler.register(
+  'history:auto-refresh',
+  loadHistory,
+  { intervalMs: 2000, description: '歷史對話視窗每 2 秒自動同步' }
+);
+window.addEventListener('beforeunload', () => historyScheduler.stopAll());

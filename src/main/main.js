@@ -15,6 +15,8 @@ const {
   cleanupCurrentDevInstance
 } = require('../utils/dev_instance');
 const { resolveChatSize, computeAnchoredWindowBounds } = require('../utils/chat_sizing');
+const { Scheduler } = require('../utils/scheduler');
+const mainScheduler = new Scheduler('main');
 const { autoUpdater } = require('electron-updater');
 
 // 停用 GPU Shader 硬碟快取，避免 Windows 環境下 GPUCache 鎖定衝突與 0x5 存取被拒錯誤
@@ -93,7 +95,6 @@ const SPLASH_MIN_MS = 500; // Splash 最短顯示時間
 let splashShownAt = 0;
 let mainReady = false;
 let keepAboveFullscreenEnabled = true;
-let topmostGuardTimer = null;
 let activeContextMenuWin = null;
 
 function isContextMenuOpen() {
@@ -123,15 +124,15 @@ function applyMainWindowTopmost(forceMoveTop = false) {
 }
 
 function startTopmostGuard() {
-  if (topmostGuardTimer) {
-    clearInterval(topmostGuardTimer);
-    topmostGuardTimer = null;
-  }
-  topmostGuardTimer = setInterval(() => {
-    if (keepAboveFullscreenEnabled) {
-      applyMainWindowTopmost(true);
-    }
-  }, 1800);
+  mainScheduler.register(
+    'main:topmost-guard',
+    () => {
+      if (keepAboveFullscreenEnabled) {
+        applyMainWindowTopmost(true);
+      }
+    },
+    { intervalMs: 1800, description: '維持主寵物視窗置頂於全螢幕之上' }
+  );
 }
 
 function createSplashWindow() {
@@ -217,10 +218,7 @@ function createWindow() {
     setTimeout(() => applyMainWindowTopmost(true), 120);
   });
   mainWindow.on('closed', () => {
-    if (topmostGuardTimer) {
-      clearInterval(topmostGuardTimer);
-      topmostGuardTimer = null;
-    }
+    mainScheduler.unregister('main:topmost-guard');
   });
 
   // 設置初始穿透狀態 (讓透明區域穿透)
@@ -1226,11 +1224,12 @@ ipcMain.on('cli-agent-cancel', () => {
   cliAgentDelegator.cancelCurrentTask();
 });
 
+ipcMain.handle('scheduler-list-main', () => {
+  return mainScheduler.list();
+});
+
 app.on('will-quit', () => {
-  if (topmostGuardTimer) {
-    clearInterval(topmostGuardTimer);
-    topmostGuardTimer = null;
-  }
+  mainScheduler.stopAll();
   cliAgentDelegator.cancelCurrentTask();
   globalShortcut.unregisterAll();
   if (!app.isPackaged) {

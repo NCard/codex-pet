@@ -382,20 +382,26 @@ window.addEventListener('mousemove', resetIdle);
 window.addEventListener('mousedown', resetIdle);
 window.addEventListener('keydown', resetIdle);
 
+const { defaultScheduler: petScheduler } = require('../../utils/scheduler');
+
 // 閒置檢查計時器 (每秒執行)
-setInterval(() => {
-  idleTime++;
-  // 如果 60 秒沒有互動，就進入一體化毛絨小窩睡覺
-  if (idleTime > 60 && currentAction === 'idle' && !kiwi.classList.contains('sleeping') && !isWorking && !physics.getIsDragging()) {
-    currentAction = 'sleeping'; // 進入睡覺狀態
-    kiwi.classList.add('sleeping');
-    const zzz = document.getElementById('kiwi-zzz');
-    if (zzz) zzz.style.display = 'block';
-    document.getElementById('kiwi-img').src = '../../../assets/images/kiwi_sleep.png';
-    if (typeof outfitContainer !== 'undefined' && outfitContainer) outfitContainer.style.display = 'none';
-    if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
-  }
-}, 1000);
+petScheduler.register(
+  'pet:idle-sleep-check',
+  () => {
+    idleTime++;
+    // 如果 60 秒沒有互動，就進入一體化毛絨小窩睡覺
+    if (idleTime > 60 && currentAction === 'idle' && !kiwi.classList.contains('sleeping') && !isWorking && !physics.getIsDragging()) {
+      currentAction = 'sleeping'; // 進入睡覺狀態
+      kiwi.classList.add('sleeping');
+      const zzz = document.getElementById('kiwi-zzz');
+      if (zzz) zzz.style.display = 'block';
+      document.getElementById('kiwi-img').src = '../../../assets/images/kiwi_sleep.png';
+      if (typeof outfitContainer !== 'undefined' && outfitContainer) outfitContainer.style.display = 'none';
+      if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
+    }
+  },
+  { intervalMs: 1000, description: '閒置 60 秒自動入睡檢查' }
+);
 
 
 
@@ -420,8 +426,10 @@ let latestCpuUsage = 0;
 let lastStatDecayAt = Date.now();
 const STAT_DECAY_INTERVAL_MS = 3 * 60 * 1000; // 每 3 分鐘才扣 1 點飢餓與心情（100→20 約 4 小時）
 
-setInterval(() => {
-  const currentCpu = os.cpus();
+petScheduler.register(
+  'pet:cpu-and-stat-decay',
+  () => {
+    const currentCpu = os.cpus();
   let idle = 0, total = 0;
   for (let i = 0; i < currentCpu.length; i++) {
     for (let type in currentCpu[i].times) {
@@ -476,7 +484,13 @@ setInterval(() => {
 
   // 由 sprite_animator 統一管理疲勞／高 CPU 間歇流汗節奏、對話保護期與 .kiwi-tired 視覺狀態
   if (spriteAnimatorRef) spriteAnimatorRef.tick(false);
-}, 10000);
+  },
+  { intervalMs: 10000, description: 'CPU 負載取樣與每 3 分鐘 HP/MP 隨機衰減' }
+);
+
+window.addEventListener('beforeunload', () => {
+  petScheduler.stopAll();
+});
 
 // 強制切換一次穿透狀態，打破 Electron 內部快取，修復 Windows 熱重載失效的 Bug
 ipcRenderer.send('set-ignore-mouse-events', false);

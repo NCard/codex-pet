@@ -1,5 +1,6 @@
+const { defaultScheduler } = require('../../../utils/scheduler');
+
 let deps = {};
-let wanderingTimer = null;
 let activeMoveInterval = null;
 let activeMoveForced = false;
 let isSnoozing = false;
@@ -306,10 +307,7 @@ function walkToCorner(options = {}) {
 }
 
 function startWanderingLoop() {
-  if (wanderingTimer) {
-    clearInterval(wanderingTimer);
-    wanderingTimer = null;
-  }
+  defaultScheduler.unregister('pet:wandering-loop');
 
   const config = getWanderConfig();
   if (!config.enableWandering) {
@@ -321,20 +319,24 @@ function startWanderingLoop() {
   }
 
   const { intervalMs, chance } = config.frequencyPreset;
-  wanderingTimer = setInterval(() => {
-    try {
-      const liveConfig = getWanderConfig();
-      if (!liveConfig.enableWandering) return;
-      const { getCurrentAction } = deps;
-      if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return;
+  defaultScheduler.register(
+    'pet:wandering-loop',
+    () => {
+      try {
+        const liveConfig = getWanderConfig();
+        if (!liveConfig.enableWandering) return;
+        const { getCurrentAction } = deps;
+        if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return;
 
-      if (Math.random() < chance) {
-        performWalk();
+        if (Math.random() < chance) {
+          performWalk();
+        }
+      } catch (e) {
+        require('fs').writeFileSync('err_wandering.log', e.stack);
       }
-    } catch (e) {
-      require('fs').writeFileSync('err_wandering.log', e.stack);
-    }
-  }, intervalMs);
+    },
+    { intervalMs, description: '寵物自由散步週期觸發' }
+  );
 }
 
 function refreshConfig() {
@@ -342,10 +344,7 @@ function refreshConfig() {
 }
 
 function destroy() {
-  if (wanderingTimer) {
-    clearInterval(wanderingTimer);
-    wanderingTimer = null;
-  }
+  defaultScheduler.unregister('pet:wandering-loop');
   stopCurrentWalk();
 }
 

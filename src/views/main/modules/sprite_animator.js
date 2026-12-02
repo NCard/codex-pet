@@ -385,8 +385,14 @@ function init({
     }
   }
 
-  // 每 90ms 輕量同步一次狀態機（零 DOM 重排，僅在圖片 key 變化時更新 src）
-  const loopInterval = setInterval(() => tick(false), 90);
+const { defaultScheduler } = require('../../../utils/scheduler');
+
+  // 每 90ms 輕量同步一次狀態機（零 DOM 重排，僅在圖片 key 變化時更新 src，註冊於統一排程器）
+  const loopHandle = defaultScheduler.register(
+    'pet:sprite-anim-loop',
+    () => tick(false),
+    { intervalMs: 90, description: '精靈圖狀態機與幀動畫循環' }
+  );
   scheduleNextBlink();
   scheduleNextCurious();
   tick(true);
@@ -400,7 +406,7 @@ function init({
     getCurrentSpriteKey: () => currentSpriteKey,
     destroy: () => {
       isDestroyed = true;
-      clearInterval(loopInterval);
+      loopHandle.unregister();
       if (blinkScheduleTimer) clearTimeout(blinkScheduleTimer);
       if (blinkEndTimer) clearTimeout(blinkEndTimer);
       if (curiousScheduleTimer) clearTimeout(curiousScheduleTimer);
