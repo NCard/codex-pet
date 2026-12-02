@@ -392,10 +392,12 @@ function initUI() {
   renderRecentWorkdirsList();
   renderHighTierDetectBadge();
   updateHighTierOptionsUI();
-  // 非阻塞延後偵測本機 CLI，避免拖慢設定視窗首次顯示
-  setTimeout(() => {
-    refreshDetectedCliAgents();
-  }, 60);
+  // 僅於尚未快取偵測結果時在背景執行，避免重複開啟設定視窗時狀態徽章閃爍
+  if (!cachedCliDetection) {
+    setTimeout(() => {
+      refreshDetectedCliAgents();
+    }, 60);
+  }
   if (els.showStatusBars) {
     els.showStatusBars.checked = s.showStatusBars !== undefined ? Boolean(s.showStatusBars) : defaultSettings.showStatusBars;
   }
@@ -2292,6 +2294,10 @@ ipcRenderer.on('reload-data', () => {
     }
   } catch (_) {}
   initUI();
+  // 等瀏覽器完成一次離屏重繪後再通知主程序顯示視窗，避免二次開啟閃爍
+  requestAnimationFrame(() => {
+    ipcRenderer.send('settings-reload-done');
+  });
 });
 
 initUI();

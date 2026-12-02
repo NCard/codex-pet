@@ -807,15 +807,32 @@ app.whenReady().then(() => {
   let settingsWindowReady = false;
   let showSettingsWhenReady = false;
 
+  function showSettingsWindowAfterReload() {
+    if (!settingsWindow || settingsWindow.isDestroyed()) return;
+    if (settingsWindow.isVisible()) {
+      settingsWindow.focus();
+      return;
+    }
+    let shown = false;
+    const reveal = () => {
+      if (shown) return;
+      shown = true;
+      clearTimeout(fallbackTimer);
+      ipcMain.removeListener('settings-reload-done', reveal);
+      if (settingsWindow && !settingsWindow.isDestroyed() && !settingsWindow.isVisible()) {
+        settingsWindow.show();
+      }
+    };
+    const fallbackTimer = setTimeout(reveal, 150);
+    ipcMain.once('settings-reload-done', reveal);
+    settingsWindow.webContents.send('reload-data');
+  }
+
   function ensureSettingsWindow({ showWhenReady = false } = {}) {
     if (settingsWindow && !settingsWindow.isDestroyed()) {
       if (showWhenReady) {
         if (settingsWindowReady) {
-          settingsWindow.webContents.send('reload-data');
-          if (!settingsWindow.isVisible()) {
-            settingsWindow.show();
-          }
-          settingsWindow.focus();
+          showSettingsWindowAfterReload();
         } else {
           showSettingsWhenReady = true;
         }
@@ -845,9 +862,7 @@ app.whenReady().then(() => {
       settingsWindowReady = true;
       if (showSettingsWhenReady && settingsWindow && !settingsWindow.isDestroyed()) {
         showSettingsWhenReady = false;
-        settingsWindow.webContents.send('reload-data');
         settingsWindow.show();
-        settingsWindow.focus();
       }
     });
     // 關閉時改為隱藏複用，避免每次重新啟動 Chromium 程序造成 1~2 秒延遲
