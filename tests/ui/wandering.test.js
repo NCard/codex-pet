@@ -224,4 +224,29 @@ describe('Wandering Toggle & Settings UI Tests', () => {
     jest.advanceTimersByTime(3000);
     expect(currentAction).toBe('moving');
   });
+
+  test('setOutfitPaused(true) stops active walk immediately and resumes after setOutfitPaused(false)', () => {
+    randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.1);
+
+    // Start an autonomous walk
+    jest.advanceTimersByTime(3000);
+    expect(currentAction).toBe('moving');
+    expect(kiwi.classList.contains('walking')).toBe(true);
+
+    // Opening wardrobe pauses wandering immediately
+    wandering.setOutfitPaused(true);
+    expect(currentAction).toBe('idle');
+    expect(kiwi.classList.contains('walking')).toBe(false);
+
+    // While wardrobe stays open, no new autonomous walks start
+    const countWhileOpen = movedCoords.length;
+    jest.advanceTimersByTime(9000);
+    expect(currentAction).toBe('idle');
+    expect(movedCoords.length).toBe(countWhileOpen);
+
+    // Closing wardrobe resumes wandering automatically
+    wandering.setOutfitPaused(false);
+    jest.advanceTimersByTime(3000);
+    expect(currentAction).toBe('moving');
+  });
 });

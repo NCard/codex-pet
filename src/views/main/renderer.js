@@ -659,6 +659,9 @@ ipcRenderer.on('outfit-preview-action', (_event, payload = {}) => {
 
 ipcRenderer.on('outfit-closed', () => {
   const character = document.getElementById('kiwi-character');
+  if (wandering && typeof wandering.setOutfitPaused === 'function') {
+    wandering.setOutfitPaused(false);
+  }
   if (outfitController && typeof outfitController.setActionPreviewing === 'function') {
     outfitController.setActionPreviewing(false);
   }
@@ -783,7 +786,12 @@ menus.init({
   kiwi, customMenu, ipcRenderer, petState, savePetState,
   getCurrentAction: () => currentAction, setCurrentAction: (act) => currentAction = act,
   showTempBubble, kiwiAccessory, getIsWorking: () => isWorking,
-  setOutfitEditMode: (v) => outfit.setOutfitEditMode(v),
+  setOutfitEditMode: (v) => {
+    outfit.setOutfitEditMode(v);
+    if (wandering && typeof wandering.setOutfitPaused === 'function') {
+      wandering.setOutfitPaused(Boolean(v));
+    }
+  },
   setIgnoreWakeup: (v) => ignoreWakeup = v,
   elements: {
     menuTodo, menuFeed, menuPet, menuOutfit, menuSettings,
