@@ -239,6 +239,18 @@ body, html {
   transform-origin: 50% 90%;
 }
 
+@keyframes kiwi-sniff-probe {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(3px) rotate(2.5deg); }
+  50% { transform: translateY(0.5px) rotate(-0.5deg); }
+  75% { transform: translateY(3.5px) rotate(3deg); }
+}
+
+#kiwi-sprite-wrapper.kiwi-sniffing {
+  animation: kiwi-sniff-probe 1.15s ease-in-out infinite;
+  transform-origin: 50% 90%;
+}
+
 #kiwi-sprite-wrapper.kiwi-petting {
   animation: happy-jump 0.48s ease-in-out infinite;
   transform-origin: 50% 90%;

@@ -32,13 +32,21 @@ const POSE_SLOT_OFFSETS = {
     head: { dx: -2, dy: -1, dRotate: -10 },
     face: { dx: -1, dy: -2, dRotate: -10 },
     body: { dx: 0, dy: 0, dRotate: -3 }
+  },
+  sniff: {
+    head: { dx: 20, dy: 28, dRotate: 32 },
+    face: { dx: 11, dy: 35, dRotate: 28 },
+    body: { dx: -2, dy: 16, dRotate: 18 }
   }
 };
 
-// 特定飾品於大動作幀的個別微調（例如較大型耳機於低頭吃飯時再更貼合頭頂）
+// 特定飾品於大動作幀的個別微調（例如較大型耳機於低頭吃飯或探桌面時再更貼合頭頂）
 const POSE_ITEM_OFFSETS = {
   eating1: {
     '🎧': { dx: 13, dy: 27, dRotate: 18 }
+  },
+  sniff: {
+    '🎧': { dx: 18, dy: 35, dRotate: 30 }
   }
 };
 
