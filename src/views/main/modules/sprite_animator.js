@@ -268,15 +268,21 @@ function init({
         applySprite('sniff');
         return;
       }
-      const phaseDuration = sniffLoopPhase === 0 ? IDLE_SNIFF_PROBE_MS : 1150;
+      // 衣櫥試播完整 3 拍小劇場：低頭探桌面（帽子滑落）→ 抬頭歪頭（帽子在地上）→ 待機（帽子彈回頭上）
+      const sniffLoopSeq = [
+        { key: 'sniff', ms: IDLE_SNIFF_PROBE_MS },
+        { key: 'curious', ms: 1150 },
+        { key: 'idle', ms: 900 }
+      ];
+      const currentStep = sniffLoopSeq[sniffLoopPhase % sniffLoopSeq.length];
       if (stateChanged || force) {
         lastFrameTick = now;
         sniffLoopPhase = 0;
         applySprite('sniff');
-      } else if (now - lastFrameTick >= phaseDuration) {
+      } else if (now - lastFrameTick >= currentStep.ms) {
         lastFrameTick = now;
-        sniffLoopPhase = (sniffLoopPhase + 1) % 2;
-        applySprite(sniffLoopPhase === 0 ? 'sniff' : 'curious');
+        sniffLoopPhase = (sniffLoopPhase + 1) % sniffLoopSeq.length;
+        applySprite(sniffLoopSeq[sniffLoopPhase].key);
       }
       return;
     }

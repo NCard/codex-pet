@@ -3,6 +3,7 @@ const {
   resolveOutfitConfig,
   getOutfitSlot,
   getPoseSlotOffset,
+  getSniffBehavior,
   getOutfitAssetUrl
 } = require('../../../utils/outfits_catalog');
 
@@ -28,6 +29,7 @@ function init({
   ipcRenderer
 }) {
   let currentPoseKey = 'idle';
+  let isDroppedOnFloor = false;
 
   function getConfig(outfit) {
     return resolveOutfitConfig(outfit, petState.outfitConfigs);
@@ -45,18 +47,51 @@ function init({
     return petState.outfitConfigs[outfit];
   }
 
+  function isPoseFollowSuspended() {
+    return (isOutfitEditMode && !isActionPreviewing) || isDraggingOutfit;
+  }
+
   function getEffectivePoseOffset(outfit) {
-    if ((isOutfitEditMode && !isActionPreviewing) || isDraggingOutfit) {
+    if (isPoseFollowSuspended()) {
       return { dx: 0, dy: 0, dRotate: 0 };
     }
     return getPoseSlotOffset(currentPoseKey, getOutfitSlot(outfit), outfit);
   }
 
   function applyElementTransform(el, cfg, isImage, outfit) {
-    const off = getEffectivePoseOffset(outfit);
-    const effX = cfg.x + off.dx;
-    const effY = cfg.y + off.dy;
-    const effRot = (cfg.rotate || 0) + off.dRotate;
+    const slot = getOutfitSlot(outfit);
+    const suspended = isPoseFollowSuspended();
+    const sniffBehavior = !suspended ? getSniffBehavior(outfit, slot) : null;
+    const isDropActive = Boolean(sniffBehavior && sniffBehavior.mode === 'drop' && isDroppedOnFloor);
+    const isTuckActive = Boolean(sniffBehavior && sniffBehavior.mode === 'tuck' && currentPoseKey === 'sniff');
+
+    let effX;
+    let effY;
+    let effRot;
+
+    if (isDropActive) {
+      effX = sniffBehavior.x;
+      effY = sniffBehavior.y;
+      effRot = sniffBehavior.rotate;
+      el.style.opacity = '1';
+      el.dataset.sniffDropped = '1';
+      el.classList.add('outfit-dropped');
+    } else if (isTuckActive) {
+      effX = cfg.x;
+      effY = cfg.y + 12;
+      effRot = cfg.rotate || 0;
+      el.style.opacity = '0';
+      delete el.dataset.sniffDropped;
+      el.classList.remove('outfit-dropped');
+    } else {
+      const off = getEffectivePoseOffset(outfit);
+      effX = cfg.x + off.dx;
+      effY = cfg.y + off.dy;
+      effRot = (cfg.rotate || 0) + off.dRotate;
+      el.style.opacity = '1';
+      delete el.dataset.sniffDropped;
+      el.classList.remove('outfit-dropped');
+    }
 
     el.style.left = `${effX}%`;
     el.style.top = `${effY}%`;
@@ -72,7 +107,7 @@ function init({
     el.dataset.rotate = String(cfg.rotate || 0);
   }
 
-  function refreshPoseTransforms() {
+  function refreshPoseTransforms(wasDropped = false) {
     if (!outfitContainer) return;
     if (currentPoseKey === 'sleep' && !isOutfitEditMode) {
       outfitContainer.style.display = 'none';
@@ -85,9 +120,17 @@ function init({
       if (!outfit) return;
       const cfg = getConfig(outfit);
       const isImage = Boolean(el.querySelector('img'));
-      el.style.transition = isDraggingOutfit
-        ? 'none'
-        : 'left 0.14s ease-out, top 0.14s ease-out, transform 0.14s ease-out';
+      if (isDraggingOutfit) {
+        el.style.transition = 'none';
+      } else if (isDroppedOnFloor && !isPoseFollowSuspended()) {
+        // 重力滑落＋落地微彈跳曲線
+        el.style.transition = 'left 0.34s cubic-bezier(0.22, 0.85, 0.36, 1), top 0.42s cubic-bezier(0.45, 0.05, 0.55, 1.32), transform 0.36s ease-out, opacity 0.18s ease';
+      } else if (wasDropped && !isDroppedOnFloor) {
+        // 回到待機時輕快彈回頭上
+        el.style.transition = 'left 0.3s cubic-bezier(0.34, 1.5, 0.64, 1), top 0.3s cubic-bezier(0.34, 1.5, 0.64, 1), transform 0.3s ease-out, opacity 0.2s ease';
+      } else {
+        el.style.transition = 'left 0.14s ease-out, top 0.14s ease-out, transform 0.14s ease-out, opacity 0.16s ease';
+      }
       applyElementTransform(el, cfg, isImage, outfit);
     });
   }
@@ -95,8 +138,17 @@ function init({
   function setActivePose(spriteKey) {
     const nextKey = spriteKey || 'idle';
     if (nextKey === currentPoseKey) return;
+    const prevDropped = isDroppedOnFloor;
     currentPoseKey = nextKey;
-    refreshPoseTransforms();
+    if (nextKey === 'sniff') {
+      isDroppedOnFloor = true;
+    } else if (nextKey === 'curious' && prevDropped) {
+      // 探桌面後立刻抬頭歪頭：帽子／眼鏡留在地上，形成「欸？怎麼掉了？」的呆萌感
+      isDroppedOnFloor = true;
+    } else {
+      isDroppedOnFloor = false;
+    }
+    refreshPoseTransforms(prevDropped);
   }
 
   function applyOutfitPos() {

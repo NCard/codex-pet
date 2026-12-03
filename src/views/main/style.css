@@ -246,9 +246,13 @@ body, html {
   75% { transform: translateY(3.5px) rotate(3deg); }
 }
 
-#kiwi-sprite-wrapper.kiwi-sniffing {
+#kiwi-sprite-wrapper.kiwi-sniffing #kiwi-img {
   animation: kiwi-sniff-probe 1.15s ease-in-out infinite;
   transform-origin: 50% 90%;
+}
+
+.outfit-layer-item.outfit-dropped img {
+  filter: drop-shadow(0 3px 3px rgba(74, 48, 28, 0.34)) !important;
 }
 
 #kiwi-sprite-wrapper.kiwi-petting {
