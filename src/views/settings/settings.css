@@ -197,18 +197,18 @@ body.is-searching .section.search-match .search-location-chip {
 
 .tab-btn {
   flex: 1;
-  padding: 7px 4px;
+  padding: 7px 3px;
   background: transparent;
   border: none;
   border-radius: 16px;
   color: var(--theme-text-sub);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: bold;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   white-space: nowrap;
   min-width: 0;
   transition: var(--theme-transition);

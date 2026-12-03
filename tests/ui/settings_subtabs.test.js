@@ -11,46 +11,63 @@ describe('Settings Sub-tabs & Model Info Card UI Tests', () => {
     container.innerHTML = htmlContent;
   });
 
-  test('settings.html should contain AI sub-tabs (4) and Appearance sub-tabs (3) with proper defaults', () => {
+  test('settings.html should organize 5 top tabs and their sub-tabs with proper defaults', () => {
+    const topTabs = Array.from(container.querySelectorAll('.tabs .tab-btn'));
+    expect(topTabs.map(b => b.getAttribute('data-tab'))).toEqual([
+      'tab-general',
+      'tab-appearance',
+      'tab-audio-reminders',
+      'tab-privacy',
+      'tab-about'
+    ]);
+
+    // 1. AI 助手 (3 sub-tabs)
     const aiTab = container.querySelector('#tab-general');
     const aiSubTabs = aiTab.querySelector('.sub-tabs');
     expect(aiSubTabs).not.toBeNull();
 
     const aiButtons = Array.from(aiSubTabs.querySelectorAll('.sub-tab-btn'));
-    expect(aiButtons.length).toBe(4);
-
-    const aiSubtabTargets = aiButtons.map(b => b.getAttribute('data-subtab'));
-    expect(aiSubtabTargets).toEqual([
+    expect(aiButtons.map(b => b.getAttribute('data-subtab'))).toEqual([
       'subtab-model',
       'subtab-personality',
-      'subtab-quota',
-      'subtab-data'
+      'subtab-quota'
     ]);
+    expect(aiSubTabs.querySelector('.sub-tab-btn.active').getAttribute('data-subtab')).toBe('subtab-model');
 
-    const activeAiBtn = aiSubTabs.querySelector('.sub-tab-btn.active');
-    expect(activeAiBtn).not.toBeNull();
-    expect(activeAiBtn.getAttribute('data-subtab')).toBe('subtab-model');
-
-    // Appearance tab should be split into 3 sub-tabs
+    // 2. 外觀 (2 sub-tabs: 角色與動作, 對話氣泡)
     const appTab = container.querySelector('#tab-appearance');
     const appSubTabs = appTab.querySelector('.sub-tabs');
     expect(appSubTabs).not.toBeNull();
-
     const appButtons = Array.from(appSubTabs.querySelectorAll('.sub-tab-btn'));
-    expect(appButtons.length).toBe(3);
-
-    const appSubtabTargets = appButtons.map(b => b.getAttribute('data-subtab'));
-    expect(appSubtabTargets).toEqual([
-      'subtab-chat-ui',
+    expect(appButtons.map(b => b.getAttribute('data-subtab'))).toEqual([
       'subtab-pet-visual',
-      'subtab-controls'
+      'subtab-chat-ui'
     ]);
+    expect(appSubTabs.querySelector('.sub-tab-btn.active').getAttribute('data-subtab')).toBe('subtab-pet-visual');
 
-    const activeAppBtn = appSubTabs.querySelector('.sub-tab-btn.active');
-    expect(activeAppBtn).not.toBeNull();
-    expect(activeAppBtn.getAttribute('data-subtab')).toBe('subtab-chat-ui');
+    // 3. 音效提醒 (2 sub-tabs: 音效與音量, 鬧鐘與提醒)
+    const audioTab = container.querySelector('#tab-audio-reminders');
+    const audioSubTabs = audioTab.querySelector('.sub-tabs');
+    expect(audioSubTabs).not.toBeNull();
+    const audioButtons = Array.from(audioSubTabs.querySelectorAll('.sub-tab-btn'));
+    expect(audioButtons.map(b => b.getAttribute('data-subtab'))).toEqual([
+      'subtab-sound',
+      'subtab-reminders'
+    ]);
+    expect(audioSubTabs.querySelector('.sub-tab-btn.active').getAttribute('data-subtab')).toBe('subtab-sound');
 
-    // Verify controls are organized into their respective appearance sub-tabs
+    // 4. 隱私權 (2 sub-tabs: 權限與快捷, 資料與快取)
+    const privacyTab = container.querySelector('#tab-privacy');
+    const privacySubTabs = privacyTab.querySelector('.sub-tabs');
+    expect(privacySubTabs).not.toBeNull();
+    const privacyButtons = Array.from(privacySubTabs.querySelectorAll('.sub-tab-btn'));
+    expect(privacyButtons.map(b => b.getAttribute('data-subtab'))).toEqual([
+      'subtab-permissions',
+      'subtab-data'
+    ]);
+    expect(privacySubTabs.querySelector('.sub-tab-btn.active').getAttribute('data-subtab')).toBe('subtab-permissions');
+
+    // Verify controls are organized into their respective tabs/sub-tabs
     expect(container.querySelector('#subtab-chat-ui #setting-chatSizeMode')).not.toBeNull();
     expect(container.querySelector('#subtab-chat-ui #setting-chatAutoHideSeconds')).not.toBeNull();
     expect(container.querySelector('#subtab-chat-ui #setting-chatAutoHidePauseOnHover')).not.toBeNull();
@@ -68,8 +85,14 @@ describe('Settings Sub-tabs & Model Info Card UI Tests', () => {
     expect(container.querySelector('#subtab-pet-visual #setting-enableHungerSystem')).not.toBeNull();
     expect(container.querySelector('#subtab-pet-visual #setting-enableCpuSweat')).not.toBeNull();
     expect(container.querySelectorAll('#subtab-pet-visual .pose-preview-btn').length).toBeGreaterThanOrEqual(8);
-    expect(container.querySelector('#subtab-controls #setting-shortcut')).not.toBeNull();
-    expect(container.querySelector('#subtab-controls #setting-enableAlarmStalking')).not.toBeNull();
+    expect(container.querySelector('#subtab-sound #setting-enableAlarmSound')).not.toBeNull();
+    expect(container.querySelector('#subtab-sound #setting-soundVolume')).not.toBeNull();
+    expect(container.querySelector('#subtab-sound #setting-enableHourlyChimeSound')).not.toBeNull();
+    expect(container.querySelector('#subtab-reminders #setting-enableAlarmStalking')).not.toBeNull();
+    expect(container.querySelector('#subtab-reminders #setting-enableAlarmScreenJump')).not.toBeNull();
+    expect(container.querySelector('#subtab-reminders #setting-enableHourlyChime')).not.toBeNull();
+    expect(container.querySelector('#subtab-permissions #setting-shortcut')).not.toBeNull();
+    expect(container.querySelector('#subtab-permissions #setting-enableClipboard')).not.toBeNull();
   });
 
   test('settings.html should contain 4 subtab-content sections with proper default visibility', () => {
