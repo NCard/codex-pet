@@ -632,27 +632,42 @@ ipcRenderer.on('preview-pet-pose', (_event, poseKey) => {
 
 ipcRenderer.on('outfit-preview-action', (_event, payload = {}) => {
   if (!payload || typeof payload !== 'object') return;
+  const character = document.getElementById('kiwi-character');
+  const kiwiWrapper = document.getElementById('kiwi-wrapper');
   if (payload.action !== undefined && spriteAnimatorRef && typeof spriteAnimatorRef.setActionLoopPreview === 'function') {
     const nextAction = payload.action && payload.action !== 'idle' ? payload.action : null;
+    if (outfitController && typeof outfitController.setActionPreviewing === 'function') {
+      outfitController.setActionPreviewing(Boolean(nextAction));
+    }
     spriteAnimatorRef.setActionLoopPreview(nextAction);
     if (kiwi) {
       // 待機模式保持靜止方便拖曳飾品；播放動態循環時恢復自然律動
       kiwi.style.animation = nextAction ? '' : 'none';
       kiwi.classList.toggle('walking', nextAction === 'walking');
     }
+    if (character) {
+      character.classList.toggle('kiwi-pecking', nextAction === 'eating');
+    }
   }
-  if (payload.flip !== undefined && kiwi) {
+  if (payload.flip !== undefined && kiwiWrapper) {
     const dir = Number(payload.flip) < 0 ? -1 : 1;
-    kiwi.style.setProperty('--flip', dir);
+    kiwiWrapper.style.setProperty('--flip', dir);
   }
 });
 
 ipcRenderer.on('outfit-closed', () => {
+  const character = document.getElementById('kiwi-character');
+  if (outfitController && typeof outfitController.setActionPreviewing === 'function') {
+    outfitController.setActionPreviewing(false);
+  }
   if (spriteAnimatorRef && typeof spriteAnimatorRef.setActionLoopPreview === 'function') {
     spriteAnimatorRef.setActionLoopPreview(null);
   }
   if (kiwi) {
     kiwi.classList.remove('walking');
+  }
+  if (character) {
+    character.classList.remove('kiwi-pecking');
   }
 });
 

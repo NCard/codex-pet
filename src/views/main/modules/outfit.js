@@ -7,6 +7,7 @@ const {
 } = require('../../../utils/outfits_catalog');
 
 let isOutfitEditMode = false;
+let isActionPreviewing = false;
 let isDraggingOutfit = false;
 let activeDraggingOutfit = null;
 let activeDraggingElement = null;
@@ -45,7 +46,7 @@ function init({
   }
 
   function getEffectivePoseOffset(outfit) {
-    if (isOutfitEditMode || isDraggingOutfit) {
+    if ((isOutfitEditMode && !isActionPreviewing) || isDraggingOutfit) {
       return { dx: 0, dy: 0, dRotate: 0 };
     }
     return getPoseSlotOffset(currentPoseKey, getOutfitSlot(outfit), outfit);
@@ -224,6 +225,7 @@ function init({
   // IPC Listeners
   ipcRenderer.on('outfit-closed', () => {
     isOutfitEditMode = false;
+    isActionPreviewing = false;
     if (outfitContainer) {
       Array.from(outfitContainer.children).forEach(child => {
         child.style.pointerEvents = 'none';
@@ -260,9 +262,15 @@ function init({
     applyOutfitPos();
   }
 
+  function setActionPreviewing(val) {
+    isActionPreviewing = Boolean(val);
+    refreshPoseTransforms();
+  }
+
   return {
     applyOutfitPos,
     setActivePose,
+    setActionPreviewing,
     refreshPoseTransforms
   };
 }
