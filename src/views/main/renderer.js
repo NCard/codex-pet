@@ -243,6 +243,7 @@ ipcRenderer.on('update-settings', (event, newSettings) => {
   if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
   if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
   if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
+  if (typeof companionModeController !== 'undefined' && companionModeController && typeof companionModeController.refreshFromSettings === 'function') companionModeController.refreshFromSettings();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 
@@ -255,6 +256,7 @@ ipcRenderer.on('preview-settings', (event, newSettings) => {
   if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
   if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
   if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
+  if (typeof companionModeController !== 'undefined' && companionModeController && typeof companionModeController.refreshFromSettings === 'function') companionModeController.refreshFromSettings();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 
@@ -824,6 +826,21 @@ hourlyChimeModule.init({
   showTempBubble
 });
 
+const companionModeModule = require('./modules/companion_mode');
+const companionModeController = companionModeModule.init({
+  getPetState: () => petState,
+  savePetState,
+  wandering,
+  monologue: monologueController,
+  kiwiAccessory,
+  showTempBubble,
+  getIsAlarmActive,
+  onModeChange: (mode) => {
+    ipcRenderer.send('companion-mode-updated', mode);
+  }
+});
+window.__companionModeController = companionModeController;
+
 // 所有模組初始化完成，通知 main.js 關閉 Splash 並顯示主視窗
 ipcRenderer.send('app-ready');
 
@@ -844,6 +861,9 @@ ipcRenderer.on('menu-action', (event, action) => {
     case 'todo': document.getElementById('menu-todo')?.click(); break;
     case 'alarm': document.getElementById('menu-alarm')?.click(); break;
     case 'history': document.getElementById('menu-history')?.click(); break;
+    case 'toggle-focus':
+      if (companionModeController) companionModeController.toggleMode();
+      break;
     case 'feed': document.getElementById('menu-feed')?.click(); break;
     case 'pet': document.getElementById('menu-pet')?.click(); break;
     case 'sleep': document.getElementById('menu-sleep')?.click(); break;

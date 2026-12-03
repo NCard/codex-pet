@@ -255,14 +255,14 @@ describe('Settings Sub-tabs & Model Info Card UI Tests', () => {
     expect(quotaBtn.classList.contains('active')).toBe(true);
     expect(container.querySelector('#subtab-quota').classList.contains('active')).toBe(true);
     expect(container.querySelector('#subtab-model').classList.contains('active')).toBe(false);
-    // Appearance tab's default subtab must remain untouched
-    expect(container.querySelector('#subtab-chat-ui').classList.contains('active')).toBe(true);
-
-    // Switching appearance subtab should not disturb AI tab's active subtab
-    const petVisualBtn = container.querySelector('[data-subtab="subtab-pet-visual"]');
-    petVisualBtn.click();
+    // Appearance tab's default subtab (subtab-pet-visual) must remain untouched
     expect(container.querySelector('#subtab-pet-visual').classList.contains('active')).toBe(true);
-    expect(container.querySelector('#subtab-chat-ui').classList.contains('active')).toBe(false);
+
+    // Switching appearance subtab to subtab-chat-ui should not disturb AI tab's active subtab
+    const chatUiBtn = container.querySelector('[data-subtab="subtab-chat-ui"]');
+    chatUiBtn.click();
+    expect(container.querySelector('#subtab-chat-ui').classList.contains('active')).toBe(true);
+    expect(container.querySelector('#subtab-pet-visual').classList.contains('active')).toBe(false);
     expect(container.querySelector('#subtab-quota').classList.contains('active')).toBe(true);
   });
 });

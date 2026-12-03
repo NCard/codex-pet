@@ -434,8 +434,16 @@ app.whenReady().then(() => {
   let contextMenuWin = null;
   let contextMenuReady = false;
   let contextMenuLastHideTime = 0;
-  let lastContextMenuSize = { width: 184, height: 356 };
+  let lastContextMenuSize = { width: 184, height: 390 };
   let pendingMenuShow = null;
+  let currentCompanionMode = 'daily';
+
+  ipcMain.on('companion-mode-updated', (_event, mode) => {
+    currentCompanionMode = mode === 'focus' ? 'focus' : 'daily';
+    if (contextMenuWin && !contextMenuWin.isDestroyed()) {
+      contextMenuWin.webContents.send('companion-mode-sync', currentCompanionMode);
+    }
+  });
 
   function createContextMenuWin() {
     if (isAppQuitting) return;
@@ -469,6 +477,7 @@ app.whenReady().then(() => {
     win.once('ready-to-show', () => {
       if (contextMenuWin !== win || win.isDestroyed()) return;
       contextMenuReady = true;
+      win.webContents.send('companion-mode-sync', currentCompanionMode);
       if (pendingMenuShow) {
         const bounds = pendingMenuShow;
         pendingMenuShow = null;
@@ -561,6 +570,7 @@ app.whenReady().then(() => {
       return;
     }
 
+    contextMenuWin.webContents.send('companion-mode-sync', currentCompanionMode);
     contextMenuWin.setBounds(targetBounds);
     contextMenuWin.show();
     if (mainWindow && !mainWindow.isDestroyed()) {

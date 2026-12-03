@@ -5,6 +5,7 @@ let activeMoveInterval = null;
 let activeMoveForced = false;
 let isSnoozing = false;
 let isPausedByMenu = false;
+let isPausedByFocus = false;
 
 const DEFAULT_WANDER_SETTINGS = {
   enableWandering: true,
@@ -91,6 +92,13 @@ function setMenuPaused(val) {
   }
 }
 
+function setFocusPaused(val) {
+  isPausedByFocus = Boolean(val);
+  if (isPausedByFocus && activeMoveInterval && !activeMoveForced) {
+    stopCurrentWalk();
+  }
+}
+
 function getCurrentDisplayInfo(ipcRenderer) {
   if (ipcRenderer && typeof ipcRenderer.sendSync === 'function') {
     try {
@@ -160,10 +168,10 @@ function performWalk(options = {}) {
     if (kiwi && kiwi.classList.contains('sleeping')) return false;
     if (typeof getIsWorking === 'function' && getIsWorking()) return false;
 
-    // 非強制走動時，若關閉自由散步或正在說話／輸入／右鍵選單開啟／稍後提醒待命中則暫緩
+    // 非強制走動時，若關閉自由散步或正在說話／輸入／右鍵選單開啟／專注陪伴／稍後提醒待命中則暫緩
     if (!options.force) {
       if (!config.enableWandering) return false;
-      if (isPausedByMenu) return false;
+      if (isPausedByMenu || isPausedByFocus) return false;
       if (isSnoozing) return false;
       if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return false;
       if (chatBubble && chatBubble.style.display === 'block') return false;
@@ -333,7 +341,7 @@ function startWanderingLoop() {
     () => {
       try {
         const liveConfig = getWanderConfig();
-        if (!liveConfig.enableWandering || isPausedByMenu) return;
+        if (!liveConfig.enableWandering || isPausedByMenu || isPausedByFocus) return;
         const { getCurrentAction } = deps;
         if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return;
 
@@ -354,6 +362,7 @@ function refreshConfig() {
 
 function destroy() {
   isPausedByMenu = false;
+  isPausedByFocus = false;
   defaultScheduler.unregister('pet:wandering-loop');
   stopCurrentWalk();
 }
@@ -368,6 +377,7 @@ module.exports = {
   setSnoozing,
   getIsSnoozing,
   setMenuPaused,
+  setFocusPaused,
   resolveWanderConfig,
   getWanderBounds,
   DEFAULT_WANDER_SETTINGS,

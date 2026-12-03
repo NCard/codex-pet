@@ -47,4 +47,17 @@ window.addEventListener('DOMContentLoaded', () => {
     trigger.classList.remove('active');
     sidePanel.classList.remove('visible');
   });
+
+  // 同步陪伴模式顯示文字（日常陪伴 <-> 專注陪伴）
+  const companionItem = document.getElementById('menu-companion-mode');
+  ipcRenderer.on('companion-mode-sync', (_event, mode) => {
+    if (!companionItem) return;
+    if (mode === 'focus') {
+      companionItem.textContent = '☀️ 切回日常陪伴';
+      companionItem.classList.add('active');
+    } else {
+      companionItem.textContent = '🎯 進入專注陪伴';
+      companionItem.classList.remove('active');
+    }
+  });
 });
