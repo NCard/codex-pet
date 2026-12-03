@@ -1,8 +1,12 @@
+const { defaultScheduler } = require('../../../utils/scheduler');
+
 let deps = {};
-let wanderingTimer = null;
 let activeMoveInterval = null;
 let activeMoveForced = false;
 let isSnoozing = false;
+let isPausedByMenu = false;
+let isPausedByFocus = false;
+let isPausedByOutfit = false;
 
 const DEFAULT_WANDER_SETTINGS = {
   enableWandering: true,
@@ -18,10 +22,10 @@ const WANDER_FREQUENCY_PRESETS = {
 };
 
 const WANDER_RANGE_PRESETS = {
-  small: { rangeX: 160, rangeY: 60, longRoamChance: 0, horizontalOnly: false },
-  medium: { rangeX: 300, rangeY: 100, longRoamChance: 0.05, horizontalOnly: false },
-  wide: { rangeX: 900, rangeY: 320, longRoamChance: 0.15, horizontalOnly: false },
-  horizontal: { rangeX: 420, rangeY: 0, longRoamChance: 0.05, horizontalOnly: true }
+  small: { rangeX: 160, rangeY: 60, longRoamChance: 0, horizontalOnly: false, stayInCurrentDisplay: true },
+  medium: { rangeX: 300, rangeY: 100, longRoamChance: 0, horizontalOnly: false, stayInCurrentDisplay: true },
+  wide: { rangeX: 900, rangeY: 320, longRoamChance: 0.15, horizontalOnly: false, stayInCurrentDisplay: false },
+  horizontal: { rangeX: 420, rangeY: 0, longRoamChance: 0, horizontalOnly: true, stayInCurrentDisplay: true }
 };
 
 function resolveWanderConfig(settings = {}) {
@@ -82,6 +86,74 @@ function getIsSnoozing() {
   return isSnoozing;
 }
 
+function setMenuPaused(val) {
+  isPausedByMenu = Boolean(val);
+  if (isPausedByMenu && activeMoveInterval && !activeMoveForced) {
+    stopCurrentWalk();
+  }
+}
+
+function setFocusPaused(val) {
+  isPausedByFocus = Boolean(val);
+  if (isPausedByFocus && activeMoveInterval && !activeMoveForced) {
+    stopCurrentWalk();
+  }
+}
+
+function setOutfitPaused(val) {
+  isPausedByOutfit = Boolean(val);
+  if (isPausedByOutfit && activeMoveInterval && !activeMoveForced) {
+    stopCurrentWalk();
+  }
+}
+
+function getCurrentDisplayInfo(ipcRenderer) {
+  if (ipcRenderer && typeof ipcRenderer.sendSync === 'function') {
+    try {
+      const info = ipcRenderer.sendSync('get-cursor-pos');
+      if (info && info.windowWorkArea) {
+        return {
+          workArea: info.windowWorkArea,
+          windowBounds: info.windowBounds || null
+        };
+      }
+    } catch (_) {
+      // fallback to window.screen
+    }
+  }
+  const screenAvailTop = (typeof window !== 'undefined' && window.screen && window.screen.availTop) || 0;
+  const screenAvailLeft = (typeof window !== 'undefined' && window.screen && window.screen.availLeft) || 0;
+  const screenAvailWidth = (typeof window !== 'undefined' && window.screen && window.screen.availWidth) || 1920;
+  const screenAvailHeight = (typeof window !== 'undefined' && window.screen && window.screen.availHeight) || 1080;
+  return {
+    workArea: {
+      x: screenAvailLeft,
+      y: screenAvailTop,
+      width: screenAvailWidth,
+      height: screenAvailHeight
+    },
+    windowBounds: null
+  };
+}
+
+function getWanderBounds(displayInfo, stayInCurrentDisplay) {
+  const wa = displayInfo.workArea;
+  const winWidth = (displayInfo.windowBounds && displayInfo.windowBounds.width) || 320;
+  if (stayInCurrentDisplay) {
+    // 嚴格鎖定在目前螢幕工作區內，避免視窗邊緣跨入相鄰螢幕而被系統切到另一個螢幕
+    const minX = wa.x;
+    const maxX = Math.max(minX, wa.x + wa.width - winWidth);
+    const minY = wa.y - 310;
+    const maxY = Math.max(minY, wa.y + wa.height - 520);
+    return { minX, maxX, minY, maxY };
+  }
+  const minX = wa.x - 20;
+  const maxX = Math.max(minX, wa.x + wa.width - 230);
+  const minY = wa.y - 330;
+  const maxY = Math.max(minY, wa.y + wa.height - 520);
+  return { minX, maxX, minY, maxY };
+}
+
 function performWalk(options = {}) {
   try {
     const {
@@ -104,9 +176,10 @@ function performWalk(options = {}) {
     if (kiwi && kiwi.classList.contains('sleeping')) return false;
     if (typeof getIsWorking === 'function' && getIsWorking()) return false;
 
-    // 非強制走動時，若關閉自由散步或正在說話／輸入／稍後提醒待命中則暫緩
+    // 非強制走動時，若關閉自由散步或正在說話／輸入／右鍵選單開啟／專注陪伴／稍後提醒待命中則暫緩
     if (!options.force) {
       if (!config.enableWandering) return false;
+      if (isPausedByMenu || isPausedByFocus) return false;
       if (isSnoozing) return false;
       if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return false;
       if (chatBubble && chatBubble.style.display === 'block') return false;
@@ -126,15 +199,9 @@ function performWalk(options = {}) {
     const scale = typeof getResolutionScale === 'function' ? getResolutionScale() : 1;
     let targetX, targetY;
 
-    const screenAvailTop = (typeof window !== 'undefined' && window.screen && window.screen.availTop) || 0;
-    const screenAvailLeft = (typeof window !== 'undefined' && window.screen && window.screen.availLeft) || 0;
-    const screenAvailWidth = (typeof window !== 'undefined' && window.screen && window.screen.availWidth) || 1920;
-    const screenAvailHeight = (typeof window !== 'undefined' && window.screen && window.screen.availHeight) || 1080;
-
-    const minX = screenAvailLeft - 20;
-    const minY = screenAvailTop - 330;
-    const maxX = screenAvailLeft + screenAvailWidth - 230;
-    const maxY = screenAvailTop + screenAvailHeight - 520;
+    const displayInfo = getCurrentDisplayInfo(ipcRenderer);
+    const stayInCurrentDisplay = Boolean(config.rangePreset && config.rangePreset.stayInCurrentDisplay);
+    const { minX, maxX, minY, maxY } = getWanderBounds(displayInfo, stayInCurrentDisplay);
 
     if (options.targetX !== undefined && options.targetY !== undefined) {
       targetX = options.targetX;
@@ -243,17 +310,11 @@ function triggerWalk(options = {}) {
 }
 
 function walkToCorner(options = {}) {
-  const { getRealWindowPos } = deps;
+  const { getRealWindowPos, ipcRenderer } = deps;
   const currentPos = typeof getRealWindowPos === 'function' ? getRealWindowPos() : { x: 0, y: 0 };
 
-  const screenAvailTop = (typeof window !== 'undefined' && window.screen && window.screen.availTop) || 0;
-  const screenAvailLeft = (typeof window !== 'undefined' && window.screen && window.screen.availLeft) || 0;
-  const screenAvailWidth = (typeof window !== 'undefined' && window.screen && window.screen.availWidth) || 1920;
-  const screenAvailHeight = (typeof window !== 'undefined' && window.screen && window.screen.availHeight) || 1080;
-
-  const minX = screenAvailLeft - 20;
-  const maxX = screenAvailLeft + screenAvailWidth - 230;
-  const maxY = screenAvailTop + screenAvailHeight - 520;
+  const displayInfo = getCurrentDisplayInfo(ipcRenderer);
+  const { minX, maxX, maxY } = getWanderBounds(displayInfo, true);
 
   // 決定最靠近的底部角落 (左下角或右下角)
   const midX = (minX + maxX) / 2;
@@ -271,10 +332,7 @@ function walkToCorner(options = {}) {
 }
 
 function startWanderingLoop() {
-  if (wanderingTimer) {
-    clearInterval(wanderingTimer);
-    wanderingTimer = null;
-  }
+  defaultScheduler.unregister('pet:wandering-loop');
 
   const config = getWanderConfig();
   if (!config.enableWandering) {
@@ -286,20 +344,24 @@ function startWanderingLoop() {
   }
 
   const { intervalMs, chance } = config.frequencyPreset;
-  wanderingTimer = setInterval(() => {
-    try {
-      const liveConfig = getWanderConfig();
-      if (!liveConfig.enableWandering) return;
-      const { getCurrentAction } = deps;
-      if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return;
+  defaultScheduler.register(
+    'pet:wandering-loop',
+    () => {
+      try {
+        const liveConfig = getWanderConfig();
+        if (!liveConfig.enableWandering || isPausedByMenu || isPausedByFocus || isPausedByOutfit) return;
+        const { getCurrentAction } = deps;
+        if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return;
 
-      if (Math.random() < chance) {
-        performWalk();
+        if (Math.random() < chance) {
+          performWalk();
+        }
+      } catch (e) {
+        require('fs').writeFileSync('err_wandering.log', e.stack);
       }
-    } catch (e) {
-      require('fs').writeFileSync('err_wandering.log', e.stack);
-    }
-  }, intervalMs);
+    },
+    { intervalMs, description: '寵物自由散步週期觸發' }
+  );
 }
 
 function refreshConfig() {
@@ -307,10 +369,10 @@ function refreshConfig() {
 }
 
 function destroy() {
-  if (wanderingTimer) {
-    clearInterval(wanderingTimer);
-    wanderingTimer = null;
-  }
+  isPausedByMenu = false;
+  isPausedByFocus = false;
+  isPausedByOutfit = false;
+  defaultScheduler.unregister('pet:wandering-loop');
   stopCurrentWalk();
 }
 
@@ -323,7 +385,11 @@ module.exports = {
   walkToCorner,
   setSnoozing,
   getIsSnoozing,
+  setMenuPaused,
+  setFocusPaused,
+  setOutfitPaused,
   resolveWanderConfig,
+  getWanderBounds,
   DEFAULT_WANDER_SETTINGS,
   WANDER_FREQUENCY_PRESETS,
   WANDER_RANGE_PRESETS

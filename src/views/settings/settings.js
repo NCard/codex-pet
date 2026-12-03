@@ -13,11 +13,14 @@ const modelCache = require('../../utils/model_cache');
 const cryptoUtils = require('../../utils/crypto_utils');
 const { getScenarioPreset } = require('../../utils/scenarios');
 const { getAdaptiveChatSize, resolveChatSize } = require('../../utils/chat_sizing');
+const { playAlarmChirp, playHourlyChime, DEFAULT_SOUND_VOLUME } = require('../../utils/audio');
+const { DEFAULT_THEME_ID, resolveThemeId } = require('../../utils/themes');
 require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 const { AIProviderFactory } = require('../../services/ai_provider');
 
 // 預設設定
 const defaultSettings = {
+  theme: DEFAULT_THEME_ID,
   petScale: 180,
   enablePetShadow: true,
   enableSpriteAnim: true,
@@ -53,6 +56,7 @@ const defaultSettings = {
   highTierSandbox: 'read-only',
   highTierWorkdir: '',
   highTierRecentWorkdirs: [],
+  highTierBinaryPaths: {},
   aiScenario: 'general',
   aiCustomScenario: '',
   aiPersonality: 'default',
@@ -62,8 +66,12 @@ const defaultSettings = {
   enableClipboard: false,
   enableClipboardSmartWatch: false,
   enableAlarmStalking: true,
+  enableAlarmScreenJump: true,
   alarmStalkingDelay: 15,
-  enableAlarmSound: true
+  enableAlarmSound: true,
+  soundVolume: DEFAULT_SOUND_VOLUME,
+  enableHourlyChime: true,
+  enableHourlyChimeSound: true
 };
 
 let petState = {};
@@ -89,6 +97,7 @@ if (!petState.settings) {
 }
 
 const els = {
+  theme: document.getElementById('setting-theme'),
   petScale: document.getElementById('setting-petScale'),
   enablePetShadow: document.getElementById('setting-enablePetShadow'),
   enableSpriteAnim: document.getElementById('setting-enableSpriteAnim'),
@@ -124,6 +133,8 @@ const els = {
   highTierModel: document.getElementById('setting-highTierModel'),
   highTierSandbox: document.getElementById('setting-highTierSandbox'),
   highTierWorkdir: document.getElementById('setting-highTierWorkdir'),
+  highTierBinaryPath: document.getElementById('setting-highTierBinaryPath'),
+  highTierBinaryHint: document.getElementById('high-tier-binary-hint'),
   highTierRecentWorkdirsList: document.getElementById('high-tier-recent-workdirs-list'),
   highTierOptionsGroup: document.getElementById('high-tier-options-group'),
   highTierDetectBadge: document.getElementById('high-tier-detect-badge'),
@@ -137,8 +148,13 @@ const els = {
   enableClipboard: document.getElementById('setting-enableClipboard'),
   enableClipboardSmartWatch: document.getElementById('setting-enableClipboardSmartWatch'),
   enableAlarmStalking: document.getElementById('setting-enableAlarmStalking'),
+  enableAlarmScreenJump: document.getElementById('setting-enableAlarmScreenJump'),
   alarmStalkingDelay: document.getElementById('setting-alarmStalkingDelay'),
-  enableAlarmSound: document.getElementById('setting-enableAlarmSound')
+  enableAlarmSound: document.getElementById('setting-enableAlarmSound'),
+  soundVolume: document.getElementById('setting-soundVolume'),
+  soundOptionsGroup: document.getElementById('sound-options-group'),
+  enableHourlyChime: document.getElementById('setting-enableHourlyChime'),
+  enableHourlyChimeSound: document.getElementById('setting-enableHourlyChimeSound')
 };
 
 const vals = {
@@ -146,7 +162,8 @@ const vals = {
   animSpeed: document.getElementById('val-anim-speed'),
   wanderSpeed: document.getElementById('val-wander-speed'),
   chatWidth: document.getElementById('val-chat-width'),
-  chatHeight: document.getElementById('val-chat-height')
+  chatHeight: document.getElementById('val-chat-height'),
+  soundVolume: document.getElementById('val-sound-volume')
 };
 
 function getDetectedDisplaySize() {
@@ -327,9 +344,19 @@ function applyProviderUI(providerId, { loadSavedValues = true } = {}) {
   }
 }
 
+function updateThemePickerUI(themeId) {
+  const resolved = resolveThemeId(themeId);
+  if (els.theme) els.theme.value = resolved;
+  document.documentElement.setAttribute('data-theme', resolved);
+  document.querySelectorAll('#theme-picker-grid .theme-card').forEach((card) => {
+    card.classList.toggle('active', card.getAttribute('data-theme-id') === resolved);
+  });
+}
+
 // 2. 初始化介面
 function initUI() {
   const s = petState.settings;
+  updateThemePickerUI(s.theme ?? defaultSettings.theme);
   if (els.petScale) els.petScale.value = s.petScale ?? defaultSettings.petScale;
   if (els.enablePetShadow) {
     els.enablePetShadow.checked = s.enablePetShadow !== undefined ? Boolean(s.enablePetShadow) : defaultSettings.enablePetShadow;
@@ -371,6 +398,13 @@ function initUI() {
   if (els.highTierWorkdir) {
     els.highTierWorkdir.value = s.highTierWorkdir || defaultSettings.highTierWorkdir;
   }
+  workingBinaryPaths = (s.highTierBinaryPaths && typeof s.highTierBinaryPaths === 'object')
+    ? { ...s.highTierBinaryPaths }
+    : {};
+  if (els.highTierBinaryPath) {
+    const activeAgent = els.highTierAgent ? els.highTierAgent.value : defaultSettings.highTierAgent;
+    els.highTierBinaryPath.value = workingBinaryPaths[activeAgent] || '';
+  }
   workingRecentWorkdirs = Array.isArray(s.highTierRecentWorkdirs)
     ? [...new Set(s.highTierRecentWorkdirs.map((d) => String(d || '').trim()).filter(Boolean))].slice(0, 5)
     : [];
@@ -380,7 +414,12 @@ function initUI() {
   renderRecentWorkdirsList();
   renderHighTierDetectBadge();
   updateHighTierOptionsUI();
-  refreshDetectedCliAgents();
+  // 僅於尚未快取偵測結果時在背景執行，避免重複開啟設定視窗時狀態徽章閃爍
+  if (!cachedCliDetection) {
+    setTimeout(() => {
+      refreshDetectedCliAgents();
+    }, 60);
+  }
   if (els.showStatusBars) {
     els.showStatusBars.checked = s.showStatusBars !== undefined ? Boolean(s.showStatusBars) : defaultSettings.showStatusBars;
   }
@@ -475,8 +514,22 @@ function initUI() {
   els.enableClipboard.checked = s.enableClipboard !== undefined ? Boolean(s.enableClipboard) : defaultSettings.enableClipboard;
   els.enableClipboardSmartWatch.checked = s.enableClipboardSmartWatch !== undefined ? Boolean(s.enableClipboardSmartWatch) : defaultSettings.enableClipboardSmartWatch;
   els.enableAlarmStalking.checked = s.enableAlarmStalking !== undefined ? Boolean(s.enableAlarmStalking) : defaultSettings.enableAlarmStalking;
+  if (els.enableAlarmScreenJump) {
+    els.enableAlarmScreenJump.checked = s.enableAlarmScreenJump !== undefined ? Boolean(s.enableAlarmScreenJump) : defaultSettings.enableAlarmScreenJump;
+  }
   els.alarmStalkingDelay.value = s.alarmStalkingDelay ?? defaultSettings.alarmStalkingDelay;
   els.enableAlarmSound.checked = s.enableAlarmSound !== undefined ? Boolean(s.enableAlarmSound) : defaultSettings.enableAlarmSound;
+  if (els.soundVolume) {
+    els.soundVolume.value = s.soundVolume !== undefined ? Number(s.soundVolume) : defaultSettings.soundVolume;
+  }
+  if (els.enableHourlyChime) {
+    els.enableHourlyChime.checked = s.enableHourlyChime !== undefined ? Boolean(s.enableHourlyChime) : defaultSettings.enableHourlyChime;
+  }
+  if (els.enableHourlyChimeSound) {
+    els.enableHourlyChimeSound.checked = s.enableHourlyChimeSound !== undefined ? Boolean(s.enableHourlyChimeSound) : defaultSettings.enableHourlyChimeSound;
+  }
+  updateAlarmStalkingOptionsUI();
+  updateSoundOptionsUI();
   
   if (els.aiPersonality.value === 'custom') {
     document.getElementById('custom-personality-group').style.display = 'block';
@@ -1316,6 +1369,7 @@ function updateWanderOptionsUI() {
 
 let cachedCliDetection = null;
 let workingRecentWorkdirs = [];
+let workingBinaryPaths = {};
 
 function getWorkdirShortName(dirPath) {
   const clean = String(dirPath || '').trim().replace(/[\\/]+$/, '');
@@ -1424,16 +1478,26 @@ function renderHighTierDetectBadge() {
   if (!info) {
     els.highTierDetectBadge.textContent = '偵測中...';
     els.highTierDetectBadge.className = 'quota-badge safe';
+    if (els.highTierBinaryHint) els.highTierBinaryHint.textContent = '';
     return;
   }
   if (info.available) {
-    els.highTierDetectBadge.textContent = `✅ 已偵測 ${info.command}`;
+    const srcText = info.sourceLabel ? `（${info.sourceLabel}）` : '';
+    els.highTierDetectBadge.textContent = `✅ 已偵測 ${info.command}${srcText}`;
     els.highTierDetectBadge.className = 'quota-badge safe';
     els.highTierDetectBadge.title = info.binaryPath || '';
+    if (els.highTierBinaryHint) {
+      els.highTierBinaryHint.style.color = '#0f766e';
+      els.highTierBinaryHint.textContent = info.binaryPath ? `目前使用：${info.binaryPath}` : '';
+    }
   } else {
     els.highTierDetectBadge.textContent = `⚠️ 未安裝 ${info.command}`;
     els.highTierDetectBadge.className = 'quota-badge warning';
-    els.highTierDetectBadge.title = info.installHint || '';
+    els.highTierDetectBadge.title = info.warning || info.installHint || '';
+    if (els.highTierBinaryHint) {
+      els.highTierBinaryHint.style.color = '#b45309';
+      els.highTierBinaryHint.textContent = info.warning || '未自動偵測到執行檔，可依下方引導安裝，或直接點「📂 瀏覽」手動指定執行檔。';
+    }
     const guideEl = document.getElementById('cli-install-guide');
     if (guideEl) guideEl.open = true;
   }
@@ -1442,7 +1506,9 @@ function renderHighTierDetectBadge() {
 async function refreshDetectedCliAgents() {
   if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
   try {
-    cachedCliDetection = await ipcRenderer.invoke('cli-agent-detect');
+    cachedCliDetection = await ipcRenderer.invoke('cli-agent-detect', {
+      highTierBinaryPaths: { ...workingBinaryPaths }
+    });
     renderHighTierDetectBadge();
   } catch (_) {
     if (els.highTierDetectBadge) {
@@ -1457,6 +1523,9 @@ function updateHighTierOptionsUI() {
     els.highTierOptionsGroup.style.opacity = enabled ? '1' : '0.5';
   }
   if (els.highTierAgent) els.highTierAgent.disabled = !enabled;
+  if (els.highTierBinaryPath) els.highTierBinaryPath.disabled = !enabled;
+  const pickBinBtn = document.getElementById('btn-pick-high-tier-binary');
+  if (pickBinBtn) pickBinBtn.disabled = !enabled;
   if (els.highTierEffort) els.highTierEffort.disabled = !enabled;
   if (els.highTierModel) els.highTierModel.disabled = !enabled;
   if (els.highTierSandbox) els.highTierSandbox.disabled = !enabled;
@@ -1469,12 +1538,14 @@ function updateLabels() {
   if (vals.wanderSpeed && els.wanderSpeed) vals.wanderSpeed.innerText = formatWanderSpeedLabel(els.wanderSpeed.value);
   if (vals.chatWidth && els.chatWidth) vals.chatWidth.innerText = els.chatWidth.value + 'px';
   if (vals.chatHeight && els.chatHeight) vals.chatHeight.innerText = els.chatHeight.value + 'px';
+  if (vals.soundVolume && els.soundVolume) vals.soundVolume.innerText = els.soundVolume.value + '%';
 }
 
 function checkDirty() {
   const s = petState.settings;
   const current = getFormValues();
   const hasChanged = (
+    current.theme !== resolveThemeId(s.theme ?? defaultSettings.theme) ||
     current.petScale !== (s.petScale ?? defaultSettings.petScale) ||
     current.enablePetShadow !== (s.enablePetShadow ?? defaultSettings.enablePetShadow) ||
     current.enableSpriteAnim !== (s.enableSpriteAnim ?? defaultSettings.enableSpriteAnim) ||
@@ -1511,6 +1582,7 @@ function checkDirty() {
     current.highTierSandbox !== (s.highTierSandbox ?? defaultSettings.highTierSandbox) ||
     current.highTierWorkdir !== (s.highTierWorkdir ?? defaultSettings.highTierWorkdir) ||
     JSON.stringify(current.highTierRecentWorkdirs) !== JSON.stringify(Array.isArray(s.highTierRecentWorkdirs) ? s.highTierRecentWorkdirs : defaultSettings.highTierRecentWorkdirs) ||
+    JSON.stringify(current.highTierBinaryPaths) !== JSON.stringify((s.highTierBinaryPaths && typeof s.highTierBinaryPaths === 'object') ? s.highTierBinaryPaths : defaultSettings.highTierBinaryPaths) ||
     current.aiScenario !== (s.aiScenario ?? defaultSettings.aiScenario) ||
     current.aiCustomScenario !== (s.aiCustomScenario ?? defaultSettings.aiCustomScenario) ||
     current.aiPersonality !== (s.aiPersonality ?? defaultSettings.aiPersonality) ||
@@ -1520,8 +1592,12 @@ function checkDirty() {
     current.enableClipboard !== (s.enableClipboard ?? defaultSettings.enableClipboard) ||
     current.enableClipboardSmartWatch !== (s.enableClipboardSmartWatch ?? defaultSettings.enableClipboardSmartWatch) ||
     current.enableAlarmStalking !== (s.enableAlarmStalking ?? defaultSettings.enableAlarmStalking) ||
+    current.enableAlarmScreenJump !== (s.enableAlarmScreenJump ?? defaultSettings.enableAlarmScreenJump) ||
     current.alarmStalkingDelay !== (s.alarmStalkingDelay ?? defaultSettings.alarmStalkingDelay) ||
-    current.enableAlarmSound !== (s.enableAlarmSound ?? defaultSettings.enableAlarmSound)
+    current.enableAlarmSound !== (s.enableAlarmSound ?? defaultSettings.enableAlarmSound) ||
+    current.soundVolume !== (s.soundVolume ?? defaultSettings.soundVolume) ||
+    current.enableHourlyChime !== (s.enableHourlyChime ?? defaultSettings.enableHourlyChime) ||
+    current.enableHourlyChimeSound !== (s.enableHourlyChimeSound ?? defaultSettings.enableHourlyChimeSound)
   );
   setDirty(hasChanged);
 }
@@ -1538,6 +1614,7 @@ function getFormValues() {
   const providerId = getActiveProviderId();
   snapshotCurrentProviderInputs(providerId);
   return {
+    theme: els.theme ? resolveThemeId(els.theme.value) : defaultSettings.theme,
     petScale: els.petScale ? parseInt(els.petScale.value, 10) : defaultSettings.petScale,
     enablePetShadow: els.enablePetShadow ? Boolean(els.enablePetShadow.checked) : defaultSettings.enablePetShadow,
     enableSpriteAnim: els.enableSpriteAnim ? Boolean(els.enableSpriteAnim.checked) : defaultSettings.enableSpriteAnim,
@@ -1573,6 +1650,7 @@ function getFormValues() {
     highTierSandbox: els.highTierSandbox ? els.highTierSandbox.value : defaultSettings.highTierSandbox,
     highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : defaultSettings.highTierWorkdir,
     highTierRecentWorkdirs: [...workingRecentWorkdirs],
+    highTierBinaryPaths: { ...workingBinaryPaths },
     aiScenario: els.aiScenario ? els.aiScenario.value : 'general',
     aiCustomScenario: els.aiCustomScenario ? els.aiCustomScenario.value.trim() : '',
     aiPersonality: els.aiPersonality.value,
@@ -1582,8 +1660,12 @@ function getFormValues() {
     enableClipboard: Boolean(els.enableClipboard.checked),
     enableClipboardSmartWatch: Boolean(els.enableClipboardSmartWatch.checked),
     enableAlarmStalking: Boolean(els.enableAlarmStalking.checked),
+    enableAlarmScreenJump: els.enableAlarmScreenJump ? Boolean(els.enableAlarmScreenJump.checked) : defaultSettings.enableAlarmScreenJump,
     alarmStalkingDelay: parseInt(els.alarmStalkingDelay.value, 10) || 15,
-    enableAlarmSound: Boolean(els.enableAlarmSound.checked)
+    enableAlarmSound: Boolean(els.enableAlarmSound.checked),
+    soundVolume: els.soundVolume ? parseInt(els.soundVolume.value, 10) : defaultSettings.soundVolume,
+    enableHourlyChime: els.enableHourlyChime ? Boolean(els.enableHourlyChime.checked) : defaultSettings.enableHourlyChime,
+    enableHourlyChimeSound: els.enableHourlyChimeSound ? Boolean(els.enableHourlyChimeSound.checked) : defaultSettings.enableHourlyChimeSound
   };
 }
 
@@ -1764,14 +1846,79 @@ els.enableClipboardSmartWatch.addEventListener('change', () => {
   previewBroadcast();
 });
 
+function updateAlarmStalkingOptionsUI() {
+  const enabled = els.enableAlarmStalking ? Boolean(els.enableAlarmStalking.checked) : true;
+  const screenJumpGroup = document.getElementById('group-alarm-screen-jump');
+  const delayGroup = document.getElementById('group-alarm-stalking-delay');
+  if (screenJumpGroup) screenJumpGroup.style.opacity = enabled ? '1' : '0.5';
+  if (delayGroup) delayGroup.style.opacity = enabled ? '1' : '0.5';
+  if (els.enableAlarmScreenJump) els.enableAlarmScreenJump.disabled = !enabled;
+  if (els.alarmStalkingDelay) els.alarmStalkingDelay.disabled = !enabled;
+}
+
 els.enableAlarmStalking.addEventListener('change', () => {
+  updateAlarmStalkingOptionsUI();
   checkDirty();
   previewBroadcast();
 });
 
-els.enableAlarmSound.addEventListener('change', () => {
+els.enableAlarmScreenJump?.addEventListener('change', () => {
   checkDirty();
   previewBroadcast();
+});
+
+els.enableHourlyChime?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+document.querySelectorAll('#theme-picker-grid .theme-card').forEach((card) => {
+  card.addEventListener('click', () => {
+    const pickedTheme = resolveThemeId(card.getAttribute('data-theme-id'));
+    updateThemePickerUI(pickedTheme);
+    checkDirty();
+    previewBroadcast();
+  });
+});
+
+function updateSoundOptionsUI() {
+  const enabled = els.enableAlarmSound ? Boolean(els.enableAlarmSound.checked) : true;
+  if (els.soundOptionsGroup) {
+    els.soundOptionsGroup.style.opacity = enabled ? '1' : '0.5';
+  }
+  if (els.soundVolume) els.soundVolume.disabled = !enabled;
+  if (els.enableHourlyChimeSound) els.enableHourlyChimeSound.disabled = !enabled;
+  const btnTestAlarm = document.getElementById('btn-test-alarm-sound');
+  const btnTestChime = document.getElementById('btn-test-chime-sound');
+  if (btnTestAlarm) btnTestAlarm.disabled = !enabled;
+  if (btnTestChime) btnTestChime.disabled = !enabled;
+}
+
+els.enableAlarmSound.addEventListener('change', () => {
+  updateSoundOptionsUI();
+  checkDirty();
+  previewBroadcast();
+});
+
+els.soundVolume?.addEventListener('input', () => {
+  updateLabels();
+  checkDirty();
+  previewBroadcast();
+});
+
+els.enableHourlyChimeSound?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+document.getElementById('btn-test-alarm-sound')?.addEventListener('click', () => {
+  const vol = els.soundVolume ? parseInt(els.soundVolume.value, 10) : DEFAULT_SOUND_VOLUME;
+  playAlarmChirp(0.25, vol);
+});
+
+document.getElementById('btn-test-chime-sound')?.addEventListener('click', () => {
+  const vol = els.soundVolume ? parseInt(els.soundVolume.value, 10) : DEFAULT_SOUND_VOLUME;
+  playHourlyChime(0.18, vol);
 });
 
 els.chatAutoHideSeconds?.addEventListener('change', () => {
@@ -1913,9 +2060,42 @@ els.enableHighTierAgent?.addEventListener('change', () => {
 });
 
 els.highTierAgent?.addEventListener('change', () => {
+  const activeAgent = els.highTierAgent.value || 'codex';
+  if (els.highTierBinaryPath) {
+    els.highTierBinaryPath.value = workingBinaryPaths[activeAgent] || '';
+  }
   renderHighTierDetectBadge();
   checkDirty();
   previewBroadcast();
+});
+
+els.highTierBinaryPath?.addEventListener('input', () => {
+  const activeAgent = els.highTierAgent ? els.highTierAgent.value : 'codex';
+  const val = els.highTierBinaryPath.value.trim();
+  if (val) {
+    workingBinaryPaths[activeAgent] = val;
+  } else {
+    delete workingBinaryPaths[activeAgent];
+  }
+  checkDirty();
+  previewBroadcast();
+});
+
+els.highTierBinaryPath?.addEventListener('blur', () => {
+  refreshDetectedCliAgents();
+});
+
+document.getElementById('btn-pick-high-tier-binary')?.addEventListener('click', async () => {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  const picked = await ipcRenderer.invoke('cli-agent-pick-binary');
+  if (picked && els.highTierBinaryPath) {
+    const activeAgent = els.highTierAgent ? els.highTierAgent.value : 'codex';
+    els.highTierBinaryPath.value = picked;
+    workingBinaryPaths[activeAgent] = picked;
+    checkDirty();
+    previewBroadcast();
+    refreshDetectedCliAgents();
+  }
 });
 
 els.highTierEffort?.addEventListener('change', () => {
@@ -1997,7 +2177,8 @@ document.getElementById('btn-test-cli-agent')?.addEventListener('click', async (
     const res = await ipcRenderer.invoke('cli-agent-test', {
       highTierAgent: els.highTierAgent ? els.highTierAgent.value : 'codex',
       highTierModel: els.highTierModel ? els.highTierModel.value.trim() : '',
-      highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : ''
+      highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : '',
+      highTierBinaryPaths: { ...workingBinaryPaths }
     });
     if (statusEl) {
       if (res && res.ok) {
@@ -2185,6 +2366,24 @@ btnModalDiscard.addEventListener('click', () => {
 
 btnModalCancel.addEventListener('click', () => {
   confirmModal.style.display = 'none';
+});
+
+ipcRenderer.on('reload-data', () => {
+  pendingClose = false;
+  if (confirmModal) confirmModal.style.display = 'none';
+  try {
+    if (fs.existsSync(statePath)) {
+      const savedState = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+      if (savedState && typeof savedState === 'object') {
+        petState = savedState;
+        if (!petState.settings) petState.settings = { ...defaultSettings };
+        if (petState.settings.summonShortcut) {
+          petState.settings.summonShortcut = petState.settings.summonShortcut.replace(/CommandOrControl/g, 'Ctrl');
+        }
+      }
+    }
+  } catch (_) {}
+  initUI();
 });
 
 initUI();

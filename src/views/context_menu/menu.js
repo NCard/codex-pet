@@ -41,18 +41,23 @@ window.addEventListener('DOMContentLoaded', () => {
     ipcRenderer.send('menu-item-clicked', item.dataset.action);
   });
 
-  // 失焦時關閉
-  window.addEventListener('blur', () => {
-    ipcRenderer.send('menu-item-clicked', 'cancel');
+  // 接收重置選單狀態指令（隱藏時背景收合子選單，下次開啟零閃爍）
+  ipcRenderer.on('reset-menu', () => {
+    clearTimeout(hideTimer);
+    trigger.classList.remove('active');
+    sidePanel.classList.remove('visible');
   });
 
-  // 接收重置選單動畫的指令
-  ipcRenderer.on('reset-menu', () => {
-    const root = document.getElementById('menu-root');
-    if (root) {
-      root.style.animation = 'none';
-      void root.offsetWidth; // 強制瀏覽器重繪 (Trigger reflow)
-      root.style.animation = null; // 恢復 CSS 中定義的 animation
+  // 同步陪伴模式顯示文字（日常陪伴 <-> 專注陪伴）
+  const companionItem = document.getElementById('menu-companion-mode');
+  ipcRenderer.on('companion-mode-sync', (_event, mode) => {
+    if (!companionItem) return;
+    if (mode === 'focus') {
+      companionItem.textContent = '☀️ 切回日常陪伴';
+      companionItem.classList.add('active');
+    } else {
+      companionItem.textContent = '🎯 進入專注陪伴';
+      companionItem.classList.remove('active');
     }
   });
 });

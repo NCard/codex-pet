@@ -4,10 +4,12 @@
   <meta charset="UTF-8">
   <title>menu</title>
   <link rel="stylesheet" href="../common/theme.css">
+  <script src="../common/theme_loader.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {
-      background: transparent;
+      background: transparent !important;
+      background-image: none !important;
       overflow: hidden;
       width: max-content;
       height: max-content;
@@ -24,15 +26,12 @@
     .card {
       display: inline-flex;
       flex-direction: column;
-      background-color: #fbfdf8;
-      background-image:
-        radial-gradient(circle at 100% 0%, rgba(139, 195, 74, 0.25) 0%, transparent 65%),
-        radial-gradient(circle at 0% 100%, rgba(174, 213, 129, 0.15) 0%, transparent 60%),
-        linear-gradient(145deg, #fbfdf8 0%, #f4f9ed 100%);
-      border: 1.5px solid #aed581;
+      background-color: var(--theme-bg-color, #fbfdf8);
+      background-image: var(--theme-menu-bg, linear-gradient(145deg, #fbfdf8 0%, #f4f9ed 100%));
+      border: 1.5px solid var(--theme-menu-border, #aed581);
       border-radius: 14px;
       padding: 8px;
-      box-shadow: 0 10px 30px rgba(46, 125, 50, 0.15), 0 2px 8px rgba(0, 0, 0, 0.06);
+      box-shadow: var(--theme-shadow-card, 0 10px 30px rgba(46, 125, 50, 0.15));
       gap: 2px;
       user-select: none;
       font-family: var(--theme-font-main);
@@ -40,7 +39,6 @@
 
     #menu-root {
       min-width: 170px;
-      animation: menuFadeIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
       transform-origin: top left;
     }
 
@@ -67,20 +65,20 @@
       font-size: 13px;
       font-weight: bold;
       white-space: nowrap;
-      color: #37474f;
+      color: var(--theme-text-body, #37474f);
       text-align: left;
       transition: background 0.15s, color 0.15s, transform 0.15s;
       display: flex;
       align-items: center;
     }
     .menu-item:hover {
-      background: #e8f5e9;
-      color: #2e7d32;
+      background: var(--theme-menu-hover-bg, #e8f5e9);
+      color: var(--theme-menu-hover-text, #2e7d32);
       transform: translateX(3px);
     }
     .menu-item.active {
-      background: #e8f5e9;
-      color: #2e7d32;
+      background: var(--theme-menu-hover-bg, #e8f5e9);
+      color: var(--theme-menu-hover-text, #2e7d32);
     }
     .menu-item.danger:hover {
       background: #ffebee;
@@ -89,7 +87,7 @@
 
     .menu-separator {
       height: 1px;
-      background: rgba(197, 225, 165, 0.5);
+      background: var(--theme-menu-sep, rgba(197, 225, 165, 0.5));
       margin: 3px 4px;
     }
 
@@ -151,6 +149,7 @@
       <div class="menu-item" data-action="todo">📋 待辦事項</div>
       <div class="menu-item" data-action="alarm">⏰ 鬧鐘排程</div>
       <div class="menu-item" data-action="history">📜 歷史對話</div>
+      <div class="menu-item" id="menu-companion-mode" data-action="toggle-focus">🎯 專注陪伴</div>
 
       <div class="menu-separator"></div>
 
@@ -163,8 +162,8 @@
 
       <div class="menu-group-title">— 系統設定 —</div>
       <div class="menu-item" data-action="outfit">🎩 換裝衣櫥</div>
-      <div class="menu-item" data-action="settings">⚙️ 設定</div>
       <div class="menu-item" data-action="guide">📖 導覽與功能</div>
+      <div class="menu-item" data-action="settings">⚙️ 設定</div>
 
       <div class="menu-separator"></div>
 

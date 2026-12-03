@@ -242,6 +242,8 @@ ipcRenderer.on('update-settings', (event, newSettings) => {
   if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
   if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
   if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
+  if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
+  if (typeof companionModeController !== 'undefined' && companionModeController && typeof companionModeController.refreshFromSettings === 'function') companionModeController.refreshFromSettings();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 
@@ -253,6 +255,8 @@ ipcRenderer.on('preview-settings', (event, newSettings) => {
   if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
   if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
   if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
+  if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
+  if (typeof companionModeController !== 'undefined' && companionModeController && typeof companionModeController.refreshFromSettings === 'function') companionModeController.refreshFromSettings();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 
@@ -382,20 +386,26 @@ window.addEventListener('mousemove', resetIdle);
 window.addEventListener('mousedown', resetIdle);
 window.addEventListener('keydown', resetIdle);
 
+const { defaultScheduler: petScheduler } = require('../../utils/scheduler');
+
 // 閒置檢查計時器 (每秒執行)
-setInterval(() => {
-  idleTime++;
-  // 如果 60 秒沒有互動，就進入一體化毛絨小窩睡覺
-  if (idleTime > 60 && currentAction === 'idle' && !kiwi.classList.contains('sleeping') && !isWorking && !physics.getIsDragging()) {
-    currentAction = 'sleeping'; // 進入睡覺狀態
-    kiwi.classList.add('sleeping');
-    const zzz = document.getElementById('kiwi-zzz');
-    if (zzz) zzz.style.display = 'block';
-    document.getElementById('kiwi-img').src = '../../../assets/images/kiwi_sleep.png';
-    if (typeof outfitContainer !== 'undefined' && outfitContainer) outfitContainer.style.display = 'none';
-    if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
-  }
-}, 1000);
+petScheduler.register(
+  'pet:idle-sleep-check',
+  () => {
+    idleTime++;
+    // 如果 60 秒沒有互動，就進入一體化毛絨小窩睡覺
+    if (idleTime > 60 && currentAction === 'idle' && !kiwi.classList.contains('sleeping') && !isWorking && !physics.getIsDragging()) {
+      currentAction = 'sleeping'; // 進入睡覺狀態
+      kiwi.classList.add('sleeping');
+      const zzz = document.getElementById('kiwi-zzz');
+      if (zzz) zzz.style.display = 'block';
+      document.getElementById('kiwi-img').src = '../../../assets/images/kiwi_sleep.png';
+      if (typeof outfitContainer !== 'undefined' && outfitContainer) outfitContainer.style.display = 'none';
+      if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
+    }
+  },
+  { intervalMs: 1000, description: '閒置 60 秒自動入睡檢查' }
+);
 
 
 
@@ -420,8 +430,10 @@ let latestCpuUsage = 0;
 let lastStatDecayAt = Date.now();
 const STAT_DECAY_INTERVAL_MS = 3 * 60 * 1000; // 每 3 分鐘才扣 1 點飢餓與心情（100→20 約 4 小時）
 
-setInterval(() => {
-  const currentCpu = os.cpus();
+petScheduler.register(
+  'pet:cpu-and-stat-decay',
+  () => {
+    const currentCpu = os.cpus();
   let idle = 0, total = 0;
   for (let i = 0; i < currentCpu.length; i++) {
     for (let type in currentCpu[i].times) {
@@ -440,7 +452,10 @@ setInterval(() => {
     lastStatDecayAt = now;
     if (hungerEnabled) {
       const prevHunger = typeof petState.hunger === 'number' ? petState.hunger : 100;
-      petState.mood = Math.max(0, petState.mood - 1);
+      const prevMood = typeof petState.mood === 'number' ? petState.mood : 100;
+      const hpDecay = statusHudModule.rollStatDecayAmount();
+      const mpDecay = statusHudModule.rollStatDecayAmount();
+      petState.mood = Math.max(0, prevMood - mpDecay);
 
       if (prevHunger <= 1) {
         petState.hunger = 1;
@@ -462,7 +477,7 @@ setInterval(() => {
           savePetState();
         }
       } else {
-        petState.hunger = Math.max(1, prevHunger - 1);
+        petState.hunger = Math.max(1, prevHunger - hpDecay);
         savePetState();
       }
     }
@@ -473,7 +488,13 @@ setInterval(() => {
 
   // 由 sprite_animator 統一管理疲勞／高 CPU 間歇流汗節奏、對話保護期與 .kiwi-tired 視覺狀態
   if (spriteAnimatorRef) spriteAnimatorRef.tick(false);
-}, 10000);
+  },
+  { intervalMs: 10000, description: 'CPU 負載取樣與每 3 分鐘 HP/MP 隨機衰減' }
+);
+
+window.addEventListener('beforeunload', () => {
+  petScheduler.stopAll();
+});
 
 // 強制切換一次穿透狀態，打破 Electron 內部快取，修復 Windows 熱重載失效的 Bug
 ipcRenderer.send('set-ignore-mouse-events', false);
@@ -611,6 +632,50 @@ ipcRenderer.on('preview-pet-pose', (_event, poseKey) => {
   spriteAnimatorRef.triggerPosePreview(poseKey, duration);
 });
 
+ipcRenderer.on('outfit-preview-action', (_event, payload = {}) => {
+  if (!payload || typeof payload !== 'object') return;
+  const character = document.getElementById('kiwi-character');
+  const kiwiWrapper = document.getElementById('kiwi-wrapper');
+  if (payload.action !== undefined && spriteAnimatorRef && typeof spriteAnimatorRef.setActionLoopPreview === 'function') {
+    const nextAction = payload.action && payload.action !== 'idle' ? payload.action : null;
+    if (outfitController && typeof outfitController.setActionPreviewing === 'function') {
+      outfitController.setActionPreviewing(Boolean(nextAction));
+    }
+    spriteAnimatorRef.setActionLoopPreview(nextAction);
+    if (kiwi) {
+      // 待機模式保持靜止方便拖曳飾品；播放動態循環時恢復自然律動
+      kiwi.style.animation = nextAction ? '' : 'none';
+      kiwi.classList.toggle('walking', nextAction === 'walking');
+    }
+    if (character) {
+      character.classList.toggle('kiwi-pecking', nextAction === 'eating');
+    }
+  }
+  if (payload.flip !== undefined && kiwiWrapper) {
+    const dir = Number(payload.flip) < 0 ? -1 : 1;
+    kiwiWrapper.style.setProperty('--flip', dir);
+  }
+});
+
+ipcRenderer.on('outfit-closed', () => {
+  const character = document.getElementById('kiwi-character');
+  if (wandering && typeof wandering.setOutfitPaused === 'function') {
+    wandering.setOutfitPaused(false);
+  }
+  if (outfitController && typeof outfitController.setActionPreviewing === 'function') {
+    outfitController.setActionPreviewing(false);
+  }
+  if (spriteAnimatorRef && typeof spriteAnimatorRef.setActionLoopPreview === 'function') {
+    spriteAnimatorRef.setActionLoopPreview(null);
+  }
+  if (kiwi) {
+    kiwi.classList.remove('walking');
+  }
+  if (character) {
+    character.classList.remove('kiwi-pecking');
+  }
+});
+
 // 💭 啟動 Wiki Wiki 自言自語模組
 const monologueModule = require('./modules/monologue');
 const monologueController = monologueModule.init({
@@ -721,7 +786,12 @@ menus.init({
   kiwi, customMenu, ipcRenderer, petState, savePetState,
   getCurrentAction: () => currentAction, setCurrentAction: (act) => currentAction = act,
   showTempBubble, kiwiAccessory, getIsWorking: () => isWorking,
-  setOutfitEditMode: (v) => outfit.setOutfitEditMode(v),
+  setOutfitEditMode: (v) => {
+    outfit.setOutfitEditMode(v);
+    if (wandering && typeof wandering.setOutfitPaused === 'function') {
+      wandering.setOutfitPaused(Boolean(v));
+    }
+  },
   setIgnoreWakeup: (v) => ignoreWakeup = v,
   elements: {
     menuTodo, menuFeed, menuPet, menuOutfit, menuSettings,
@@ -752,14 +822,56 @@ alarmModule.init({
   setSnoozing: (v) => wandering.setSnoozing(v)
 });
 
+const hourlyChimeModule = require('./modules/hourly_chime');
+hourlyChimeModule.init({
+  getPetState: () => petState,
+  getCurrentAction: () => currentAction,
+  getIsWorking: () => isWorking,
+  getIsAlarmActive,
+  laser,
+  chatInput,
+  kiwi,
+  showTempBubble
+});
+
+const companionModeModule = require('./modules/companion_mode');
+const companionModeController = companionModeModule.init({
+  getPetState: () => petState,
+  savePetState,
+  wandering,
+  monologue: monologueController,
+  kiwiAccessory,
+  showTempBubble,
+  getIsAlarmActive,
+  onModeChange: (mode) => {
+    ipcRenderer.send('companion-mode-updated', mode);
+  }
+});
+window.__companionModeController = companionModeController;
+
 // 所有模組初始化完成，通知 main.js 關閉 Splash 並顯示主視窗
 ipcRenderer.send('app-ready');
+
+ipcRenderer.on('context-menu-visibility', (_event, visible) => {
+  if (wandering && typeof wandering.setMenuPaused === 'function') {
+    wandering.setMenuPaused(Boolean(visible));
+  }
+});
+
+kiwi.addEventListener('contextmenu', () => {
+  if (wandering && typeof wandering.setMenuPaused === 'function') {
+    wandering.setMenuPaused(true);
+  }
+});
 
 ipcRenderer.on('menu-action', (event, action) => {
   switch (action) {
     case 'todo': document.getElementById('menu-todo')?.click(); break;
     case 'alarm': document.getElementById('menu-alarm')?.click(); break;
     case 'history': document.getElementById('menu-history')?.click(); break;
+    case 'toggle-focus':
+      if (companionModeController) companionModeController.toggleMode();
+      break;
     case 'feed': document.getElementById('menu-feed')?.click(); break;
     case 'pet': document.getElementById('menu-pet')?.click(); break;
     case 'sleep': document.getElementById('menu-sleep')?.click(); break;

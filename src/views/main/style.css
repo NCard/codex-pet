@@ -4,7 +4,8 @@ body, html {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: transparent; /* Makes Electron window transparent */
+  background: transparent !important; /* Makes Electron window transparent */
+  background-image: none !important;
 }
 
 .pet-container {
@@ -220,12 +221,13 @@ body, html {
 }
 
 .kiwi-tired {
-  animation: weary-breathe 4s infinite ease-in-out;
+  animation: busy-breathe 2.4s ease-in-out infinite;
+  transform-origin: 50% 90%;
 }
 
-@keyframes weary-breathe {
-  0%, 100% { transform: scale(1) translateY(0); }
-  50% { transform: scale(0.98) translateY(3px); }
+@keyframes busy-breathe {
+  0%, 100% { transform: scale(1, 1) translateY(0); }
+  50% { transform: scale(1.01, 0.99) translateY(1.5px); }
 }
 
 @keyframes peck-eat {
@@ -236,6 +238,22 @@ body, html {
 .kiwi-pecking {
   animation: peck-eat 0.72s ease-in-out infinite;
   transform-origin: 50% 90%;
+}
+
+@keyframes kiwi-sniff-probe {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(3px) rotate(2.5deg); }
+  50% { transform: translateY(0.5px) rotate(-0.5deg); }
+  75% { transform: translateY(3.5px) rotate(3deg); }
+}
+
+#kiwi-sprite-wrapper.kiwi-sniffing #kiwi-img {
+  animation: kiwi-sniff-probe 1.15s ease-in-out infinite;
+  transform-origin: 50% 90%;
+}
+
+.outfit-layer-item.outfit-dropped img {
+  filter: drop-shadow(0 3px 3px rgba(74, 48, 28, 0.34)) !important;
 }
 
 #kiwi-sprite-wrapper.kiwi-petting {
@@ -306,13 +324,13 @@ body, html {
   box-sizing: border-box;
   word-break: break-word;
   overflow-wrap: break-word;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--theme-bubble-bg, rgba(255, 255, 255, 0.96));
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1.5px solid rgba(41, 182, 246, 0.45);
+  border: 1.5px solid var(--theme-bubble-border, rgba(41, 182, 246, 0.45));
   border-radius: 16px;
   padding: 10px 14px 12px 14px;
-  color: #1e293b;
+  color: var(--theme-bubble-text, #1e293b);
   font-family: var(--theme-font-main);
   font-size: 13.5px;
   line-height: 1.6;
@@ -337,7 +355,7 @@ body, html {
 .chat-bubble-title {
   font-size: 12px;
   font-weight: 700;
-  color: #0284c7;
+  color: var(--theme-bubble-title, #0284c7);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -425,7 +443,7 @@ body, html {
   max-height: max(100px, min(var(--chat-height, 240px), calc(100vh - 395px)));
   overflow-y: auto;
   padding-right: 5px; /* 留點空間給捲軸 */
-  color: #1e293b;
+  color: var(--theme-bubble-text, #1e293b);
   word-break: break-word;
   overflow-wrap: break-word;
 }
@@ -560,9 +578,9 @@ body, html {
   box-sizing: border-box;
   padding: 8px 12px;
   border-radius: 14px;
-  border: 1.5px solid rgba(41, 182, 246, 0.45);
-  background: rgba(255, 255, 255, 0.95);
-  color: #1e293b;
+  border: 1.5px solid var(--theme-bubble-border, rgba(41, 182, 246, 0.45));
+  background: var(--theme-bubble-bg, rgba(255, 255, 255, 0.95));
+  color: var(--theme-bubble-text, #1e293b);
   outline: none;
   font-family: var(--theme-font-main);
   font-size: 13.5px;

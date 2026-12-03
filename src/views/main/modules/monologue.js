@@ -34,6 +34,7 @@ function init({
   let isHoveringBubble = false;
   let currentMonologueText = '';
   let spokenCount = 0;
+  let isFocusPaused = false;
   let isDestroyed = false;
 
   const DISPLAY_DURATION_MS = 5800;
@@ -75,7 +76,8 @@ function init({
     const settings = getSettings();
     if (!ignoreEnabled && settings.enableMonologue === false) return false;
 
-    // 嚴格互鎖：不干擾鬧鐘、番茄鐘、對話、雷射筆、拖曳、右鍵選單或剪貼簿提示
+    // 嚴格互鎖：不干擾鬧鐘、番茄鐘、專注陪伴、對話、雷射筆、拖曳、右鍵選單或剪貼簿提示
+    if (isFocusPaused && !ignoreEnabled) return false;
     if (typeof getIsAlarmActive === 'function' && getIsAlarmActive()) return false;
     if (typeof getIsWorking === 'function' && getIsWorking()) return false;
     if (typeof getIsLaserActive === 'function' && getIsLaserActive()) return false;
@@ -271,12 +273,21 @@ function init({
     });
   }
 
+  function setFocusPaused(val) {
+    isFocusPaused = Boolean(val);
+    if (isFocusPaused) {
+      hide();
+    }
+    refreshSchedule();
+  }
+
   scheduleNext();
 
   return {
     triggerNow,
     hide,
     refreshSchedule,
+    setFocusPaused,
     canShowMonologue,
     getPicker: () => picker,
     destroy: () => {

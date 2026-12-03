@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <title>Wiki Wiki 的衣櫥</title>
   <link rel="stylesheet" href="../common/theme.css">
+  <script src="../common/theme_loader.js"></script>
   <link rel="stylesheet" href="outfit.css">
 </head>
 <body>
@@ -24,6 +25,20 @@
       <input type="checkbox" id="toggle-free-stack">
       <span>自由疊加</span>
     </label>
+  </div>
+
+  <!-- 🎬 試衣動態循環試播列（即時檢驗配飾在走路／啄食／跳躍／歪頭／轉向時的貼合度） -->
+  <div class="preview-action-bar" id="preview-action-bar">
+    <span class="preview-action-label">🎬 動作試播</span>
+    <div class="preview-action-btns">
+      <button type="button" class="preview-action-btn active" data-action="idle" title="靜止待機（方便拖曳微調飾品）">🧍 待機</button>
+      <button type="button" class="preview-action-btn" data-action="walking" title="連續播放走路循環">🐾 走路</button>
+      <button type="button" class="preview-action-btn" data-action="eating" title="連續播放低頭啄食循環">🍎 啄食</button>
+      <button type="button" class="preview-action-btn" data-action="happy" title="連續播放開心跳躍循環">✨ 跳躍</button>
+      <button type="button" class="preview-action-btn" data-action="sniff" title="連續播放低頭探桌面再歪頭循環">🔍 探桌面</button>
+      <button type="button" class="preview-action-btn" data-action="curious" title="保持歪頭好奇姿勢">🧐 歪頭</button>
+    </div>
+    <button type="button" class="preview-flip-btn" id="btn-flip-direction" title="左右翻轉奇異鳥朝向，檢查兩側貼合度">🔄 轉向</button>
   </div>
 
   <!-- 精選 8 件日系繪本手繪 PNG 飾品網格 -->

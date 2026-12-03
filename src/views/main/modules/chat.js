@@ -1055,6 +1055,21 @@ function init({
           } catch (e) {
             reply = '數學太難了，Wiki Wiki 腦袋打結惹 😵‍💫';
           }
+        } else if (cmd === '/focus') {
+          const mins = parseInt(argStr, 10) || 0;
+          const ctrl = typeof window !== 'undefined' ? window.__companionModeController : null;
+          if (ctrl && typeof ctrl.setMode === 'function') {
+            ctrl.setMode('focus', { silent: true, durationMins: mins });
+          }
+          reply = mins > 0
+            ? `🎯 專注陪伴啟動（${mins} 分鐘）！我會乖乖待在原地少開口，時間到再叫你起來休息喔～⏳`
+            : '🎯 已進入「專注陪伴」模式！我會安靜待在原地陪你專心工作，想切回日常輸入 `/daily` 或從右鍵選單點一下即可～';
+        } else if (cmd === '/daily') {
+          const ctrl = typeof window !== 'undefined' ? window.__companionModeController : null;
+          if (ctrl && typeof ctrl.setMode === 'function') {
+            ctrl.setMode('daily', { silent: true });
+          }
+          reply = '☀️ 已切回「日常陪伴」模式！又可以自由散步跟聊天啦～🥝';
         } else if (cmd === '/pomodoro') {
           let mins = parseInt(argStr) || 25;
           reply = `番茄鐘啟動！Wiki Wiki 會陪你專注 ${mins} 分鐘！加油！(๑•̀ㅂ•́)و✧`;

@@ -148,6 +148,36 @@ describe('Outfit Module & Japanese Picture-Book Wardrobe Tests', () => {
     expect(hpOff.dy).toBeGreaterThan(eatHeadOff.dy);
   });
 
+  test('sniff-and-tilt comedy drop: hat drops to floor during sniff & post-sniff curious then springs back on idle, while ribbon tucks cleanly', () => {
+    mockPetState.outfits = ['🎩', '🎀', '🌸'];
+    outfitController.applyOutfitPos();
+
+    const hatEl = mockOutfitContainer.querySelector('[data-outfit="🎩"]');
+    const ribbonEl = mockOutfitContainer.querySelector('[data-outfit="🎀"]');
+    const sakuraEl = mockOutfitContainer.querySelector('[data-outfit="🌸"]');
+    const baseHat = catalog.getDefaultOutfitConfig('🎩');
+
+    // 1) Enter sniff: hat drops to floor, ribbon softly tucks (opacity 0), sakura follows head tuft
+    outfitController.setActivePose('sniff');
+    expect(hatEl.dataset.sniffDropped).toBe('1');
+    expect(hatEl.style.top).toBe(`${catalog.SNIFF_DROP_TARGETS.head.y}%`);
+    expect(ribbonEl.style.opacity).toBe('0');
+    expect(sakuraEl.style.opacity).toBe('1');
+    expect(sakuraEl.dataset.sniffDropped).toBeUndefined();
+
+    // 2) Immediately tilt head (curious): hat stays on floor ("huh?"), ribbon reappears on chest
+    outfitController.setActivePose('curious');
+    expect(hatEl.dataset.sniffDropped).toBe('1');
+    expect(hatEl.style.top).toBe(`${catalog.SNIFF_DROP_TARGETS.head.y}%`);
+    expect(ribbonEl.style.opacity).toBe('1');
+
+    // 3) Return to idle: hat springs back onto head
+    outfitController.setActivePose('idle');
+    expect(hatEl.dataset.sniffDropped).toBeUndefined();
+    expect(hatEl.style.left).toBe(`${baseHat.x}%`);
+    expect(hatEl.style.top).toBe(`${baseHat.y}%`);
+  });
+
   test('feeding refuses with full-belly dialogue when hunger >= 95 and feeds normally when hunger < 95', () => {
     document.body.innerHTML = '<div id="kiwi-character"></div>';
     const mkBtn = () => document.createElement('div');

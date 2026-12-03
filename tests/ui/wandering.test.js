@@ -147,4 +147,106 @@ describe('Wandering Toggle & Settings UI Tests', () => {
     jest.advanceTimersByTime(3000);
     expect(currentAction).toBe('moving');
   });
+
+  test('medium wanderRange strictly stays inside the current display workArea without crossing to neighbor monitor', () => {
+    const def = wandering.resolveWanderConfig({ wanderRange: 'medium' });
+    expect(def.rangePreset.stayInCurrentDisplay).toBe(true);
+    expect(def.rangePreset.longRoamChance).toBe(0);
+
+    // Secondary monitor starts at x = 1920, width = 1920; pet starts near left edge of monitor 2
+    wandering.destroy();
+    pos = { x: 1930, y: 300 };
+    movedCoords = [];
+    currentAction = 'idle';
+    wandering.init({
+      laser: { getIsLaserGameActive: () => false },
+      getCurrentAction: () => currentAction,
+      setCurrentAction: (a) => { currentAction = a; },
+      getPetState: () => petState,
+      kiwi,
+      getIsWorking: () => false,
+      chatBubble: { style: { display: 'none' } },
+      chatInput: { style: { display: 'none' } },
+      getRealWindowPos: () => ({ ...pos }),
+      getResolutionScale: () => 1,
+      ipcRenderer: {
+        send: (ch, nx, ny) => {
+          if (ch === 'window-move') movedCoords.push({ x: nx, y: ny });
+        },
+        sendSync: (ch) => {
+          if (ch === 'get-cursor-pos') {
+            return {
+              windowBounds: { x: pos.x, y: pos.y, width: 320, height: 560 },
+              windowWorkArea: { x: 1920, y: 0, width: 1920, height: 1080 }
+            };
+          }
+          return null;
+        }
+      },
+      setWindowPos: (nx, ny) => {
+        pos = { x: nx, y: ny };
+      }
+    });
+
+    // Force random = 0 so moveX tries to go strongly left (towards monitor 1)
+    randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.0);
+    jest.advanceTimersByTime(3000);
+    jest.advanceTimersByTime(3000);
+
+    expect(movedCoords.length).toBeGreaterThan(0);
+    for (const c of movedCoords) {
+      expect(c.x).toBeGreaterThanOrEqual(1920);
+      expect(c.x).toBeLessThanOrEqual(1920 + 1920 - 320);
+    }
+  });
+
+  test('setMenuPaused(true) stops active walk immediately and resumes after setMenuPaused(false)', () => {
+    randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.1);
+
+    // Start an autonomous walk
+    jest.advanceTimersByTime(3000);
+    expect(currentAction).toBe('moving');
+    expect(kiwi.classList.contains('walking')).toBe(true);
+
+    // Right-click menu opens -> immediately pauses wandering
+    wandering.setMenuPaused(true);
+    expect(currentAction).toBe('idle');
+    expect(kiwi.classList.contains('walking')).toBe(false);
+
+    // While menu stays open, no new autonomous walks start
+    const countWhileOpen = movedCoords.length;
+    jest.advanceTimersByTime(9000);
+    expect(currentAction).toBe('idle');
+    expect(movedCoords.length).toBe(countWhileOpen);
+
+    // Closing menu resumes wandering
+    wandering.setMenuPaused(false);
+    jest.advanceTimersByTime(3000);
+    expect(currentAction).toBe('moving');
+  });
+
+  test('setOutfitPaused(true) stops active walk immediately and resumes after setOutfitPaused(false)', () => {
+    randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.1);
+
+    // Start an autonomous walk
+    jest.advanceTimersByTime(3000);
+    expect(currentAction).toBe('moving');
+    expect(kiwi.classList.contains('walking')).toBe(true);
+
+    // Opening wardrobe pauses wandering immediately
+    wandering.setOutfitPaused(true);
+    expect(currentAction).toBe('idle');
+    expect(kiwi.classList.contains('walking')).toBe(false);
+
+    // While wardrobe stays open, no new autonomous walks start
+    const countWhileOpen = movedCoords.length;
+    jest.advanceTimersByTime(9000);
+    expect(currentAction).toBe('idle');
+    expect(movedCoords.length).toBe(countWhileOpen);
+
+    // Closing wardrobe resumes wandering automatically
+    wandering.setOutfitPaused(false);
+    jest.advanceTimersByTime(3000);
+    expect(currentAction).toBe('moving');
+  });
 });

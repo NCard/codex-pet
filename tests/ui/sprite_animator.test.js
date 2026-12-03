@@ -69,8 +69,9 @@ describe('Sprite Animator & Japanese Picture-Book Assets UI Tests', () => {
     jest.useRealTimers();
   });
 
-  test('all 14 sprite asset files referenced by SPRITE_ASSETS must exist on disk', () => {
+  test('all 15 sprite asset files referenced by SPRITE_ASSETS must exist on disk', () => {
     const imagesDir = path.resolve(__dirname, '../../assets/images');
+    expect(Object.keys(spriteAnimator.SPRITE_ASSETS).length).toBe(15);
     Object.values(spriteAnimator.SPRITE_ASSETS).forEach((relPath) => {
       const fileName = path.basename(relPath);
       expect(fs.existsSync(path.join(imagesDir, fileName))).toBe(true);
@@ -261,5 +262,74 @@ describe('Sprite Animator & Japanese Picture-Book Assets UI Tests', () => {
 
     jest.advanceTimersByTime(spriteAnimator.IDLE_CURIOUS_DURATION_MS + 200);
     expect(['idle', 'blink']).toContain(controller.getCurrentSpriteKey());
+  });
+
+  test('setActionLoopPreview cycles walking, eating, happy, curious loops and clears cleanly to idle', () => {
+    controller.setActionLoopPreview('eating');
+    expect(controller.getActionLoopPreview()).toBe('eating');
+    expect(controller.getCurrentState()).toBe('eating');
+    const eatFrames = new Set([controller.getCurrentSpriteKey()]);
+    for (let i = 0; i < 6; i++) {
+      jest.advanceTimersByTime(200);
+      eatFrames.add(controller.getCurrentSpriteKey());
+    }
+    expect(eatFrames.has('eating1')).toBe(true);
+    expect(eatFrames.has('eating2')).toBe(true);
+
+    controller.setActionLoopPreview('walking');
+    const walkFrames = new Set([controller.getCurrentSpriteKey()]);
+    for (let i = 0; i < 8; i++) {
+      jest.advanceTimersByTime(150);
+      walkFrames.add(controller.getCurrentSpriteKey());
+    }
+    expect(walkFrames.has('walk1')).toBe(true);
+    expect(walkFrames.has('walk2')).toBe(true);
+
+    controller.setActionLoopPreview('happy');
+    const happyFrames = new Set([controller.getCurrentSpriteKey()]);
+    for (let i = 0; i < 6; i++) {
+      jest.advanceTimersByTime(200);
+      happyFrames.add(controller.getCurrentSpriteKey());
+    }
+    expect(happyFrames.has('happy')).toBe(true);
+    expect(happyFrames.has('jump')).toBe(true);
+
+    controller.setActionLoopPreview('curious');
+    expect(controller.getCurrentSpriteKey()).toBe('curious');
+
+    controller.setActionLoopPreview('sniff');
+    expect(controller.getCurrentSpriteKey()).toBe('sniff');
+    expect(kiwiWrapper.classList.contains('kiwi-sniffing')).toBe(true);
+    jest.advanceTimersByTime(spriteAnimator.IDLE_SNIFF_PROBE_MS + 120);
+    expect(controller.getCurrentSpriteKey()).toBe('curious');
+    expect(kiwiWrapper.classList.contains('kiwi-sniffing')).toBe(false);
+
+    controller.setActionLoopPreview('idle');
+    expect(controller.getActionLoopPreview()).toBeNull();
+    expect(controller.getCurrentState()).toBe('idle');
+  });
+
+  test('plays kiwi-specific desk-sniff then curious head-tilt sequence and cancels cleanly on movement', () => {
+    const started = controller.triggerSniffSequence();
+    expect(started).toBe(true);
+    expect(controller.getCurrentSpriteKey()).toBe('sniff');
+    expect(kiwiWrapper.classList.contains('kiwi-sniffing')).toBe(true);
+
+    // Transitions from desk-sniff to curious head-tilt
+    jest.advanceTimersByTime(spriteAnimator.IDLE_SNIFF_PROBE_MS + 50);
+    expect(controller.getCurrentSpriteKey()).toBe('curious');
+    expect(kiwiWrapper.classList.contains('kiwi-sniffing')).toBe(false);
+
+    // Returns cleanly to idle after tilt
+    jest.advanceTimersByTime(spriteAnimator.IDLE_SNIFF_TILT_MS + 50);
+    expect(['idle', 'blink']).toContain(controller.getCurrentSpriteKey());
+
+    // Interrupting mid-sniff with walking immediately cancels sniff and class
+    expect(controller.triggerSniffSequence()).toBe(true);
+    expect(controller.getCurrentSpriteKey()).toBe('sniff');
+    currentAction = 'moving';
+    controller.tick(true);
+    expect(kiwiWrapper.classList.contains('kiwi-sniffing')).toBe(false);
+    expect(controller.getCurrentState()).toBe('walking');
   });
 });

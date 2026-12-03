@@ -32,15 +32,44 @@ const POSE_SLOT_OFFSETS = {
     head: { dx: -2, dy: -1, dRotate: -10 },
     face: { dx: -1, dy: -2, dRotate: -10 },
     body: { dx: 0, dy: 0, dRotate: -3 }
+  },
+  sniff: {
+    head: { dx: 20, dy: 28, dRotate: 32 },
+    face: { dx: 11, dy: 35, dRotate: 28 },
+    body: { dx: -2, dy: 16, dRotate: 18 }
   }
 };
 
-// 特定飾品於大動作幀的個別微調（例如較大型耳機於低頭吃飯時再更貼合頭頂）
+// 特定飾品於大動作幀的個別微調（例如較大型耳機於低頭吃飯時再更貼合頭頂，櫻花髮夾在探桌面時緊夾頭毛）
 const POSE_ITEM_OFFSETS = {
   eating1: {
     '🎧': { dx: 13, dy: 27, dRotate: 18 }
+  },
+  sniff: {
+    '🌸': { dx: 20, dy: 18, dRotate: 28 }
   }
 };
+
+// 探桌面（sniff）滑落小劇場：不同飾品的物理互動行為
+// - 'drop'  : 帽子／耳機／眼鏡因大幅低頭滑落到腳邊地上，抬頭歪頭時留在地上，回待機時彈回頭上
+// - 'tuck'  : 胸前領結／背包因臉壓進胸口暫時淡出藏起，抬頭歪頭時立刻浮現
+// - 'follow': 夾在頭毛上的髮夾（🌸）乖乖跟著頭頂一起低頭
+const SNIFF_DROP_TARGETS = {
+  head: { x: 84, y: 88, rotate: 26 },
+  face: { x: 88, y: 92, rotate: -16 }
+};
+
+function getSniffBehavior(outfitId, slot = null) {
+  const resolvedSlot = slot || getOutfitSlot(outfitId);
+  if (outfitId === '🌸') {
+    return { mode: 'follow' };
+  }
+  if (resolvedSlot === 'body' || outfitId === '🎀') {
+    return { mode: 'tuck' };
+  }
+  const target = SNIFF_DROP_TARGETS[resolvedSlot] || SNIFF_DROP_TARGETS.head;
+  return { mode: 'drop', ...target };
+}
 
 function getPoseSlotOffset(spriteKey, slot, outfitId = '') {
   if (outfitId && POSE_ITEM_OFFSETS[spriteKey] && POSE_ITEM_OFFSETS[spriteKey][outfitId]) {
@@ -263,6 +292,8 @@ module.exports = {
   resolveOutfitConfig,
   getOutfitSlot,
   getPoseSlotOffset,
+  getSniffBehavior,
+  SNIFF_DROP_TARGETS,
   getOutfitAssetUrl,
   applyOutfitSelection
 };

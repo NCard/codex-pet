@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <title>Wiki Wiki 設定中心</title>
   <link rel="stylesheet" href="../common/theme.css">
+  <script src="../common/theme_loader.js"></script>
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
@@ -26,20 +27,20 @@
   </div>
   
   <div class="tabs">
-    <button class="tab-btn active" data-tab="tab-general"><i class="theme-icon icon-gear"></i> AI 助手</button>
-    <button class="tab-btn" data-tab="tab-appearance"><i class="theme-icon icon-bed"></i> 外觀互動</button>
-    <button class="tab-btn" data-tab="tab-privacy"><i class="theme-icon icon-shield"></i> 隱私權限</button>
-    <button class="tab-btn" data-tab="tab-about"><i class="theme-icon icon-info"></i> 關於導覽</button>
+    <button class="tab-btn active" data-tab="tab-general">🤖 AI 助手</button>
+    <button class="tab-btn" data-tab="tab-appearance">🎨 外觀</button>
+    <button class="tab-btn" data-tab="tab-audio-reminders">🔊 音效提醒</button>
+    <button class="tab-btn" data-tab="tab-privacy">🛡️ 隱私權</button>
+    <button class="tab-btn" data-tab="tab-about">ℹ️ 關於</button>
   </div>
 
-  <!-- AI 助手設定頁籤 (模型 API、情境個性、用量配額、資料快取) -->
+  <!-- AI 助手設定頁籤 (模型 API、情境個性、用量配額) -->
   <div id="tab-general" class="tab-content active">
     <!-- 內頁膠囊小頁籤導覽列 (Sub-tabs) -->
     <div class="sub-tabs">
       <button class="sub-tab-btn active" data-subtab="subtab-model" type="button">🤖 模型 API</button>
       <button class="sub-tab-btn" data-subtab="subtab-personality" type="button">🎯 情境個性</button>
       <button class="sub-tab-btn" data-subtab="subtab-quota" type="button">📊 用量配額</button>
-      <button class="sub-tab-btn" data-subtab="subtab-data" type="button">🗄️ 資料快取</button>
     </div>
 
     <!-- 子分頁 1：模型與 API -->
@@ -170,6 +171,15 @@
             </div>
             <div id="high-tier-test-status" style="display: none; margin-top: 8px; font-size: 11.5px; padding: 6px 10px; border-radius: 6px;"></div>
 
+            <div style="margin-top: 8px;">
+              <label style="font-size: 11.5px; color: #475569;">執行檔路徑（選填，留空將自動偵測桌面版 / IDE 擴充套件 / PATH）</label>
+              <div style="display: flex; gap: 6px; margin-top: 4px; align-items: center;">
+                <input type="text" id="setting-highTierBinaryPath" placeholder="留空自動偵測（例如 Codex 桌面版、VS Code 擴充套件或系統 PATH）" style="flex: 1; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; font-family: inherit; font-size: 11.5px;">
+                <button type="button" id="btn-pick-high-tier-binary" class="btn-secondary" style="flex-shrink: 0; white-space: nowrap; padding: 6px 10px; border-radius: 5px; font-size: 12px; cursor: pointer;">📂 瀏覽</button>
+              </div>
+              <div id="high-tier-binary-hint" style="font-size: 11px; color: #64748b; margin-top: 4px; word-break: break-all;"></div>
+            </div>
+
             <details id="cli-install-guide" style="margin-top: 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px;">
               <summary id="cli-install-guide-summary" style="cursor: pointer; font-size: 12px; font-weight: 700; color: #334155; user-select: none;">
                 📖 OpenAI Codex CLI（codex）安裝與登入引導
@@ -177,7 +187,8 @@
               <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 10px; font-size: 11.5px; color: #334155; line-height: 1.55;">
                 <div id="cli-guide-codex" style="background: #ffffff; border: 1px solid #dbeafe; border-radius: 7px; padding: 8px 10px;">
                   <div style="font-weight: 700; color: #1d4ed8; margin-bottom: 4px;">🤖 OpenAI Codex CLI（codex）安裝步驟</div>
-                  <div>1. 先確認電腦已安裝 <b>Node.js 18+</b>（終端機可執行 <code>npm</code>）。</div>
+                  <div style="color: #0f766e; margin-bottom: 4px;">💡 若已安裝 <b>Codex 桌面版</b>或 <b>VS Code / Cursor Codex 擴充套件</b>，系統會優先自動偵測內建 <code>codex.exe</code>（免額外安裝）；若未抓到，亦可直接於上方「📂 瀏覽」指定執行檔。</div>
+                  <div>1. 若需獨立安裝 CLI，先確認電腦已安裝 <b>Node.js 18+</b>（終端機可執行 <code>npm</code>）。</div>
                   <div style="display: flex; align-items: center; gap: 6px; margin: 4px 0;">
                     <span>2. 安裝指令：</span>
                     <code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; flex: 1;">npm install -g @openai/codex</code>
@@ -420,10 +431,60 @@
         </div>
       </div>
     </div>
+  </div>
 
-    <!-- 子分頁 4：資料與快取管理 -->
+  <!-- 隱私權設定頁籤（拆分為 2 大子頁籤：權限與快捷、資料與快取） -->
+  <div id="tab-privacy" class="tab-content">
+    <div class="sub-tabs">
+      <button class="sub-tab-btn active" data-subtab="subtab-permissions" type="button">🛡️ 權限與快捷</button>
+      <button class="sub-tab-btn" data-subtab="subtab-data" type="button">🗄️ 資料與快取</button>
+    </div>
+
+    <!-- 隱私權子分頁 A：權限規範與全域快捷鍵 -->
+    <div id="subtab-permissions" class="subtab-content active">
+      <div class="section" data-search-path="隱私權 › 權限與快捷" data-search-keywords="隱私 權限 剪貼簿 主動感知 燈泡 複製 報錯 翻譯 privacy permission clipboard watcher">
+        <div class="section-title">🛡️ 系統權限規範 (Agent Permissions)</div>
+        <div style="font-size: 12px; color: #555; line-height: 1.6; margin-bottom: 12px;">
+          為維護使用者隱私與系統資訊安全，所有高敏感系統功能預設皆為關閉狀態。請依您的日常工作需求開啟相應權限。
+        </div>
+
+        <div class="control-group">
+          <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
+            <span style="font-weight: bold;">📋 允許讀取系統剪貼簿 (Clipboard Access)</span>
+            <input type="checkbox" id="setting-enableClipboard" style="width: 18px; height: 18px; cursor: pointer;">
+          </label>
+          <div style="font-size: 11px; color: #666; margin-top: 5px;">
+            * 預設關閉。開啟後，Wiki Wiki Agent 在對話時才具有存取您剪貼簿文字以回答問題的權限。
+          </div>
+        </div>
+
+        <div class="control-group" style="margin-top: 15px; padding-top: 12px; border-top: 1px dashed #e0e0e0;">
+          <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
+            <span style="font-weight: bold;">💡 剪貼簿主動感知浮動提示 (Smart Watcher)</span>
+            <input type="checkbox" id="setting-enableClipboardSmartWatch" style="width: 18px; height: 18px; cursor: pointer;">
+          </label>
+          <div style="font-size: 11px; color: #666; margin-top: 5px;">
+            * 預設關閉。開啟後，當您複製程式報錯、JSON、代碼或英文段落時，奇異鳥會浮現小燈泡提示，點擊即可一鍵分析（純本機離線正則過濾，零額外 Token 費用）。
+          </div>
+        </div>
+      </div>
+
+      <div class="section" data-search-path="隱私權 › 權限與快捷" data-search-keywords="快捷鍵 召喚 咒語 熱鍵 shortcut hotkey ctrl shift k">
+        <div class="section-title">⌨️ 全域快捷鍵 (Shortcuts)</div>
+        <div class="control-group">
+          <label>召喚咒語</label>
+          <div style="display: flex; gap: 10px; margin-top: 5px;">
+            <input type="text" id="setting-shortcut" readonly placeholder="點擊此處並按下快捷鍵..." value="Ctrl+Shift+K" style="flex: 1; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; cursor: pointer; text-align: center; font-weight: bold; background-color: #f5f5f5;">
+            <button id="btn-reset-shortcut" class="btn-secondary" style="padding: 6px 12px; border-radius: 5px;" title="還原預設快捷鍵">↺ 預設</button>
+          </div>
+          <div style="font-size: 11px; color: #666; margin-top: 5px;">* 點擊上方輸入框後，直接按下您想要的按鍵組合 (例如 Ctrl + K)。按 Backspace 可清除。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 隱私權子分頁 B：資料與快取管理 -->
     <div id="subtab-data" class="subtab-content">
-      <div class="section" data-search-path="AI 助手 › 資料快取" data-search-keywords="測試 紀錄 歷史 test record 快取 cache 清除 模型清單">
+      <div class="section" data-search-path="隱私權 › 資料與快取" data-search-keywords="測試 紀錄 歷史 test record 快取 cache 清除 模型清單">
         <div class="section-title" style="display: flex; justify-content: space-between; align-items: center;">
           <span>🧪 連線測試紀錄 (Test Records)</span>
           <span id="test-records-count-badge" class="quota-badge safe">0 筆紀錄</span>
@@ -440,7 +501,7 @@
         </div>
       </div>
 
-      <div class="section" data-search-path="AI 助手 › 資料快取" data-search-keywords="資料 快取 清除 重置 對話紀錄 用量 日誌 log 資料夾 folder data cache clear">
+      <div class="section" data-search-path="隱私權 › 資料與快取" data-search-keywords="資料 快取 清除 重置 對話紀錄 截圖 用量 日誌 log 資料夾 folder data cache clear">
         <div class="section-title" style="display: flex; justify-content: space-between; align-items: center;">
           <span>💾 本地資料與快取管理 (Local Data)</span>
           <button id="btn-refresh-data-stats" type="button" class="btn-mini" title="重新掃描本地檔案大小">🔄 重新整理</button>
@@ -495,47 +556,16 @@
     </div>
   </div>
 
-  <!-- 權限與隱私設定頁籤 -->
-  <div id="tab-privacy" class="tab-content">
-    <div class="section" data-search-path="隱私權限 › 剪貼簿與隱私" data-search-keywords="隱私 權限 剪貼簿 主動感知 燈泡 複製 報錯 翻譯 privacy permission clipboard watcher">
-      <div class="section-title">🛡️ 系統權限規範 (Agent Permissions)</div>
-      <div style="font-size: 12px; color: #555; line-height: 1.6; margin-bottom: 12px;">
-        為維護使用者隱私與系統資訊安全，所有高敏感系統功能預設皆為關閉狀態。請依您的日常工作需求開啟相應權限。
-      </div>
-
-      <div class="control-group">
-        <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
-          <span style="font-weight: bold;">📋 允許讀取系統剪貼簿 (Clipboard Access)</span>
-          <input type="checkbox" id="setting-enableClipboard" style="width: 18px; height: 18px; cursor: pointer;">
-        </label>
-        <div style="font-size: 11px; color: #666; margin-top: 5px;">
-          * 預設關閉。開啟後，Wiki Wiki Agent 在對話時才具有存取您剪貼簿文字以回答問題的權限。
-        </div>
-      </div>
-
-      <div class="control-group" style="margin-top: 15px; padding-top: 12px; border-top: 1px dashed #e0e0e0;">
-        <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
-          <span style="font-weight: bold;">💡 剪貼簿主動感知浮動提示 (Smart Watcher)</span>
-          <input type="checkbox" id="setting-enableClipboardSmartWatch" style="width: 18px; height: 18px; cursor: pointer;">
-        </label>
-        <div style="font-size: 11px; color: #666; margin-top: 5px;">
-          * 預設關閉。開啟後，當您複製程式報錯、JSON、代碼或英文段落時，奇異鳥會浮現小燈泡提示，點擊即可一鍵分析（純本機離線正則過濾，零額外 Token 費用）。
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 外觀與互動設定頁籤（拆分為 3 大子頁籤：對話與自言自語、角色與動作、快捷與鬧鐘） -->
+  <!-- 外觀設定頁籤（拆分為 2 大子頁籤：角色與動作、對話氣泡；未來主題功能亦置於此） -->
   <div id="tab-appearance" class="tab-content">
     <div class="sub-tabs">
-      <button class="sub-tab-btn active" data-subtab="subtab-chat-ui" type="button">💬 對話互動</button>
-      <button class="sub-tab-btn" data-subtab="subtab-pet-visual" type="button">🎨 角色與動作</button>
-      <button class="sub-tab-btn" data-subtab="subtab-controls" type="button">⏰ 快捷與鬧鐘</button>
+      <button class="sub-tab-btn active" data-subtab="subtab-pet-visual" type="button">🎨 角色與動作</button>
+      <button class="sub-tab-btn" data-subtab="subtab-chat-ui" type="button">💬 對話氣泡</button>
     </div>
 
-    <!-- 外觀子分頁 A：對話氣泡尺寸與動畫速度 -->
-    <div id="subtab-chat-ui" class="subtab-content active">
-      <div class="section" data-search-path="外觀互動 › 對話與動畫" data-search-keywords="對話 氣泡 尺寸 長寬 寬度 高度 手動 自動 切換 解析度 螢幕 大小 縮放 拖曳 chat bubble width height size resize auto manual">
+    <!-- 外觀子分頁 B：對話氣泡尺寸、自動消失與自言自語 -->
+    <div id="subtab-chat-ui" class="subtab-content">
+      <div class="section" data-search-path="外觀 › 對話氣泡" data-search-keywords="對話 氣泡 尺寸 長寬 寬度 高度 手動 自動 切換 解析度 螢幕 大小 縮放 拖曳 chat bubble width height size resize auto manual">
         <div class="section-title">💬 對話氣泡尺寸 (Chat Bubble Size)</div>
         <div id="chat-size-resolution-info" style="font-size: 11.5px; color: #2e7d32; background: #f1f8e9; border: 1px solid #c5e1a5; border-radius: 8px; padding: 7px 10px; margin-bottom: 10px; line-height: 1.45;">
           🖥️ 偵測目前螢幕：讀取中...
@@ -567,7 +597,7 @@
         </div>
       </div>
 
-      <div class="section" data-search-path="外觀互動 › 對話與動畫" data-search-keywords="對話 對話窗 氣泡 自動 消失 關閉 隱藏 時間 秒數 倒數 滑鼠 停留 暫停 chat auto hide close timeout seconds hover">
+      <div class="section" data-search-path="外觀 › 對話氣泡" data-search-keywords="對話 對話窗 氣泡 自動 消失 關閉 隱藏 時間 秒數 倒數 滑鼠 停留 暫停 chat auto hide close timeout seconds hover">
         <div class="section-title">⏱️ 對話窗自動消失 (Auto-Hide Chat)</div>
         <div class="control-group" style="margin-bottom: 10px;">
           <label>無操作自動關閉時間</label>
@@ -592,7 +622,7 @@
         </div>
       </div>
 
-      <div class="section" data-search-path="外觀互動 › 對話與動畫" data-search-keywords="自言自語 碎碎念 獨白 夢話 頻率 話癆 安靜 隨機 對話 互動 monologue idle chatter dream ai">
+      <div class="section" data-search-path="外觀 › 對話氣泡" data-search-keywords="自言自語 碎碎念 獨白 夢話 頻率 話癆 安靜 隨機 對話 互動 monologue idle chatter dream ai">
         <div class="section-title" style="display: flex; justify-content: space-between; align-items: center;">
           <span>💭 自言自語 (Idle Monologue)</span>
           <button id="btn-test-monologue" type="button" class="btn-mini" title="立刻讓奇異鳥在桌面說一句自言自語試試效果">💬 試說一句</button>
@@ -633,9 +663,44 @@
       </div>
     </div>
 
-    <!-- 外觀子分頁 B：日系繪本角色外觀、動態陰影與動作預覽（取代舊版手動床鋪對齊） -->
-    <div id="subtab-pet-visual" class="subtab-content">
-      <div class="section" data-search-path="外觀互動 › 角色與動作" data-search-keywords="角色 大小 縮放 繪本 美術 動畫 速度 呼吸 眨眼 陰影 pet scale size shadow blink animation speed">
+    <!-- 外觀子分頁 A：主題風格、日系繪本角色外觀、散步與狀態條（預設顯示） -->
+    <div id="subtab-pet-visual" class="subtab-content active">
+      <div class="section" data-search-path="外觀 › 角色與動作" data-search-keywords="主題 配色 風格 深色 暗黑 夜間 櫻花 海洋 森林 暖秋 蜂蜜 護眼 theme dark mode color">
+        <div class="section-title">🎨 介面主題風格 (App Theme)</div>
+        <input type="hidden" id="setting-theme" value="kiwi">
+        <div id="theme-picker-grid" class="theme-picker-grid">
+          <button type="button" class="theme-card active" data-theme-id="kiwi">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #f7faf3 0%, #dcedc8 100%);"><span class="theme-swatch-dot" style="background: #4caf50;"></span></span>
+            <span class="theme-card-name">🥝 奇異果森林</span>
+            <span class="theme-card-desc">清新嫩綠繪本風</span>
+          </button>
+          <button type="button" class="theme-card" data-theme-id="sakura">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #fff7f9 0%, #ffdbe6 100%);"><span class="theme-swatch-dot" style="background: #ec4899;"></span></span>
+            <span class="theme-card-name">🌸 櫻花茶屋</span>
+            <span class="theme-card-desc">柔和櫻粉奶霜白</span>
+          </button>
+          <button type="button" class="theme-card" data-theme-id="ocean">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #f0f9ff 0%, #bae6fd 100%);"><span class="theme-swatch-dot" style="background: #0284c7;"></span></span>
+            <span class="theme-card-name">🌊 晴空海鹽</span>
+            <span class="theme-card-desc">清爽天藍專注風</span>
+          </button>
+          <button type="button" class="theme-card" data-theme-id="amber">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #fffbeb 0%, #fde68a 100%);"><span class="theme-swatch-dot" style="background: #d97706;"></span></span>
+            <span class="theme-card-name">🍯 暖秋蜂蜜</span>
+            <span class="theme-card-desc">奶油琥珀暖護眼</span>
+          </button>
+          <button type="button" class="theme-card" data-theme-id="midnight">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);"><span class="theme-swatch-dot" style="background: #818cf8;"></span></span>
+            <span class="theme-card-name">🌙 星夜深色</span>
+            <span class="theme-card-desc">夜間深藍低刺激</span>
+          </button>
+        </div>
+        <div style="font-size: 11px; color: var(--theme-text-sub); margin-top: 6px;">
+          * 點選即可即時套用至所有視窗（設定中心、右鍵選單、對話氣泡、歷史與鬧鐘視窗）。
+        </div>
+      </div>
+
+      <div class="section" data-search-path="外觀 › 角色與動作" data-search-keywords="角色 大小 縮放 繪本 美術 動畫 速度 呼吸 眨眼 陰影 主題 pet scale size shadow blink animation speed theme">
         <div class="section-title">🎨 日系繪本角色外觀 (Visual & Motion)</div>
 
         <div class="control-group" style="margin-bottom: 10px;">
@@ -679,7 +744,7 @@
         </div>
       </div>
 
-      <div class="section" data-search-path="外觀互動 › 角色與動作" data-search-keywords="散步 走動 漫步 巡邏 移動 速度 範圍 頻率 水平 固定 不動 walk wander patrol speed range frequency">
+      <div class="section" data-search-path="外觀 › 角色與動作" data-search-keywords="散步 走動 漫步 巡邏 移動 速度 範圍 頻率 水平 固定 不動 walk wander patrol speed range frequency">
         <div class="section-title">🐾 桌面散步與活動範圍 (Wandering)</div>
 
         <div class="control-group" style="margin-bottom: 10px;">
@@ -711,7 +776,7 @@
             <label>活動範圍</label>
             <select id="setting-wanderRange" style="width: 100%; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; margin-top: 4px;">
               <option value="small">🏠 小範圍漫步（在目前位置附近活動）</option>
-              <option value="medium" selected>🌿 適中範圍（預設）</option>
+              <option value="medium" selected>🌿 適中範圍（預設，不離開目前螢幕）</option>
               <option value="wide">🗺️ 全螢幕探險（偶爾長距離橫跨桌面）</option>
               <option value="horizontal">↔️ 僅水平散步（固定高度左右漫步，不遮擋上方視窗）</option>
             </select>
@@ -719,7 +784,7 @@
         </div>
       </div>
 
-      <div class="section" data-search-path="外觀互動 › 角色與動作" data-search-keywords="狀態條 HP MP SP CPU 飢餓 飽食 心情 流汗 疲勞 負載 status bar hud hunger mood cpu sweat">
+      <div class="section" data-search-path="外觀 › 角色與動作" data-search-keywords="狀態條 HP MP SP CPU 飢餓 飽食 心情 流汗 疲勞 負載 status bar hud hunger mood cpu sweat">
         <div class="section-title">📊 狀態條與生理機制 (Status &amp; Reactions)</div>
 
         <div class="control-group" style="margin-bottom: 10px;">
@@ -763,12 +828,13 @@
         </div>
       </div>
 
-      <div class="section" data-search-path="外觀互動 › 角色與動作" data-search-keywords="床鋪 睡覺 一體化 睡姿 預覽 動作 姿勢 展演 bed sleep pose preview">
+      <div class="section" data-search-path="外觀 › 角色與動作" data-search-keywords="床鋪 睡覺 一體化 睡姿 預覽 動作 姿勢 展演 bed sleep pose preview">
         <div class="section-title">🎬 一體化睡姿與動作展演 (Pose Preview)</div>
         <div style="font-size: 11.5px; color: #2e7d32; background: #f1f8e9; border: 1px solid #c5e1a5; border-radius: 8px; padding: 7px 10px; margin-bottom: 10px; line-height: 1.45;">
           ✨ 新版日系繪本睡姿已將奇異鳥與毛絨針織小窩完美整合為一體插畫，不再需要手動微調床鋪座標與圖層！
         </div>
         <div class="pose-preview-grid">
+          <button type="button" class="pose-preview-btn" data-pose="sniff">🔍 探探桌面</button>
           <button type="button" class="pose-preview-btn" data-pose="curious">🧐 好奇歪頭</button>
           <button type="button" class="pose-preview-btn" data-pose="sleep">🛏️ 一體化睡姿</button>
           <button type="button" class="pose-preview-btn" data-pose="happy">🎉 開心拍翅</button>
@@ -776,29 +842,66 @@
           <button type="button" class="pose-preview-btn" data-pose="thinking">🤔 AI 思考</button>
           <button type="button" class="pose-preview-btn" data-pose="eating1">🥝 啄食奇異果</button>
           <button type="button" class="pose-preview-btn" data-pose="talk">🗣️ 說話嘴型</button>
-          <button type="button" class="pose-preview-btn" data-pose="tired">😴 疲累冒汗</button>
+          <button type="button" class="pose-preview-btn" data-pose="tired">💦 忙碌運轉</button>
           <button type="button" class="pose-preview-btn" data-pose="dangling">😲 被抓懸空</button>
           <button type="button" class="pose-preview-btn pose-preview-reset" data-pose="clear">🔄 恢復自動動作</button>
         </div>
       </div>
     </div>
 
-    <!-- 外觀子分頁 C：全域快捷鍵與鬧鐘微互動 -->
-    <div id="subtab-controls" class="subtab-content">
-      <div class="section" data-search-path="外觀互動 › 快捷與鬧鐘" data-search-keywords="快捷鍵 召喚 咒語 熱鍵 shortcut hotkey ctrl shift k">
-        <div class="section-title">⌨️ 全域快捷鍵 (Shortcuts)</div>
-        <div class="control-group">
-          <label>召喚咒語</label>
-          <div style="display: flex; gap: 10px; margin-top: 5px;">
-            <input type="text" id="setting-shortcut" readonly placeholder="點擊此處並按下快捷鍵..." value="Ctrl+Shift+K" style="flex: 1; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; cursor: pointer; text-align: center; font-weight: bold; background-color: #f5f5f5;">
-            <button id="btn-reset-shortcut" class="btn-secondary" style="padding: 6px 12px; border-radius: 5px;" title="還原預設快捷鍵">↺ 預設</button>
+  </div>
+
+  <!-- 音效提醒設定頁籤（拆分為 2 大子頁籤：音效與音量、鬧鐘與提醒） -->
+  <div id="tab-audio-reminders" class="tab-content">
+    <div class="sub-tabs">
+      <button class="sub-tab-btn active" data-subtab="subtab-sound" type="button">🔊 音效與音量</button>
+      <button class="sub-tab-btn" data-subtab="subtab-reminders" type="button">⏰ 鬧鐘與提醒</button>
+    </div>
+
+    <!-- 音效提醒子分頁 A：音效與音量 -->
+    <div id="subtab-sound" class="subtab-content active">
+      <div class="section" data-search-path="音效提醒 › 音效與音量" data-search-keywords="音量 音效 聲音 靜音 鳥鳴 鐘聲 試聽 volume sound audio mute chime">
+        <div class="section-title">🔊 音效與音量設定 (Sound &amp; Volume)</div>
+        <div class="control-group" style="margin-bottom: 12px;">
+          <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
+            <span style="font-weight: bold;">🔊 啟用提示音效（總開關）</span>
+            <input type="checkbox" id="setting-enableAlarmSound" style="width: 18px; height: 18px; cursor: pointer;">
+          </label>
+          <div style="font-size: 11px; color: #666; margin-top: 4px;">
+            * 預設開啟。採用原生 Web Audio 合成提示音，關閉則所有鬧鐘與報時皆靜音。
           </div>
-          <div style="font-size: 11px; color: #666; margin-top: 5px;">* 點擊上方輸入框後，直接按下您想要的按鍵組合 (例如 Ctrl + K)。按 Backspace 可清除。</div>
+        </div>
+
+        <div id="sound-options-group" style="transition: opacity 0.2s;">
+          <div class="control-group" style="margin-bottom: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <label style="margin: 0;">🎚️ 提示音音量</label>
+              <span id="val-sound-volume" style="font-weight: bold; color: #0284c7; font-size: 12px;">70%</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">
+              <input type="range" id="setting-soundVolume" min="0" max="100" step="5" value="70" style="flex: 1; cursor: pointer;">
+              <button type="button" id="btn-test-alarm-sound" class="btn-secondary" style="flex-shrink: 0; padding: 4px 8px; font-size: 11.5px; border-radius: 5px; cursor: pointer;" title="試聽鬧鐘提示音">🔔 試聽鬧鐘</button>
+              <button type="button" id="btn-test-chime-sound" class="btn-secondary" style="flex-shrink: 0; padding: 4px 8px; font-size: 11.5px; border-radius: 5px; cursor: pointer;" title="試聽整點鐘聲">🕰️ 試聽整點</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
+              <span style="font-weight: bold;">🕰️ 整點報時鐘聲</span>
+              <input type="checkbox" id="setting-enableHourlyChimeSound" style="width: 18px; height: 18px; cursor: pointer;">
+            </label>
+            <div style="font-size: 11px; color: #666; margin-top: 4px;">
+              * 可單獨關閉整點報時的鐘聲（保留整點文字氣泡與鬧鐘鳥鳴聲）。
+            </div>
+          </div>
         </div>
       </div>
+    </div>
 
-      <div class="section" data-search-path="外觀互動 › 快捷與鬧鐘" data-search-keywords="鬧鐘 跟隨 催促 延遲 音效 鳥鳴 聲音 alarm stalking sound audio">
-        <div class="section-title">⏰ 鬧鐘微互動 (Alarm Interactions)</div>
+    <!-- 音效提醒子分頁 B：鬧鐘與整點提醒 -->
+    <div id="subtab-reminders" class="subtab-content">
+      <div class="section" data-search-path="音效提醒 › 鬧鐘與提醒" data-search-keywords="鬧鐘 跟隨 催促 延遲 跨螢幕 跳躍 整點 報時 alarm stalking hourly chime">
+        <div class="section-title">⏰ 鬧鐘與整點提醒 (Alarm &amp; Chime)</div>
         <div class="control-group" style="margin-bottom: 12px;">
           <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
             <span style="font-weight: bold;">🐣 鬧鐘逾時頑皮跟隨 (Alarm Stalking)</span>
@@ -806,6 +909,16 @@
           </label>
           <div style="font-size: 11px; color: #666; margin-top: 4px;">
             * 預設開啟。若鬧鐘響起後未即時關閉，奇異鳥會慢慢朝滑鼠走來並在周圍徘徊撒嬌催促。
+          </div>
+        </div>
+
+        <div class="control-group" id="group-alarm-screen-jump" style="margin-bottom: 12px;">
+          <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
+            <span style="font-weight: bold;">🖥️ 鬧鐘跨螢幕跳躍跟隨</span>
+            <input type="checkbox" id="setting-enableAlarmScreenJump" style="width: 18px; height: 18px; cursor: pointer;">
+          </label>
+          <div style="font-size: 11px; color: #666; margin-top: 4px;">
+            * 預設開啟。多螢幕環境下鬧鐘跟隨時，若滑鼠移到其他螢幕，奇異鳥會瞬間跳過去提醒；關閉則只留在目前螢幕內提醒。
           </div>
         </div>
 
@@ -820,11 +933,11 @@
 
         <div class="control-group">
           <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
-            <span style="font-weight: bold;">🔔 鬧鐘提示鳥鳴聲 (Web Audio)</span>
-            <input type="checkbox" id="setting-enableAlarmSound" style="width: 18px; height: 18px; cursor: pointer;">
+            <span style="font-weight: bold;">🕰️ 整點報時提醒 (Hourly Chime)</span>
+            <input type="checkbox" id="setting-enableHourlyChime" style="width: 18px; height: 18px; cursor: pointer;">
           </label>
           <div style="font-size: 11px; color: #666; margin-top: 4px;">
-            * 預設開啟。採用原生合成輕脆雙音鳥鳴，無額外音效檔案依賴。
+            * 預設開啟。每個整點（如 14:00、15:00）奇異鳥會彈出時段問候氣泡提醒你喝水與休息。
           </div>
         </div>
       </div>
@@ -833,7 +946,7 @@
 
   <!-- 關於與更新頁籤 -->
   <div id="tab-about" class="tab-content">
-    <div class="section about-card" data-search-path="關於導覽 › 關於 Wiki Wiki" data-search-keywords="關於 版本 github 問題 回報 about version">
+    <div class="section about-card" data-search-path="關於 › 關於 Wiki Wiki" data-search-keywords="關於 版本 github 問題 回報 about version">
       <img src="../../../assets/images/kiwi.png" alt="Kiwi" id="about-logo" class="about-logo">
       <div class="about-title">Wiki Wiki</div>
       <div class="about-version" id="about-app-version">v--</div>
@@ -845,7 +958,7 @@
       </div>
     </div>
 
-    <div class="section" data-search-path="關於導覽 › 新手導覽" data-search-keywords="初次 新手 導覽 指引 說明 教學 功能介紹 onboarding guide help">
+    <div class="section" data-search-path="關於 › 新手導覽" data-search-keywords="初次 新手 導覽 指引 說明 教學 功能介紹 onboarding guide help">
       <div class="section-title">📖 新手導覽與功能介紹 (Guide & Features)</div>
       <div style="display: flex; gap: 8px;">
         <button id="btn-open-onboarding" type="button" class="btn-secondary" style="flex: 1; padding: 8px; font-size: 12px; border-radius: 8px; cursor: pointer;">🚀 初次使用指引</button>
@@ -853,7 +966,7 @@
       </div>
     </div>
 
-    <div class="section" data-search-path="關於導覽 › 系統更新" data-search-keywords="更新 檢查 新版本 update check">
+    <div class="section" data-search-path="關於 › 系統更新" data-search-keywords="更新 檢查 新版本 update check">
       <div class="section-title">🔄 系統更新 (System Updates)</div>
       <div class="control-group">
         <button id="btn-check-update" class="update-btn">手動檢查更新</button>

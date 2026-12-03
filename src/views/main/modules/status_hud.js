@@ -7,6 +7,17 @@
 const AUTO_SELF_FEED_CHANCE = 0.08; // HP 降至 1 後，每次衰減判定約 8% 極低機率偷吃點心
 const AUTO_SELF_FEED_RESTORE = 25;
 
+/**
+ * 隨機擲出單次 HP / MP 衰減量（期望值嚴格維持 1.0）：
+ * 25% 機率扣 0、50% 機率扣 1、25% 機率扣 2（E[X] = 0*0.25 + 1*0.5 + 2*0.25 = 1.0）
+ */
+function rollStatDecayAmount(rng = Math.random) {
+  const r = rng();
+  if (r < 0.25) return 0;
+  if (r < 0.75) return 1;
+  return 2;
+}
+
 function clampPercent(value, fallback = 0, min = 0) {
   const num = Number(value);
   if (!Number.isFinite(num)) return fallback;
@@ -115,6 +126,7 @@ module.exports = {
   init,
   clampPercent,
   shouldAutoSelfFeed,
+  rollStatDecayAmount,
   AUTO_SELF_FEED_CHANCE,
   AUTO_SELF_FEED_RESTORE
 };

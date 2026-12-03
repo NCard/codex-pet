@@ -109,13 +109,19 @@ function init({
     }
   }
 
-  // 每 1.2 秒安全輪詢剪貼簿變化（本機零 Token）
-  const pollInterval = setInterval(pollClipboard, 1200);
+const { defaultScheduler } = require('../../../utils/scheduler');
+
+  // 每 1.2 秒安全輪詢剪貼簿變化（本機零 Token，註冊於統一排程器）
+  const pollHandle = defaultScheduler.register(
+    'pet:clipboard-poll',
+    pollClipboard,
+    { intervalMs: 1200, description: '智慧剪貼簿主動感知輪詢' }
+  );
 
   return {
     hideBadge,
     pollClipboard,
-    destroy: () => clearInterval(pollInterval)
+    destroy: () => pollHandle.unregister()
   };
 }
 

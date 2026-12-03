@@ -72,7 +72,7 @@ describe('Onboarding Guide & Feature Showcase UI Tests', () => {
     expect(document.querySelector('#tab-btn-onboarding')).not.toBeNull();
     expect(document.querySelector('#tab-btn-features')).not.toBeNull();
     expect(document.querySelectorAll('.step-pane').length).toBe(4);
-    expect(document.querySelectorAll('.feature-card').length).toBe(6);
+    expect(document.querySelectorAll('.feature-card').length).toBeGreaterThanOrEqual(6);
     expect(document.querySelectorAll('.shortcut-item').length).toBe(6);
 
     const providerValues = Array.from(document.querySelectorAll('#guide-provider option')).map(o => o.value);

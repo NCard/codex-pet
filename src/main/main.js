@@ -15,6 +15,9 @@ const {
   cleanupCurrentDevInstance
 } = require('../utils/dev_instance');
 const { resolveChatSize, computeAnchoredWindowBounds } = require('../utils/chat_sizing');
+const { Scheduler } = require('../utils/scheduler');
+const { resolveThemeId, getThemeMeta } = require('../utils/themes');
+const mainScheduler = new Scheduler('main');
 const { autoUpdater } = require('electron-updater');
 
 // 停用 GPU Shader 硬碟快取，避免 Windows 環境下 GPUCache 鎖定衝突與 0x5 存取被拒錯誤
@@ -93,7 +96,6 @@ const SPLASH_MIN_MS = 500; // Splash 最短顯示時間
 let splashShownAt = 0;
 let mainReady = false;
 let keepAboveFullscreenEnabled = true;
-let topmostGuardTimer = null;
 let activeContextMenuWin = null;
 
 function isContextMenuOpen() {
@@ -123,15 +125,15 @@ function applyMainWindowTopmost(forceMoveTop = false) {
 }
 
 function startTopmostGuard() {
-  if (topmostGuardTimer) {
-    clearInterval(topmostGuardTimer);
-    topmostGuardTimer = null;
-  }
-  topmostGuardTimer = setInterval(() => {
-    if (keepAboveFullscreenEnabled) {
-      applyMainWindowTopmost(true);
-    }
-  }, 1800);
+  mainScheduler.register(
+    'main:topmost-guard',
+    () => {
+      if (keepAboveFullscreenEnabled) {
+        applyMainWindowTopmost(true);
+      }
+    },
+    { intervalMs: 1800, description: '維持主寵物視窗置頂於全螢幕之上' }
+  );
 }
 
 function createSplashWindow() {
@@ -217,10 +219,7 @@ function createWindow() {
     setTimeout(() => applyMainWindowTopmost(true), 120);
   });
   mainWindow.on('closed', () => {
-    if (topmostGuardTimer) {
-      clearInterval(topmostGuardTimer);
-      topmostGuardTimer = null;
-    }
+    mainScheduler.unregister('main:topmost-guard');
   });
 
   // 設置初始穿透狀態 (讓透明區域穿透)
@@ -429,16 +428,30 @@ app.whenReady().then(() => {
   registerGlobalShortcut();
   createWindow();
 
-  // ── 右鍵選單：預先建立隱藏視窗，避免每次開啟都要載入造成延遲 ──
+  let isAppQuitting = false;
+
+  // ── 右鍵選單：預先建立隱藏視窗，每次關閉後立即在背景重建全新視窗，徹底避開 Windows 透明視窗 hide()->show() 的 DWM 二次閃爍 ──
   let contextMenuWin = null;
   let contextMenuReady = false;
+  let contextMenuLastHideTime = 0;
+  let lastContextMenuSize = { width: 184, height: 390 };
+  let pendingMenuShow = null;
+  let currentCompanionMode = 'daily';
+
+  ipcMain.on('companion-mode-updated', (_event, mode) => {
+    currentCompanionMode = mode === 'focus' ? 'focus' : 'daily';
+    if (contextMenuWin && !contextMenuWin.isDestroyed()) {
+      contextMenuWin.webContents.send('companion-mode-sync', currentCompanionMode);
+    }
+  });
 
   function createContextMenuWin() {
+    if (isAppQuitting) return;
     if (contextMenuWin && !contextMenuWin.isDestroyed()) return;
 
-    contextMenuWin = new BrowserWindow({
-      width: 200,
-      height: 360,
+    const win = new BrowserWindow({
+      width: lastContextMenuSize.width,
+      height: lastContextMenuSize.height,
       show: false,             // 預先建立但隱藏
       transparent: true,
       frame: false,
@@ -454,51 +467,86 @@ app.whenReady().then(() => {
       }
     });
 
-    contextMenuWin.loadFile(path.join(__dirname, '../views/context_menu/menu.html'));
-    contextMenuWin.setAlwaysOnTop(true, 'screen-saver', 2);
-    activeContextMenuWin = contextMenuWin;
+    contextMenuWin = win;
+    contextMenuReady = false;
+    activeContextMenuWin = win;
 
-    contextMenuWin.once('ready-to-show', () => {
+    win.loadFile(path.join(__dirname, '../views/context_menu/menu.html'));
+    win.setAlwaysOnTop(true, 'screen-saver', 2);
+
+    win.once('ready-to-show', () => {
+      if (contextMenuWin !== win || win.isDestroyed()) return;
       contextMenuReady = true;
+      win.webContents.send('companion-mode-sync', currentCompanionMode);
+      if (pendingMenuShow) {
+        const bounds = pendingMenuShow;
+        pendingMenuShow = null;
+        win.setBounds(bounds);
+        win.show();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('context-menu-visibility', true);
+        }
+      }
     });
 
-    contextMenuWin.on('closed', () => {
-      contextMenuWin = null;
-      activeContextMenuWin = null;
-      contextMenuReady = false;
-      // 自動重建，保持預載狀態
-      setTimeout(createContextMenuWin, 500);
+    win.on('closed', () => {
+      if (contextMenuWin === win) {
+        contextMenuWin = null;
+        activeContextMenuWin = null;
+        contextMenuReady = false;
+        pendingMenuShow = null;
+        setTimeout(createContextMenuWin, 50);
+      }
     });
 
-    contextMenuWin.on('blur', () => {
-      if (contextMenuWin && !contextMenuWin.isDestroyed()) {
-        contextMenuWin.hide();
-        contextMenuLastHideTime = Date.now();
+    win.on('blur', () => {
+      if (contextMenuWin === win && win.isVisible()) {
+        hideContextMenu();
       }
     });
   }
 
-  let contextMenuLastHideTime = 0;
+  function hideContextMenu() {
+    pendingMenuShow = null;
+    const oldWin = contextMenuWin;
+    if (!oldWin || oldWin.isDestroyed()) return;
+    contextMenuWin = null;
+    activeContextMenuWin = null;
+    contextMenuReady = false;
+    contextMenuLastHideTime = Date.now();
+    try {
+      if (oldWin.isVisible()) {
+        oldWin.hide();
+      }
+      oldWin.destroy();
+    } catch (_) {}
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('context-menu-visibility', false);
+    }
+    // 立即於背景預建下一個全新透明視窗，下次右鍵開啟與第一次一樣完全無閃爍
+    setImmediate(() => {
+      createContextMenuWin();
+    });
+  }
 
   // 啟動時就預建選單視窗（後台載入，右鍵時秒開）
   createContextMenuWin();
 
   ipcMain.on('show-context-menu', (event, screenX, screenY) => {
-    if (Date.now() - contextMenuLastHideTime < 250) {
+    if (Date.now() - contextMenuLastHideTime < 200) {
       return; // 防止連點時因 blur 隱藏後立刻又被觸發顯示
     }
-    
-    if (!contextMenuWin || contextMenuWin.isDestroyed()) {
-      createContextMenuWin();
-      return; // 第一次還在載入中，忽略（通常不會到這，因為 createWindow 後就預建了）
+
+    if (contextMenuWin && !contextMenuWin.isDestroyed() && contextMenuWin.isVisible()) {
+      return;
     }
 
     // 取得滑鼠所在的螢幕（支援多螢幕）
     const display = screen.getDisplayNearestPoint({ x: screenX, y: screenY });
     const { x: dx, y: dy, width: dw, height: dh } = display.workArea;
 
-    const estimatedW = 200;
-    const estimatedH = 360;
+    const estimatedW = lastContextMenuSize.width;
+    const estimatedH = lastContextMenuSize.height;
 
     let x = screenX + 5;
     let y = screenY - 10;
@@ -509,13 +557,24 @@ app.whenReady().then(() => {
     if (x < dx) x = dx;
     if (y < dy) y = dy;
 
-    contextMenuWin.setBounds({ x: Math.round(x), y: Math.round(y), width: estimatedW, height: estimatedH });
-    contextMenuWin.webContents.send('reset-menu');
-    contextMenuWin.setAlwaysOnTop(true, 'screen-saver', 2);
+    const targetBounds = { x: Math.round(x), y: Math.round(y), width: estimatedW, height: estimatedH };
+
+    if (!contextMenuWin || contextMenuWin.isDestroyed()) {
+      pendingMenuShow = targetBounds;
+      createContextMenuWin();
+      return;
+    }
+
+    if (!contextMenuReady) {
+      pendingMenuShow = targetBounds;
+      return;
+    }
+
+    contextMenuWin.webContents.send('companion-mode-sync', currentCompanionMode);
+    contextMenuWin.setBounds(targetBounds);
     contextMenuWin.show();
-    contextMenuWin.focus();
-    if (typeof contextMenuWin.moveTop === 'function') {
-      contextMenuWin.moveTop();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('context-menu-visibility', true);
     }
   });
 
@@ -526,6 +585,13 @@ app.whenReady().then(() => {
 
     const newW = Math.ceil(w);
     const newH = Math.ceil(h);
+    // 記憶主選單收合時的精確寬高，讓下次開啟直接定位不跳動
+    if (newW <= 230 && newH >= 200) {
+      lastContextMenuSize = { width: newW, height: newH };
+    }
+    const [curW, curH] = win.getSize();
+    // 忽略高 DPI ±2px 捨入誤差，避免開啟瞬間二次重繪
+    if (Math.abs(curW - newW) <= 2 && Math.abs(curH - newH) <= 2) return;
     const [curX, curY] = win.getPosition();
 
     const display = screen.getDisplayNearestPoint({ x: curX, y: curY });
@@ -538,17 +604,13 @@ app.whenReady().then(() => {
     if (x < dx) x = dx;
     if (y < dy) y = dy;
 
-    win.setPosition(Math.round(x), Math.round(y));
-    win.setSize(newW, newH);
+    win.setBounds({ x: Math.round(x), y: Math.round(y), width: newW, height: newH });
   });
 
   // 選單項目被點擊
   ipcMain.on('menu-item-clicked', (event, action) => {
-    // 點擊後隱藏選單
-    if (contextMenuWin && !contextMenuWin.isDestroyed()) {
-      contextMenuWin.hide();
-      contextMenuLastHideTime = Date.now();
-    }
+    // 點擊後隱藏選單並收合子選單
+    hideContextMenu();
     if (action === 'quit') {
       app.quit();
       return;
@@ -697,6 +759,12 @@ app.whenReady().then(() => {
     if (mainWindow) mainWindow.webContents.send('update-outfit', data);
   });
 
+  ipcMain.on('outfit-preview-action', (_event, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('outfit-preview-action', payload);
+    }
+  });
+
   ipcMain.on('get-cursor-pos', (event) => {
     const point = screen.getCursorScreenPoint();
     const cursorDisplay = screen.getDisplayNearestPoint(point);
@@ -715,6 +783,7 @@ app.whenReady().then(() => {
       windowBounds,
       displayBounds: cursorDisplay ? cursorDisplay.bounds : null,
       displayWorkArea: cursorDisplay ? cursorDisplay.workArea : null,
+      windowWorkArea: windowDisplay ? windowDisplay.workArea : null,
       cursorDisplayId: cursorDisplay ? cursorDisplay.id : null,
       windowDisplayId: windowDisplay ? windowDisplay.id : null
     };
@@ -794,11 +863,55 @@ app.whenReady().then(() => {
     if (outfitWin) outfitWin.webContents.send('outfit-pos-updated', data);
   });
 
-  ipcMain.on('open-settings', () => {
-    if (settingsWindow) {
-      settingsWindow.focus();
+  let settingsWindowReady = false;
+  let showSettingsWhenReady = false;
+  let settingsPrewarmTimer = null;
+
+  function scheduleSettingsPrewarm(delayMs = 300) {
+    if (settingsPrewarmTimer) {
+      clearTimeout(settingsPrewarmTimer);
+      settingsPrewarmTimer = null;
+    }
+    settingsPrewarmTimer = setTimeout(() => {
+      settingsPrewarmTimer = null;
+      if (!isAppQuitting && (!settingsWindow || settingsWindow.isDestroyed())) {
+        ensureSettingsWindow({ showWhenReady: false });
+      }
+    }, delayMs);
+  }
+
+  function ensureSettingsWindow({ showWhenReady = false } = {}) {
+    if (settingsPrewarmTimer) {
+      clearTimeout(settingsPrewarmTimer);
+      settingsPrewarmTimer = null;
+    }
+
+    if (settingsWindow && !settingsWindow.isDestroyed()) {
+      if (showWhenReady) {
+        if (settingsWindow.isVisible()) {
+          settingsWindow.focus();
+        } else if (settingsWindowReady) {
+          // 預熱完成且從未 hide() 過的新視窗，直接 show() 秒開無閃爍
+          settingsWindow.show();
+        } else {
+          showSettingsWhenReady = true;
+        }
+      }
       return;
     }
+
+    settingsWindowReady = false;
+    showSettingsWhenReady = showWhenReady;
+    let savedTheme = 'kiwi';
+    try {
+      if (fs.existsSync(petStatePath)) {
+        const parsed = JSON.parse(fs.readFileSync(petStatePath, 'utf8'));
+        if (parsed && parsed.settings && parsed.settings.theme) {
+          savedTheme = parsed.settings.theme;
+        }
+      }
+    } catch (_) {}
+    const activeThemeMeta = getThemeMeta(savedTheme);
     settingsWindow = new BrowserWindow({
       icon: path.join(__dirname, '../../assets/images/kiwi.png'),
       width: 480,
@@ -806,6 +919,7 @@ app.whenReady().then(() => {
       minWidth: 420,
       minHeight: 500,
       title: 'Wiki Wiki 設定中心',
+      backgroundColor: activeThemeMeta.windowBg || '#f8fafc',
       autoHideMenuBar: true,
       show: false,
       webPreferences: {
@@ -814,11 +928,39 @@ app.whenReady().then(() => {
       }
     });
     settingsWindow.loadFile(path.join(__dirname, '../views/settings/settings.html'));
-    settingsWindow.once('ready-to-show', () => settingsWindow.show());
+    settingsWindow.once('ready-to-show', () => {
+      settingsWindowReady = true;
+      if (showSettingsWhenReady && settingsWindow && !settingsWindow.isDestroyed()) {
+        showSettingsWhenReady = false;
+        settingsWindow.show();
+      }
+    });
+    // 關閉時正常銷毀視窗，並在背景預熱一個全新視窗：
+    // 避開 Windows Electron hide()->show() 的 DWM 表面重建閃爍，同時維持每次開啟皆秒開！
     settingsWindow.on('closed', () => {
       settingsWindow = null;
-      if (mainWindow) mainWindow.webContents.send('settings-closed');
+      settingsWindowReady = false;
+      showSettingsWhenReady = false;
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('settings-closed');
+      if (!isAppQuitting) {
+        scheduleSettingsPrewarm(300);
+      }
     });
+  }
+
+  // 主視窗啟動後背景預熱設定視窗，讓第一次點擊設定也能秒開
+  scheduleSettingsPrewarm(1500);
+
+  app.on('before-quit', () => {
+    isAppQuitting = true;
+    if (settingsPrewarmTimer) {
+      clearTimeout(settingsPrewarmTimer);
+      settingsPrewarmTimer = null;
+    }
+  });
+
+  ipcMain.on('open-settings', () => {
+    ensureSettingsWindow({ showWhenReady: true });
   });
 
   ipcMain.on('open-guide', (event, mode = 'features') => {
@@ -838,10 +980,24 @@ app.whenReady().then(() => {
     if (mainWindow) mainWindow.webContents.send('toggle-bed-edit', isEditing);
   });
 
+  function broadcastTheme(themeId) {
+    const resolved = resolveThemeId(themeId);
+    BrowserWindow.getAllWindows().forEach((win) => {
+      if (win && !win.isDestroyed() && win.webContents) {
+        try {
+          win.webContents.send('theme-changed', resolved);
+        } catch (_) {}
+      }
+    });
+  }
+
   ipcMain.on('settings-changed', (event, settingsData) => {
     if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
       keepAboveFullscreenEnabled = Boolean(settingsData.keepAboveFullscreen);
       applyMainWindowTopmost(true);
+    }
+    if (settingsData && settingsData.theme) {
+      broadcastTheme(settingsData.theme);
     }
     registerGlobalShortcut();
     if (mainWindow) mainWindow.webContents.send('update-settings', settingsData);
@@ -851,6 +1007,9 @@ app.whenReady().then(() => {
     if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
       keepAboveFullscreenEnabled = Boolean(settingsData.keepAboveFullscreen);
       applyMainWindowTopmost(true);
+    }
+    if (settingsData && settingsData.theme) {
+      broadcastTheme(settingsData.theme);
     }
     if (mainWindow) mainWindow.webContents.send('preview-settings', settingsData);
   });
@@ -1051,8 +1210,27 @@ ipcMain.handle('chat-images-clear', () => {
   return chatImageStore.clearChatImageCache();
 });
 
-ipcMain.handle('cli-agent-detect', async () => {
-  return cliAgentDelegator.detectAgents();
+ipcMain.handle('cli-agent-detect', async (_event, options = {}) => {
+  return cliAgentDelegator.detectAgents(undefined, options || {});
+});
+
+ipcMain.handle('cli-agent-pick-binary', async (event) => {
+  const parentWin = BrowserWindow.fromWebContents(event.sender);
+  const filters = process.platform === 'win32'
+    ? [
+        { name: '執行檔 (*.exe, *.cmd, *.bat)', extensions: ['exe', 'cmd', 'bat'] },
+        { name: '所有檔案', extensions: ['*'] }
+      ]
+    : [{ name: '所有檔案', extensions: ['*'] }];
+  const res = await dialog.showOpenDialog(parentWin || undefined, {
+    title: '選擇高階代理 CLI 執行檔（例如 codex.exe / agy.cmd）',
+    properties: ['openFile'],
+    filters
+  });
+  if (res.canceled || !res.filePaths || res.filePaths.length === 0) {
+    return null;
+  }
+  return res.filePaths[0];
 });
 
 ipcMain.handle('cli-agent-pick-workdir', async (event) => {
@@ -1079,6 +1257,7 @@ ipcMain.handle('cli-agent-test', async (_event, options = {}) => {
     sandboxMode: 'read-only',
     effort: 'low',
     model: cfg.highTierModel,
+    binaryPath: cfg.highTierBinaryPath,
     timeoutMs: 60000
   });
 });
@@ -1129,6 +1308,7 @@ ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
       sandboxMode: cfg.highTierSandbox,
       effort: cfg.highTierEffort,
       model: cfg.highTierModel,
+      binaryPath: cfg.highTierBinaryPath,
       imagePaths: allImagePaths,
       timeoutMs: payload.timeoutMs || 120000
     });
@@ -1143,11 +1323,12 @@ ipcMain.on('cli-agent-cancel', () => {
   cliAgentDelegator.cancelCurrentTask();
 });
 
+ipcMain.handle('scheduler-list-main', () => {
+  return mainScheduler.list();
+});
+
 app.on('will-quit', () => {
-  if (topmostGuardTimer) {
-    clearInterval(topmostGuardTimer);
-    topmostGuardTimer = null;
-  }
+  mainScheduler.stopAll();
   cliAgentDelegator.cancelCurrentTask();
   globalShortcut.unregisterAll();
   if (!app.isPackaged) {

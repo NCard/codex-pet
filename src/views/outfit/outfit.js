@@ -282,5 +282,44 @@ ipcRenderer.on('outfit-pos-updated', (event, { outfit, x, y, scale: s, rotate: r
   }
 });
 
+// 🎬 動作循環試播與左右翻轉控制
+let activePreviewAction = 'idle';
+let activePreviewFlip = 1;
+
+const previewActionBtns = document.querySelectorAll('#preview-action-bar .preview-action-btn');
+const btnFlipDirection = document.getElementById('btn-flip-direction');
+
+function syncPreviewActionUI() {
+  previewActionBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.action === activePreviewAction);
+  });
+  if (btnFlipDirection) {
+    btnFlipDirection.classList.toggle('flipped', activePreviewFlip < 0);
+    btnFlipDirection.textContent = activePreviewFlip < 0 ? '🔄 朝左' : '🔄 轉向';
+  }
+}
+
+previewActionBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const nextAction = btn.dataset.action || 'idle';
+    activePreviewAction = nextAction;
+    syncPreviewActionUI();
+    ipcRenderer.send('outfit-preview-action', { action: activePreviewAction });
+  });
+});
+
+if (btnFlipDirection) {
+  btnFlipDirection.addEventListener('click', () => {
+    activePreviewFlip = activePreviewFlip < 0 ? 1 : -1;
+    syncPreviewActionUI();
+    ipcRenderer.send('outfit-preview-action', { flip: activePreviewFlip });
+  });
+}
+
+window.addEventListener('beforeunload', () => {
+  ipcRenderer.send('outfit-preview-action', { action: 'idle', flip: 1 });
+});
+
 // Initial load
+syncPreviewActionUI();
 loadState();

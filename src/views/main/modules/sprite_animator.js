@@ -1,13 +1,14 @@
 /**
  * Wiki Wiki 統一精靈圖動畫狀態機 (sprite_animator.js)
- * 管理日系繪本感 14 張動作幀切換、自動眨眼、日常好奇歪頭、2 幀邁步走路、2 幀啄食、
- * AI 思考托喙、說話嘴型、一體化睡姿與動態接地陰影。
+ * 管理日系繪本感 15 張動作幀切換、自動眨眼、日常好奇歪頭、奇異鳥專屬低頭探桌面再歪頭、
+ * 2 幀邁步走路、2 幀啄食、AI 思考托喙、說話嘴型、一體化睡姿與動態接地陰影。
  */
 
 const SPRITE_ASSETS = {
   idle: '../../../assets/images/kiwi.png',
   blink: '../../../assets/images/kiwi_blink.png',
   curious: '../../../assets/images/kiwi_curious.png',
+  sniff: '../../../assets/images/kiwi_sniff.png',
   talk: '../../../assets/images/kiwi_talk.png',
   walk1: '../../../assets/images/kiwi_walk1.png',
   walk2: '../../../assets/images/kiwi_walk2.png',
@@ -41,6 +42,10 @@ const POST_DIALOGUE_GRACE_MS = 4000;
 const IDLE_CURIOUS_MIN_MS = 18000;
 const IDLE_CURIOUS_MAX_MS = 38000;
 const IDLE_CURIOUS_DURATION_MS = 2400;
+const IDLE_SNIFF_MIN_MS = 24000;
+const IDLE_SNIFF_MAX_MS = 48000;
+const IDLE_SNIFF_PROBE_MS = 1350;
+const IDLE_SNIFF_TILT_MS = 1500;
 
 function init({
   kiwiImg,
@@ -76,14 +81,20 @@ function init({
   let isCurious = false;
   let curiousScheduleTimer = null;
   let curiousEndTimer = null;
+  let idleSniffPhase = null; // null | 'sniff' | 'tilt'（奇異鳥專屬：低頭探桌面 → 抬頭歪一下）
+  let sniffScheduleTimer = null;
+  let sniffPhaseTimer = null;
   let walkStepIndex = 0;
   let eatFrameIndex = 0;
   let happyFrameIndex = 0;
   let talkFrameIndex = 0;
+  let sniffLoopPhase = 0;
   let lastFrameTick = 0;
+  let previewActionLoop = null; // 衣櫥試播循環動作：'walking' | 'eating' | 'happy' | 'sniff' | 'curious' | 'talking' | null
   let isDestroyed = false;
 
   const WALK_CYCLE = ['idle', 'walk1', 'walk2', 'walk1'];
+  const ALLOWED_ACTION_LOOPS = new Set(['walking', 'eating', 'happy', 'sniff', 'curious', 'talking']);
 
   function getSettings() {
     const s = typeof getPetState === 'function' ? getPetState() : {};
@@ -96,6 +107,9 @@ function init({
 
   function applySprite(key) {
     if (!kiwiImg || !SPRITE_ASSETS[key]) return;
+    if (kiwiWrapper && kiwiWrapper.classList) {
+      kiwiWrapper.classList.toggle('kiwi-sniffing', key === 'sniff');
+    }
     if (currentSpriteKey === key) return;
     currentSpriteKey = key;
     kiwiImg.src = SPRITE_ASSETS[key];
@@ -127,6 +141,9 @@ function init({
   function resolveVisualState(now = Date.now()) {
     if (previewPose && SPRITE_ASSETS[previewPose]) {
       return previewPose;
+    }
+    if (previewActionLoop && ALLOWED_ACTION_LOOPS.has(previewActionLoop)) {
+      return previewActionLoop;
     }
 
     const dialogueActive = typeof getIsDialogueActive === 'function' && Boolean(getIsDialogueActive());
@@ -217,12 +234,21 @@ function init({
     applyShadowState(state);
     syncTiredEffects(state);
 
-    // 離開 idle 時立即取消日常歪頭狀態，避免切換其他動作後殘留
-    if (state !== 'idle' && isCurious) {
-      isCurious = false;
-      if (curiousEndTimer) {
-        clearTimeout(curiousEndTimer);
-        curiousEndTimer = null;
+    // 離開 idle 時立即取消日常歪頭與探桌面狀態，避免切換其他動作後殘留
+    if (state !== 'idle') {
+      if (isCurious) {
+        isCurious = false;
+        if (curiousEndTimer) {
+          clearTimeout(curiousEndTimer);
+          curiousEndTimer = null;
+        }
+      }
+      if (idleSniffPhase) {
+        idleSniffPhase = null;
+        if (sniffPhaseTimer) {
+          clearTimeout(sniffPhaseTimer);
+          sniffPhaseTimer = null;
+        }
       }
     }
 
@@ -231,8 +257,35 @@ function init({
       return;
     }
 
-    const animOn = isSpriteAnimEnabled();
+    const animOn = isSpriteAnimEnabled() || Boolean(previewActionLoop);
 
+    if (state === 'curious') {
+      applySprite('curious');
+      return;
+    }
+    if (state === 'sniff') {
+      if (!animOn) {
+        applySprite('sniff');
+        return;
+      }
+      // 衣櫥試播完整 3 拍小劇場：低頭探桌面（帽子滑落）→ 抬頭歪頭（帽子在地上）→ 待機（帽子彈回頭上）
+      const sniffLoopSeq = [
+        { key: 'sniff', ms: IDLE_SNIFF_PROBE_MS },
+        { key: 'curious', ms: 1150 },
+        { key: 'idle', ms: 900 }
+      ];
+      const currentStep = sniffLoopSeq[sniffLoopPhase % sniffLoopSeq.length];
+      if (stateChanged || force) {
+        lastFrameTick = now;
+        sniffLoopPhase = 0;
+        applySprite('sniff');
+      } else if (now - lastFrameTick >= currentStep.ms) {
+        lastFrameTick = now;
+        sniffLoopPhase = (sniffLoopPhase + 1) % sniffLoopSeq.length;
+        applySprite(sniffLoopSeq[sniffLoopPhase].key);
+      }
+      return;
+    }
     if (state === 'dangling') {
       applySprite('dangling');
       return;
@@ -302,8 +355,12 @@ function init({
       return;
     }
 
-    // Idle 待機：支援定時自然眨眼與偶發好奇歪頭反應
-    if (animOn && isCurious) {
+    // Idle 待機：支援定時自然眨眼、奇異鳥專屬低頭探桌面再歪頭，以及偶發好奇歪頭反應
+    if (animOn && idleSniffPhase === 'sniff') {
+      applySprite('sniff');
+      return;
+    }
+    if (animOn && (idleSniffPhase === 'tilt' || isCurious)) {
       applySprite('curious');
       return;
     }
@@ -316,7 +373,7 @@ function init({
     const delay = 3000 + Math.round(Math.random() * 2800);
     blinkScheduleTimer = setTimeout(() => {
       if (isDestroyed) return;
-      if (currentVisualState === 'idle' && isSpriteAnimEnabled() && !isCurious) {
+      if (currentVisualState === 'idle' && isSpriteAnimEnabled() && !isCurious && !idleSniffPhase) {
         isBlinking = true;
         tick(true);
         if (blinkEndTimer) clearTimeout(blinkEndTimer);
@@ -336,7 +393,7 @@ function init({
     const delay = IDLE_CURIOUS_MIN_MS + Math.round(Math.random() * span);
     curiousScheduleTimer = setTimeout(() => {
       if (isDestroyed) return;
-      if (currentVisualState === 'idle' && isSpriteAnimEnabled() && !previewPose) {
+      if (currentVisualState === 'idle' && isSpriteAnimEnabled() && !previewPose && !idleSniffPhase) {
         isCurious = true;
         isBlinking = false;
         tick(true);
@@ -348,6 +405,57 @@ function init({
         }, IDLE_CURIOUS_DURATION_MS);
       }
       scheduleNextCurious();
+    }, delay);
+  }
+
+  function triggerSniffSequence() {
+    if (isDestroyed || !isSpriteAnimEnabled()) return false;
+    if (currentVisualState !== 'idle' || previewPose || previewActionLoop) return false;
+    if (sniffPhaseTimer) {
+      clearTimeout(sniffPhaseTimer);
+      sniffPhaseTimer = null;
+    }
+    if (curiousEndTimer) {
+      clearTimeout(curiousEndTimer);
+      curiousEndTimer = null;
+    }
+    isCurious = false;
+    isBlinking = false;
+    idleSniffPhase = 'sniff';
+    tick(true);
+
+    sniffPhaseTimer = setTimeout(() => {
+      if (isDestroyed || idleSniffPhase !== 'sniff') return;
+      idleSniffPhase = 'tilt';
+      tick(true);
+      sniffPhaseTimer = setTimeout(() => {
+        if (isDestroyed) return;
+        idleSniffPhase = null;
+        sniffPhaseTimer = null;
+        tick(true);
+      }, IDLE_SNIFF_TILT_MS);
+    }, IDLE_SNIFF_PROBE_MS);
+    return true;
+  }
+
+  function scheduleNextSniff() {
+    if (sniffScheduleTimer) clearTimeout(sniffScheduleTimer);
+    if (isDestroyed) return;
+    const span = IDLE_SNIFF_MAX_MS - IDLE_SNIFF_MIN_MS;
+    const delay = IDLE_SNIFF_MIN_MS + Math.round(Math.random() * span);
+    sniffScheduleTimer = setTimeout(() => {
+      if (isDestroyed) return;
+      if (
+        currentVisualState === 'idle' &&
+        isSpriteAnimEnabled() &&
+        !previewPose &&
+        !previewActionLoop &&
+        !isCurious &&
+        !idleSniffPhase
+      ) {
+        triggerSniffSequence();
+      }
+      scheduleNextSniff();
     }, delay);
   }
 
@@ -385,27 +493,59 @@ function init({
     }
   }
 
-  // 每 90ms 輕量同步一次狀態機（零 DOM 重排，僅在圖片 key 變化時更新 src）
-  const loopInterval = setInterval(() => tick(false), 90);
+  function setActionLoopPreview(mode) {
+    if (!mode || mode === 'idle' || mode === 'clear' || !ALLOWED_ACTION_LOOPS.has(mode)) {
+      previewActionLoop = null;
+      tick(true);
+      return;
+    }
+    // 啟動循環試播時清掉單幀預覽，避免彼此覆蓋
+    if (previewTimer) {
+      clearTimeout(previewTimer);
+      previewTimer = null;
+    }
+    previewPose = null;
+    previewActionLoop = mode;
+    lastFrameTick = 0;
+    tick(true);
+  }
+
+  const { defaultScheduler } = require('../../../utils/scheduler');
+
+  // 每 90ms 輕量同步一次狀態機（零 DOM 重排，僅在圖片 key 變化時更新 src，註冊於統一排程器）
+  const loopHandle = defaultScheduler.register(
+    'pet:sprite-anim-loop',
+    () => tick(false),
+    { intervalMs: 90, description: '精靈圖狀態機與幀動畫循環' }
+  );
   scheduleNextBlink();
   scheduleNextCurious();
+  scheduleNextSniff();
   tick(true);
 
   return {
     tick,
     setThinking,
     triggerSpeakBurst,
+    triggerSniffSequence,
     triggerPosePreview,
+    setActionLoopPreview,
+    getActionLoopPreview: () => previewActionLoop,
     getCurrentState: () => currentVisualState,
     getCurrentSpriteKey: () => currentSpriteKey,
     destroy: () => {
       isDestroyed = true;
-      clearInterval(loopInterval);
+      loopHandle.unregister();
       if (blinkScheduleTimer) clearTimeout(blinkScheduleTimer);
       if (blinkEndTimer) clearTimeout(blinkEndTimer);
       if (curiousScheduleTimer) clearTimeout(curiousScheduleTimer);
       if (curiousEndTimer) clearTimeout(curiousEndTimer);
+      if (sniffScheduleTimer) clearTimeout(sniffScheduleTimer);
+      if (sniffPhaseTimer) clearTimeout(sniffPhaseTimer);
       if (previewTimer) clearTimeout(previewTimer);
+      if (kiwiWrapper && kiwiWrapper.classList) {
+        kiwiWrapper.classList.remove('kiwi-sniffing');
+      }
     }
   };
 }
@@ -419,5 +559,9 @@ module.exports = {
   IDLE_CURIOUS_MIN_MS,
   IDLE_CURIOUS_MAX_MS,
   IDLE_CURIOUS_DURATION_MS,
+  IDLE_SNIFF_MIN_MS,
+  IDLE_SNIFF_MAX_MS,
+  IDLE_SNIFF_PROBE_MS,
+  IDLE_SNIFF_TILT_MS,
   init
 };

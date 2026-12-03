@@ -1,4 +1,5 @@
 const fs = require('fs');
+const { defaultScheduler } = require('../../../utils/scheduler');
 
 let snoozedAlarms = [];
 let triggeredAlarms = {};
@@ -59,9 +60,11 @@ function init({
     }
   }
 
-  // 檢查貪睡清單與一般鬧鐘
-  setInterval(() => {
-    const nowMs = Date.now();
+  // 檢查貪睡清單與一般鬧鐘（註冊於統一排程器）
+  defaultScheduler.register(
+    'pet:alarm-poll',
+    () => {
+      const nowMs = Date.now();
     // 檢查貪睡清單
     for (let i = snoozedAlarms.length - 1; i >= 0; i--) {
       const sAlarm = snoozedAlarms[i];
@@ -131,7 +134,9 @@ function init({
         console.error('Failed to parse alarms:', e);
       }
     }
-  }, 5000);
+    },
+    { intervalMs: 5000, description: '每 5 秒檢查鬧鐘排程與貪睡清單' }
+  );
 }
 
 module.exports = { init };
