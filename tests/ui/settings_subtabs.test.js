@@ -76,6 +76,8 @@ describe('Settings Sub-tabs & Model Info Card UI Tests', () => {
     expect(container.querySelector('#subtab-chat-ui #setting-monologueSleepDream')).not.toBeNull();
     expect(container.querySelector('#subtab-chat-ui #setting-monologueUseAI')).not.toBeNull();
     expect(container.querySelector('#subtab-chat-ui #btn-test-monologue')).not.toBeNull();
+    expect(container.querySelector('#subtab-pet-visual #setting-theme')).not.toBeNull();
+    expect(container.querySelectorAll('#subtab-pet-visual .theme-card').length).toBe(5);
     expect(container.querySelector('#subtab-pet-visual #setting-petScale')).not.toBeNull();
     expect(container.querySelector('#subtab-pet-visual #anim-speed')).not.toBeNull();
     expect(container.querySelector('#subtab-pet-visual #setting-enablePetShadow')).not.toBeNull();

@@ -16,6 +16,7 @@ const {
 } = require('../utils/dev_instance');
 const { resolveChatSize, computeAnchoredWindowBounds } = require('../utils/chat_sizing');
 const { Scheduler } = require('../utils/scheduler');
+const { resolveThemeId, getThemeMeta } = require('../utils/themes');
 const mainScheduler = new Scheduler('main');
 const { autoUpdater } = require('electron-updater');
 
@@ -885,6 +886,16 @@ app.whenReady().then(() => {
 
     settingsWindowReady = false;
     showSettingsWhenReady = showWhenReady;
+    let savedTheme = 'kiwi';
+    try {
+      if (fs.existsSync(petStatePath)) {
+        const parsed = JSON.parse(fs.readFileSync(petStatePath, 'utf8'));
+        if (parsed && parsed.settings && parsed.settings.theme) {
+          savedTheme = parsed.settings.theme;
+        }
+      }
+    } catch (_) {}
+    const activeThemeMeta = getThemeMeta(savedTheme);
     settingsWindow = new BrowserWindow({
       icon: path.join(__dirname, '../../assets/images/kiwi.png'),
       width: 480,
@@ -892,7 +903,7 @@ app.whenReady().then(() => {
       minWidth: 420,
       minHeight: 500,
       title: 'Wiki Wiki 設定中心',
-      backgroundColor: '#f8fafc',
+      backgroundColor: activeThemeMeta.windowBg || '#f8fafc',
       autoHideMenuBar: true,
       show: false,
       webPreferences: {
@@ -953,10 +964,24 @@ app.whenReady().then(() => {
     if (mainWindow) mainWindow.webContents.send('toggle-bed-edit', isEditing);
   });
 
+  function broadcastTheme(themeId) {
+    const resolved = resolveThemeId(themeId);
+    BrowserWindow.getAllWindows().forEach((win) => {
+      if (win && !win.isDestroyed() && win.webContents) {
+        try {
+          win.webContents.send('theme-changed', resolved);
+        } catch (_) {}
+      }
+    });
+  }
+
   ipcMain.on('settings-changed', (event, settingsData) => {
     if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
       keepAboveFullscreenEnabled = Boolean(settingsData.keepAboveFullscreen);
       applyMainWindowTopmost(true);
+    }
+    if (settingsData && settingsData.theme) {
+      broadcastTheme(settingsData.theme);
     }
     registerGlobalShortcut();
     if (mainWindow) mainWindow.webContents.send('update-settings', settingsData);
@@ -966,6 +991,9 @@ app.whenReady().then(() => {
     if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
       keepAboveFullscreenEnabled = Boolean(settingsData.keepAboveFullscreen);
       applyMainWindowTopmost(true);
+    }
+    if (settingsData && settingsData.theme) {
+      broadcastTheme(settingsData.theme);
     }
     if (mainWindow) mainWindow.webContents.send('preview-settings', settingsData);
   });

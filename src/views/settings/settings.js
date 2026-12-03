@@ -14,11 +14,13 @@ const cryptoUtils = require('../../utils/crypto_utils');
 const { getScenarioPreset } = require('../../utils/scenarios');
 const { getAdaptiveChatSize, resolveChatSize } = require('../../utils/chat_sizing');
 const { playAlarmChirp, playHourlyChime, DEFAULT_SOUND_VOLUME } = require('../../utils/audio');
+const { DEFAULT_THEME_ID, resolveThemeId } = require('../../utils/themes');
 require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 const { AIProviderFactory } = require('../../services/ai_provider');
 
 // 預設設定
 const defaultSettings = {
+  theme: DEFAULT_THEME_ID,
   petScale: 180,
   enablePetShadow: true,
   enableSpriteAnim: true,
@@ -95,6 +97,7 @@ if (!petState.settings) {
 }
 
 const els = {
+  theme: document.getElementById('setting-theme'),
   petScale: document.getElementById('setting-petScale'),
   enablePetShadow: document.getElementById('setting-enablePetShadow'),
   enableSpriteAnim: document.getElementById('setting-enableSpriteAnim'),
@@ -341,9 +344,19 @@ function applyProviderUI(providerId, { loadSavedValues = true } = {}) {
   }
 }
 
+function updateThemePickerUI(themeId) {
+  const resolved = resolveThemeId(themeId);
+  if (els.theme) els.theme.value = resolved;
+  document.documentElement.setAttribute('data-theme', resolved);
+  document.querySelectorAll('#theme-picker-grid .theme-card').forEach((card) => {
+    card.classList.toggle('active', card.getAttribute('data-theme-id') === resolved);
+  });
+}
+
 // 2. 初始化介面
 function initUI() {
   const s = petState.settings;
+  updateThemePickerUI(s.theme ?? defaultSettings.theme);
   if (els.petScale) els.petScale.value = s.petScale ?? defaultSettings.petScale;
   if (els.enablePetShadow) {
     els.enablePetShadow.checked = s.enablePetShadow !== undefined ? Boolean(s.enablePetShadow) : defaultSettings.enablePetShadow;
@@ -1532,6 +1545,7 @@ function checkDirty() {
   const s = petState.settings;
   const current = getFormValues();
   const hasChanged = (
+    current.theme !== resolveThemeId(s.theme ?? defaultSettings.theme) ||
     current.petScale !== (s.petScale ?? defaultSettings.petScale) ||
     current.enablePetShadow !== (s.enablePetShadow ?? defaultSettings.enablePetShadow) ||
     current.enableSpriteAnim !== (s.enableSpriteAnim ?? defaultSettings.enableSpriteAnim) ||
@@ -1600,6 +1614,7 @@ function getFormValues() {
   const providerId = getActiveProviderId();
   snapshotCurrentProviderInputs(providerId);
   return {
+    theme: els.theme ? resolveThemeId(els.theme.value) : defaultSettings.theme,
     petScale: els.petScale ? parseInt(els.petScale.value, 10) : defaultSettings.petScale,
     enablePetShadow: els.enablePetShadow ? Boolean(els.enablePetShadow.checked) : defaultSettings.enablePetShadow,
     enableSpriteAnim: els.enableSpriteAnim ? Boolean(els.enableSpriteAnim.checked) : defaultSettings.enableSpriteAnim,
@@ -1855,6 +1870,15 @@ els.enableAlarmScreenJump?.addEventListener('change', () => {
 els.enableHourlyChime?.addEventListener('change', () => {
   checkDirty();
   previewBroadcast();
+});
+
+document.querySelectorAll('#theme-picker-grid .theme-card').forEach((card) => {
+  card.addEventListener('click', () => {
+    const pickedTheme = resolveThemeId(card.getAttribute('data-theme-id'));
+    updateThemePickerUI(pickedTheme);
+    checkDirty();
+    previewBroadcast();
+  });
 });
 
 function updateSoundOptionsUI() {

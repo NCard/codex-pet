@@ -10,6 +10,8 @@
 :root[data-theme="kiwi"] {
   --theme-bg-color: #f7faf3;
   --theme-bg-gradient: linear-gradient(145deg, #fbfdf8 0%, #f2f7ec 100%);
+  --theme-bg-glow-1: rgba(232, 245, 233, 0.65);
+  --theme-bg-glow-2: rgba(220, 237, 200, 0.55);
   --theme-bg-pattern: url('../../assets/images/themes/kiwi/bg_pattern.png');
   
   --theme-card-bg: rgba(255, 255, 255, 0.94);
@@ -48,6 +50,20 @@
   --theme-shadow-card: 0 10px 30px rgba(46, 125, 50, 0.08), 0 2px 8px rgba(0, 0, 0, 0.03);
   --theme-shadow-hover: 0 14px 36px rgba(46, 125, 50, 0.14), 0 4px 12px rgba(0, 0, 0, 0.05);
 
+  --theme-menu-bg: linear-gradient(145deg, #fbfdf8 0%, #f4f9ed 100%);
+  --theme-menu-border: #aed581;
+  --theme-menu-hover-bg: #e8f5e9;
+  --theme-menu-hover-text: #2e7d32;
+  --theme-menu-sep: rgba(197, 225, 165, 0.5);
+
+  --theme-bubble-bg: rgba(255, 255, 255, 0.96);
+  --theme-bubble-border: rgba(41, 182, 246, 0.45);
+  --theme-bubble-text: #1e293b;
+  --theme-bubble-title: #0284c7;
+
+  --theme-scrollbar-thumb: #c5e1a5;
+  --theme-scrollbar-thumb-hover: #9cc069;
+
   --theme-font-main: 'jf-openhuninn', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Microsoft JhengHei', sans-serif;
   --theme-transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 
@@ -70,22 +86,275 @@
   --theme-icon-save: url('../../assets/images/themes/kiwi/icons/save.svg');
 }
 
+/* 🌸 櫻花茶屋 (Sakura) */
+:root[data-theme="sakura"] {
+  --theme-bg-color: #fff7f9;
+  --theme-bg-gradient: linear-gradient(145deg, #fffafc 0%, #fdeef3 100%);
+  --theme-bg-glow-1: rgba(252, 231, 243, 0.78);
+  --theme-bg-glow-2: rgba(251, 207, 232, 0.52);
+
+  --theme-card-bg: rgba(255, 255, 255, 0.95);
+  --theme-card-border: 1px solid rgba(244, 114, 182, 0.32);
+
+  --theme-primary: #ec4899;
+  --theme-primary-hover: #be185d;
+  --theme-primary-light: #fdf2f8;
+  --theme-primary-border: #f9a8d4;
+
+  --theme-accent: #fb7185;
+  --theme-accent-hover: #e11d48;
+  --theme-accent-light: #fff1f2;
+
+  --theme-badge-bg: #fce7f3;
+  --theme-badge-text: #9d174d;
+
+  --theme-text-title: #9d174d;
+  --theme-text-body: #3f2d38;
+  --theme-text-sub: #8a6478;
+  --theme-text-muted: #b08b9e;
+
+  --theme-input-bg: #ffffff;
+  --theme-input-border: 1.5px solid #f9a8d4;
+  --theme-input-focus: #ec4899;
+
+  --theme-btn-primary-bg: linear-gradient(135deg, #f472b6, #ec4899);
+  --theme-btn-primary-text: #ffffff;
+  --theme-btn-primary-shadow: 0 4px 14px rgba(236, 72, 153, 0.32);
+
+  --theme-btn-secondary-bg: #fdf2f8;
+  --theme-btn-secondary-text: #be185d;
+  --theme-btn-secondary-border: 1px solid #f9a8d4;
+
+  --theme-shadow-card: 0 10px 30px rgba(190, 24, 93, 0.07), 0 2px 8px rgba(0, 0, 0, 0.03);
+  --theme-shadow-hover: 0 14px 36px rgba(190, 24, 93, 0.13), 0 4px 12px rgba(0, 0, 0, 0.05);
+
+  --theme-menu-bg: linear-gradient(145deg, #fffafc 0%, #fdf2f8 100%);
+  --theme-menu-border: #f9a8d4;
+  --theme-menu-hover-bg: #fce7f3;
+  --theme-menu-hover-text: #be185d;
+  --theme-menu-sep: rgba(249, 168, 212, 0.5);
+
+  --theme-bubble-bg: rgba(255, 250, 252, 0.97);
+  --theme-bubble-border: rgba(244, 114, 182, 0.5);
+  --theme-bubble-text: #3f2d38;
+  --theme-bubble-title: #db2777;
+
+  --theme-scrollbar-thumb: #f9a8d4;
+  --theme-scrollbar-thumb-hover: #f472b6;
+}
+
+/* 🌊 晴空海鹽 (Ocean) */
+:root[data-theme="ocean"] {
+  --theme-bg-color: #f0f9ff;
+  --theme-bg-gradient: linear-gradient(145deg, #f8fcff 0%, #e0f2fe 100%);
+  --theme-bg-glow-1: rgba(224, 242, 254, 0.8);
+  --theme-bg-glow-2: rgba(186, 230, 253, 0.55);
+
+  --theme-card-bg: rgba(255, 255, 255, 0.95);
+  --theme-card-border: 1px solid rgba(56, 189, 248, 0.35);
+
+  --theme-primary: #0284c7;
+  --theme-primary-hover: #0369a1;
+  --theme-primary-light: #e0f2fe;
+  --theme-primary-border: #7dd3fc;
+
+  --theme-accent: #0ea5e9;
+  --theme-accent-hover: #0284c7;
+  --theme-accent-light: #f0f9ff;
+
+  --theme-badge-bg: #e0f2fe;
+  --theme-badge-text: #075985;
+
+  --theme-text-title: #0369a1;
+  --theme-text-body: #1e293b;
+  --theme-text-sub: #64748b;
+  --theme-text-muted: #94a3b8;
+
+  --theme-input-bg: #ffffff;
+  --theme-input-border: 1.5px solid #7dd3fc;
+  --theme-input-focus: #0284c7;
+
+  --theme-btn-primary-bg: linear-gradient(135deg, #38bdf8, #0284c7);
+  --theme-btn-primary-text: #ffffff;
+  --theme-btn-primary-shadow: 0 4px 14px rgba(2, 132, 199, 0.32);
+
+  --theme-btn-secondary-bg: #e0f2fe;
+  --theme-btn-secondary-text: #0369a1;
+  --theme-btn-secondary-border: 1px solid #7dd3fc;
+
+  --theme-shadow-card: 0 10px 30px rgba(3, 105, 161, 0.08), 0 2px 8px rgba(0, 0, 0, 0.03);
+  --theme-shadow-hover: 0 14px 36px rgba(3, 105, 161, 0.14), 0 4px 12px rgba(0, 0, 0, 0.05);
+
+  --theme-menu-bg: linear-gradient(145deg, #f8fcff 0%, #e0f2fe 100%);
+  --theme-menu-border: #7dd3fc;
+  --theme-menu-hover-bg: #e0f2fe;
+  --theme-menu-hover-text: #0369a1;
+  --theme-menu-sep: rgba(125, 211, 252, 0.5);
+
+  --theme-bubble-bg: rgba(248, 252, 255, 0.97);
+  --theme-bubble-border: rgba(56, 189, 248, 0.55);
+  --theme-bubble-text: #1e293b;
+  --theme-bubble-title: #0284c7;
+
+  --theme-scrollbar-thumb: #7dd3fc;
+  --theme-scrollbar-thumb-hover: #38bdf8;
+}
+
+/* 🍯 暖秋蜂蜜 (Amber) */
+:root[data-theme="amber"] {
+  --theme-bg-color: #fffbeb;
+  --theme-bg-gradient: linear-gradient(145deg, #fffdf5 0%, #fef3c7 100%);
+  --theme-bg-glow-1: rgba(254, 243, 199, 0.8);
+  --theme-bg-glow-2: rgba(253, 230, 138, 0.5);
+
+  --theme-card-bg: rgba(255, 253, 247, 0.96);
+  --theme-card-border: 1px solid rgba(245, 158, 11, 0.32);
+
+  --theme-primary: #d97706;
+  --theme-primary-hover: #b45309;
+  --theme-primary-light: #fef3c7;
+  --theme-primary-border: #fcd34d;
+
+  --theme-accent: #ea580c;
+  --theme-accent-hover: #c2410c;
+  --theme-accent-light: #ffedd5;
+
+  --theme-badge-bg: #fef3c7;
+  --theme-badge-text: #92400e;
+
+  --theme-text-title: #92400e;
+  --theme-text-body: #451a03;
+  --theme-text-sub: #785a3a;
+  --theme-text-muted: #a1886f;
+
+  --theme-input-bg: #ffffff;
+  --theme-input-border: 1.5px solid #fcd34d;
+  --theme-input-focus: #d97706;
+
+  --theme-btn-primary-bg: linear-gradient(135deg, #f59e0b, #d97706);
+  --theme-btn-primary-text: #ffffff;
+  --theme-btn-primary-shadow: 0 4px 14px rgba(217, 119, 6, 0.32);
+
+  --theme-btn-secondary-bg: #fef3c7;
+  --theme-btn-secondary-text: #92400e;
+  --theme-btn-secondary-border: 1px solid #fcd34d;
+
+  --theme-shadow-card: 0 10px 30px rgba(180, 83, 9, 0.08), 0 2px 8px rgba(0, 0, 0, 0.03);
+  --theme-shadow-hover: 0 14px 36px rgba(180, 83, 9, 0.14), 0 4px 12px rgba(0, 0, 0, 0.05);
+
+  --theme-menu-bg: linear-gradient(145deg, #fffdf5 0%, #fef3c7 100%);
+  --theme-menu-border: #fcd34d;
+  --theme-menu-hover-bg: #fef3c7;
+  --theme-menu-hover-text: #92400e;
+  --theme-menu-sep: rgba(252, 211, 77, 0.55);
+
+  --theme-bubble-bg: rgba(255, 253, 245, 0.97);
+  --theme-bubble-border: rgba(245, 158, 11, 0.5);
+  --theme-bubble-text: #451a03;
+  --theme-bubble-title: #b45309;
+
+  --theme-scrollbar-thumb: #fcd34d;
+  --theme-scrollbar-thumb-hover: #f59e0b;
+}
+
+/* 🌙 星夜深色 (Midnight Dark) */
+:root[data-theme="midnight"] {
+  --theme-bg-color: #0f172a;
+  --theme-bg-gradient: linear-gradient(145deg, #0f172a 0%, #1e293b 100%);
+  --theme-bg-glow-1: rgba(99, 102, 241, 0.16);
+  --theme-bg-glow-2: rgba(56, 189, 248, 0.12);
+  --theme-bg-pattern: none;
+
+  --theme-card-bg: rgba(30, 41, 59, 0.94);
+  --theme-card-border: 1px solid rgba(148, 163, 184, 0.22);
+
+  --theme-primary: #818cf8;
+  --theme-primary-hover: #a5b4fc;
+  --theme-primary-light: rgba(99, 102, 241, 0.2);
+  --theme-primary-border: rgba(129, 140, 248, 0.45);
+
+  --theme-accent: #38bdf8;
+  --theme-accent-hover: #7dd3fc;
+  --theme-accent-light: rgba(56, 189, 248, 0.16);
+
+  --theme-badge-bg: rgba(99, 102, 241, 0.22);
+  --theme-badge-text: #c7d2fe;
+
+  --theme-text-title: #e0e7ff;
+  --theme-text-body: #e2e8f0;
+  --theme-text-sub: #94a3b8;
+  --theme-text-muted: #64748b;
+
+  --theme-input-bg: #0f172a;
+  --theme-input-border: 1.5px solid #334155;
+  --theme-input-focus: #818cf8;
+
+  --theme-btn-primary-bg: linear-gradient(135deg, #6366f1, #4f46e5);
+  --theme-btn-primary-text: #ffffff;
+  --theme-btn-primary-shadow: 0 4px 14px rgba(99, 102, 241, 0.4);
+
+  --theme-btn-secondary-bg: #1e293b;
+  --theme-btn-secondary-text: #e2e8f0;
+  --theme-btn-secondary-border: 1px solid #475569;
+
+  --theme-shadow-card: 0 10px 30px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.2);
+  --theme-shadow-hover: 0 14px 36px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.25);
+
+  --theme-menu-bg: linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
+  --theme-menu-border: #475569;
+  --theme-menu-hover-bg: rgba(99, 102, 241, 0.22);
+  --theme-menu-hover-text: #e0e7ff;
+  --theme-menu-sep: rgba(148, 163, 184, 0.22);
+
+  --theme-bubble-bg: rgba(15, 23, 42, 0.95);
+  --theme-bubble-border: rgba(129, 140, 248, 0.5);
+  --theme-bubble-text: #e2e8f0;
+  --theme-bubble-title: #a5b4fc;
+
+  --theme-scrollbar-thumb: #475569;
+  --theme-scrollbar-thumb-hover: #64748b;
+}
+
 /* 確保所有輸入框與文字區塊可正常選取與輸入文字 */
 input, textarea, select {
   user-select: text !important;
   -webkit-user-select: text !important;
 }
 
-/* 全局頁面背景：多重光影漸層 + 低飽和度淡雅奇異鳥無縫紋理 */
+/* 全局頁面背景：多重光影漸層 + 低飽和度淡雅主題紋理 */
 body {
   background-color: var(--theme-bg-color, #f7faf3);
   background-image: 
-    radial-gradient(circle at 15% 15%, rgba(232, 245, 233, 0.65) 0%, transparent 45%),
-    radial-gradient(circle at 85% 85%, rgba(220, 237, 200, 0.55) 0%, transparent 45%),
+    radial-gradient(circle at 15% 15%, var(--theme-bg-glow-1, rgba(232, 245, 233, 0.65)) 0%, transparent 45%),
+    radial-gradient(circle at 85% 85%, var(--theme-bg-glow-2, rgba(220, 237, 200, 0.55)) 0%, transparent 45%),
     var(--theme-bg-pattern);
   background-repeat: repeat;
   background-size: auto, auto, 300px 600px;
   background-attachment: fixed;
+  color: var(--theme-text-body);
+}
+
+/* 深色主題全域輸入框與表單對比強化 */
+:root[data-theme="midnight"] input[type="text"],
+:root[data-theme="midnight"] input[type="password"],
+:root[data-theme="midnight"] input[type="number"],
+:root[data-theme="midnight"] select,
+:root[data-theme="midnight"] textarea {
+  background-color: #0f172a !important;
+  color: #e2e8f0 !important;
+  border-color: #475569 !important;
+}
+
+:root[data-theme="midnight"] details,
+:root[data-theme="midnight"] code {
+  background-color: #0f172a !important;
+  color: #c7d2fe !important;
+  border-color: #334155 !important;
+}
+
+:root[data-theme="midnight"] .section,
+:root[data-theme="midnight"] .card {
+  color: var(--theme-text-body);
 }
 
 /* 通用主題 Icon 元件 */
@@ -179,10 +448,10 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c5e1a5;
+  background: var(--theme-scrollbar-thumb, #c5e1a5);
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #9cc069;
+  background: var(--theme-scrollbar-thumb-hover, #9cc069);
 }

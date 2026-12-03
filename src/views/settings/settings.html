@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <title>Wiki Wiki 設定中心</title>
   <link rel="stylesheet" href="../common/theme.css">
+  <script src="../common/theme_loader.js"></script>
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
@@ -662,8 +663,43 @@
       </div>
     </div>
 
-    <!-- 外觀子分頁 A：日系繪本角色外觀、動態陰影與動作預覽（預設顯示） -->
+    <!-- 外觀子分頁 A：主題風格、日系繪本角色外觀、散步與狀態條（預設顯示） -->
     <div id="subtab-pet-visual" class="subtab-content active">
+      <div class="section" data-search-path="外觀 › 角色與動作" data-search-keywords="主題 配色 風格 深色 暗黑 夜間 櫻花 海洋 森林 暖秋 蜂蜜 護眼 theme dark mode color">
+        <div class="section-title">🎨 介面主題風格 (App Theme)</div>
+        <input type="hidden" id="setting-theme" value="kiwi">
+        <div id="theme-picker-grid" class="theme-picker-grid">
+          <button type="button" class="theme-card active" data-theme-id="kiwi">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #f7faf3 0%, #dcedc8 100%);"><span class="theme-swatch-dot" style="background: #4caf50;"></span></span>
+            <span class="theme-card-name">🥝 奇異果森林</span>
+            <span class="theme-card-desc">清新嫩綠繪本風</span>
+          </button>
+          <button type="button" class="theme-card" data-theme-id="sakura">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #fff7f9 0%, #ffdbe6 100%);"><span class="theme-swatch-dot" style="background: #ec4899;"></span></span>
+            <span class="theme-card-name">🌸 櫻花茶屋</span>
+            <span class="theme-card-desc">柔和櫻粉奶霜白</span>
+          </button>
+          <button type="button" class="theme-card" data-theme-id="ocean">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #f0f9ff 0%, #bae6fd 100%);"><span class="theme-swatch-dot" style="background: #0284c7;"></span></span>
+            <span class="theme-card-name">🌊 晴空海鹽</span>
+            <span class="theme-card-desc">清爽天藍專注風</span>
+          </button>
+          <button type="button" class="theme-card" data-theme-id="amber">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #fffbeb 0%, #fde68a 100%);"><span class="theme-swatch-dot" style="background: #d97706;"></span></span>
+            <span class="theme-card-name">🍯 暖秋蜂蜜</span>
+            <span class="theme-card-desc">奶油琥珀暖護眼</span>
+          </button>
+          <button type="button" class="theme-card" data-theme-id="midnight">
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);"><span class="theme-swatch-dot" style="background: #818cf8;"></span></span>
+            <span class="theme-card-name">🌙 星夜深色</span>
+            <span class="theme-card-desc">夜間深藍低刺激</span>
+          </button>
+        </div>
+        <div style="font-size: 11px; color: var(--theme-text-sub); margin-top: 6px;">
+          * 點選即可即時套用至所有視窗（設定中心、右鍵選單、對話氣泡、歷史與鬧鐘視窗）。
+        </div>
+      </div>
+
       <div class="section" data-search-path="外觀 › 角色與動作" data-search-keywords="角色 大小 縮放 繪本 美術 動畫 速度 呼吸 眨眼 陰影 主題 pet scale size shadow blink animation speed theme">
         <div class="section-title">🎨 日系繪本角色外觀 (Visual & Motion)</div>
 
