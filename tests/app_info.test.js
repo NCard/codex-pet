@@ -57,7 +57,7 @@ describe('App Info Self-Inspection Tool Unit Tests', () => {
 
     assert.ok(getAppInfo('commands').includes('/pomodoro'));
     assert.ok(getAppInfo('commands').includes('/quota'));
-    assert.ok(getAppInfo('shortcuts').includes('Ctrl+Shift+K'));
+    assert.ok(getAppInfo('shortcuts').includes('Alt+Shift+W'));
     assert.ok(getAppInfo('usage').includes('Ctrl+F'));
     assert.ok(getAppInfo('features').includes('自言自語'));
     assert.ok(getAppInfo('paths').includes('.ai-pet-data'));

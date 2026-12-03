@@ -62,7 +62,7 @@ const defaultSettings = {
   aiPersonality: 'default',
   aiCustomPrompt: '',
   contextTimeout: 5,
-  summonShortcut: 'Ctrl+Shift+K',
+  summonShortcut: 'Alt+Shift+W',
   enableClipboard: false,
   enableClipboardSmartWatch: false,
   enableAlarmStalking: true,

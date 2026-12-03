@@ -321,7 +321,7 @@ ipcMain.on('resize-main-window', (_event, { chatWidth, chatHeight } = {}) => {
 
 function registerGlobalShortcut() {
   globalShortcut.unregisterAll();
-  let shortcut = 'CommandOrControl+Shift+K';
+  let shortcut = 'Alt+Shift+W';
   try {
     if (fs.existsSync(petStatePath)) {
       const state = JSON.parse(fs.readFileSync(petStatePath, 'utf8'));

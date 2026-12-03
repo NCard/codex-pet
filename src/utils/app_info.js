@@ -90,7 +90,7 @@ function formatSettingsSection(state) {
     `- 角色外觀：大小 ${s.petScale || 180}px｜接地陰影：${s.enablePetShadow !== false ? '開啟' : '關閉'}｜表情動作幀：${s.enableSpriteAnim !== false ? '開啟' : '關閉'}`,
     `- 狀態條與生理機制：底部狀態條 ${s.showStatusBars !== false ? '顯示' : '隱藏'}（數值：${s.showStatusBarNumbers !== false ? '顯示' : '隱藏'}）｜飢餓與心情系統 ${s.enableHungerSystem !== false ? '開啟' : '關閉'}｜高 CPU 流汗反應 ${s.enableCpuSweat !== false ? '開啟' : '關閉'}`,
     `- 隱私權限：讀取剪貼簿 ${s.enableClipboard ? '已開啟' : '關閉'}｜剪貼簿主動感知 ${s.enableClipboardSmartWatch ? '已開啟' : '關閉'}`,
-    `- 召喚快捷鍵：${(s.summonShortcut || 'Ctrl+Shift+K').replace(/CommandOrControl/g, 'Ctrl')}`
+    `- 召喚快捷鍵：${(s.summonShortcut || 'Alt+Shift+W').replace(/CommandOrControl/g, 'Ctrl')}`
   ].join('\n');
 }
 
@@ -109,7 +109,7 @@ function formatUsageSection() {
 
 function formatShortcutsSection(state) {
   const s = (state && state.settings) || {};
-  const summon = (s.summonShortcut || 'Ctrl+Shift+K').replace(/CommandOrControl/g, 'Ctrl');
+  const summon = (s.summonShortcut || 'Alt+Shift+W').replace(/CommandOrControl/g, 'Ctrl');
   return [
     '【快捷鍵一覽】',
     `- ${summon}：全域召喚奇異鳥瞬移至游標處（可於「設定中心 › 外觀互動 › 快捷與鬧鐘」自訂）`,
