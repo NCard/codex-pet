@@ -17,6 +17,7 @@ const {
 const { resolveChatSize, computeAnchoredWindowBounds } = require('../utils/chat_sizing');
 const { Scheduler } = require('../utils/scheduler');
 const { resolveThemeId, getThemeMeta } = require('../utils/themes');
+const { DEFAULT_SUMMON_SHORTCUT, toElectronAccelerator } = require('../utils/default_settings');
 const mainScheduler = new Scheduler('main');
 const { autoUpdater } = require('electron-updater');
 
@@ -321,7 +322,7 @@ ipcMain.on('resize-main-window', (_event, { chatWidth, chatHeight } = {}) => {
 
 function registerGlobalShortcut() {
   globalShortcut.unregisterAll();
-  let shortcut = 'CommandOrControl+Shift+K';
+  let shortcut = DEFAULT_SUMMON_SHORTCUT;
   try {
     if (fs.existsSync(petStatePath)) {
       const state = JSON.parse(fs.readFileSync(petStatePath, 'utf8'));
@@ -333,8 +334,7 @@ function registerGlobalShortcut() {
 
   if (shortcut) {
     try {
-      // Electron needs CommandOrControl instead of Ctrl
-      const electronShortcut = shortcut.replace(/Ctrl/g, 'CommandOrControl');
+      const electronShortcut = toElectronAccelerator(shortcut);
       globalShortcut.register(electronShortcut, () => {
         if (mainWindow) {
           const point = screen.getCursorScreenPoint();

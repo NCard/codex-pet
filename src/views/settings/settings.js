@@ -13,66 +13,14 @@ const modelCache = require('../../utils/model_cache');
 const cryptoUtils = require('../../utils/crypto_utils');
 const { getScenarioPreset } = require('../../utils/scenarios');
 const { getAdaptiveChatSize, resolveChatSize } = require('../../utils/chat_sizing');
-const { playAlarmChirp, playHourlyChime, DEFAULT_SOUND_VOLUME } = require('../../utils/audio');
-const { DEFAULT_THEME_ID, resolveThemeId } = require('../../utils/themes');
+const { playAlarmChirp, playHourlyChime } = require('../../utils/audio');
+const { resolveThemeId } = require('../../utils/themes');
+const { createDefaultSettings, normalizeShortcutDisplay } = require('../../utils/default_settings');
 require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 const { AIProviderFactory } = require('../../services/ai_provider');
 
-// 預設設定
-const defaultSettings = {
-  theme: DEFAULT_THEME_ID,
-  petScale: 180,
-  enablePetShadow: true,
-  enableSpriteAnim: true,
-  keepAboveFullscreen: true,
-  enableWandering: true,
-  wanderFrequency: 'normal',
-  wanderSpeed: 2.5,
-  wanderRange: 'medium',
-  showStatusBars: true,
-  showStatusBarNumbers: true,
-  enableHungerSystem: true,
-  enableCpuSweat: true,
-  animSpeed: 1.0,
-  chatSizeMode: 'auto',
-  chatWidth: 350,
-  chatHeight: 250,
-  chatAutoHideSeconds: 0,
-  chatAutoHidePauseOnHover: true,
-  enableMonologue: true,
-  monologueFrequency: 'normal',
-  monologueSleepDream: true,
-  monologueUseAI: false,
-  aiProvider: 'gemini',
-  apiKey: '',
-  aiBaseUrl: '',
-  aiModel: 'gemini-3.5-flash-lite',
-  providerConfigs: {},
-  thinkingLevel: 'medium',
-  enableHighTierAgent: false,
-  highTierAgent: 'codex',
-  highTierEffort: 'medium',
-  highTierModel: '',
-  highTierSandbox: 'read-only',
-  highTierWorkdir: '',
-  highTierRecentWorkdirs: [],
-  highTierBinaryPaths: {},
-  aiScenario: 'general',
-  aiCustomScenario: '',
-  aiPersonality: 'default',
-  aiCustomPrompt: '',
-  contextTimeout: 5,
-  summonShortcut: 'Ctrl+Shift+K',
-  enableClipboard: false,
-  enableClipboardSmartWatch: false,
-  enableAlarmStalking: true,
-  enableAlarmScreenJump: true,
-  alarmStalkingDelay: 15,
-  enableAlarmSound: true,
-  soundVolume: DEFAULT_SOUND_VOLUME,
-  enableHourlyChime: true,
-  enableHourlyChimeSound: true
-};
+// 預設設定（引用單一真相來源 src/utils/default_settings.js）
+const defaultSettings = createDefaultSettings();
 
 let petState = {};
 let isDirty = false;
@@ -85,7 +33,7 @@ try {
   if (fs.existsSync(statePath)) {
     petState = JSON.parse(fs.readFileSync(statePath, 'utf8'));
     if (petState.settings && petState.settings.summonShortcut) {
-      petState.settings.summonShortcut = petState.settings.summonShortcut.replace(/CommandOrControl/g, 'Ctrl');
+      petState.settings.summonShortcut = normalizeShortcutDisplay(petState.settings.summonShortcut);
     }
   }
 } catch (e) {
@@ -1692,7 +1640,7 @@ function revertSettings() {
       const savedState = JSON.parse(fs.readFileSync(statePath, 'utf8'));
       if (savedState.settings) {
         if (savedState.settings.summonShortcut) {
-          savedState.settings.summonShortcut = savedState.settings.summonShortcut.replace(/CommandOrControl/g, 'Ctrl');
+          savedState.settings.summonShortcut = normalizeShortcutDisplay(savedState.settings.summonShortcut);
         }
         petState.settings = savedState.settings;
       }
@@ -1912,12 +1860,12 @@ els.enableHourlyChimeSound?.addEventListener('change', () => {
 });
 
 document.getElementById('btn-test-alarm-sound')?.addEventListener('click', () => {
-  const vol = els.soundVolume ? parseInt(els.soundVolume.value, 10) : DEFAULT_SOUND_VOLUME;
+  const vol = els.soundVolume ? parseInt(els.soundVolume.value, 10) : defaultSettings.soundVolume;
   playAlarmChirp(0.25, vol);
 });
 
 document.getElementById('btn-test-chime-sound')?.addEventListener('click', () => {
-  const vol = els.soundVolume ? parseInt(els.soundVolume.value, 10) : DEFAULT_SOUND_VOLUME;
+  const vol = els.soundVolume ? parseInt(els.soundVolume.value, 10) : defaultSettings.soundVolume;
   playHourlyChime(0.18, vol);
 });
 
@@ -2378,7 +2326,7 @@ ipcRenderer.on('reload-data', () => {
         petState = savedState;
         if (!petState.settings) petState.settings = { ...defaultSettings };
         if (petState.settings.summonShortcut) {
-          petState.settings.summonShortcut = petState.settings.summonShortcut.replace(/CommandOrControl/g, 'Ctrl');
+          petState.settings.summonShortcut = normalizeShortcutDisplay(petState.settings.summonShortcut);
         }
       }
     }

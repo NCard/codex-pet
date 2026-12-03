@@ -3,6 +3,7 @@ const fs = require('fs');
 const { petStatePath } = require('../../utils/paths');
 const { AIProviderFactory } = require('../../services/ai_provider');
 const { getScenarioPreset } = require('../../utils/scenarios');
+const { formatShortcutSpaced } = require('../../utils/default_settings');
 const modelCache = require('../../utils/model_cache');
 
 const TOTAL_STEPS = 4;
@@ -30,6 +31,12 @@ function loadCurrentState() {
   }
   if (!petState || typeof petState !== 'object') petState = {};
   if (!petState.settings || typeof petState.settings !== 'object') petState.settings = {};
+
+  // 動態套用目前生效（或預設）的召喚快捷鍵，確保導覽頁永不與設定脫節
+  const shortcutLabel = formatShortcutSpaced(petState.settings.summonShortcut);
+  document.querySelectorAll('[data-summon-shortcut]').forEach(el => {
+    el.textContent = shortcutLabel;
+  });
 }
 
 const providerSelect = document.getElementById('guide-provider');
