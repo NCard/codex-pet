@@ -126,13 +126,9 @@ function init({
         // 重力滑落＋落地微彈跳曲線
         el.style.transition = 'left 0.34s cubic-bezier(0.22, 0.85, 0.36, 1), top 0.42s cubic-bezier(0.45, 0.05, 0.55, 1.32), transform 0.36s ease-out, opacity 0.18s ease';
       } else if (wasDropped && !isDroppedOnFloor) {
-        // 拋物線俐落跳回頭頂（top 先急升越過鳥喙、left 再弧線收攏落定，避免斜線慢飄穿過臉部）
-        el.style.transition = 'top 0.2s cubic-bezier(0.08, 0.95, 0.25, 1), left 0.22s cubic-bezier(0.48, 0.04, 0.25, 1), transform 0.22s cubic-bezier(0.22, 1.25, 0.36, 1), opacity 0.14s ease';
-        el.classList.remove('outfit-returning');
-        void el.offsetWidth;
-        el.classList.add('outfit-returning');
+        // 回到待機時立即復位回頭上，俐落不拖泥帶水
+        el.style.transition = 'none';
       } else {
-        el.classList.remove('outfit-returning');
         el.style.transition = 'left 0.14s ease-out, top 0.14s ease-out, transform 0.14s ease-out, opacity 0.16s ease';
       }
       applyElementTransform(el, cfg, isImage, outfit);
