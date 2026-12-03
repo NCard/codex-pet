@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const { VALID_TOPICS, getAppInfo, loadPackageInfo } = require('../src/utils/app_info');
+const { DEFAULT_SUMMON_SHORTCUT } = require('../src/utils/default_settings');
 
 describe('App Info Self-Inspection Tool Unit Tests', () => {
   test('getAppInfo(version) should dynamically match package.json version and repository', () => {
@@ -57,7 +58,7 @@ describe('App Info Self-Inspection Tool Unit Tests', () => {
 
     assert.ok(getAppInfo('commands').includes('/pomodoro'));
     assert.ok(getAppInfo('commands').includes('/quota'));
-    assert.ok(getAppInfo('shortcuts').includes('Alt+Shift+W'));
+    assert.ok(getAppInfo('shortcuts').includes(DEFAULT_SUMMON_SHORTCUT));
     assert.ok(getAppInfo('usage').includes('Ctrl+F'));
     assert.ok(getAppInfo('features').includes('自言自語'));
     assert.ok(getAppInfo('paths').includes('.ai-pet-data'));
