@@ -255,6 +255,16 @@ body, html {
   filter: drop-shadow(0 3px 3px rgba(74, 48, 28, 0.34)) !important;
 }
 
+@keyframes outfit-pop-settle {
+  0% { transform: scale(0.92, 1.08); }
+  65% { transform: scale(1.07, 0.94); }
+  100% { transform: scale(1, 1); }
+}
+
+.outfit-layer-item.outfit-returning img {
+  animation: outfit-pop-settle 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 #kiwi-sprite-wrapper.kiwi-petting {
   animation: happy-jump 0.48s ease-in-out infinite;
   transform-origin: 50% 90%;
