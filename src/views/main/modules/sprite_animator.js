@@ -81,9 +81,11 @@ function init({
   let happyFrameIndex = 0;
   let talkFrameIndex = 0;
   let lastFrameTick = 0;
+  let previewActionLoop = null; // 衣櫥試播循環動作：'walking' | 'eating' | 'happy' | 'curious' | 'talking' | null
   let isDestroyed = false;
 
   const WALK_CYCLE = ['idle', 'walk1', 'walk2', 'walk1'];
+  const ALLOWED_ACTION_LOOPS = new Set(['walking', 'eating', 'happy', 'curious', 'talking']);
 
   function getSettings() {
     const s = typeof getPetState === 'function' ? getPetState() : {};
@@ -127,6 +129,9 @@ function init({
   function resolveVisualState(now = Date.now()) {
     if (previewPose && SPRITE_ASSETS[previewPose]) {
       return previewPose;
+    }
+    if (previewActionLoop && ALLOWED_ACTION_LOOPS.has(previewActionLoop)) {
+      return previewActionLoop;
     }
 
     const dialogueActive = typeof getIsDialogueActive === 'function' && Boolean(getIsDialogueActive());
@@ -231,8 +236,12 @@ function init({
       return;
     }
 
-    const animOn = isSpriteAnimEnabled();
+    const animOn = isSpriteAnimEnabled() || Boolean(previewActionLoop);
 
+    if (state === 'curious') {
+      applySprite('curious');
+      return;
+    }
     if (state === 'dangling') {
       applySprite('dangling');
       return;
@@ -385,7 +394,24 @@ function init({
     }
   }
 
-const { defaultScheduler } = require('../../../utils/scheduler');
+  function setActionLoopPreview(mode) {
+    if (!mode || mode === 'idle' || mode === 'clear' || !ALLOWED_ACTION_LOOPS.has(mode)) {
+      previewActionLoop = null;
+      tick(true);
+      return;
+    }
+    // 啟動循環試播時清掉單幀預覽，避免彼此覆蓋
+    if (previewTimer) {
+      clearTimeout(previewTimer);
+      previewTimer = null;
+    }
+    previewPose = null;
+    previewActionLoop = mode;
+    lastFrameTick = 0;
+    tick(true);
+  }
+
+  const { defaultScheduler } = require('../../../utils/scheduler');
 
   // 每 90ms 輕量同步一次狀態機（零 DOM 重排，僅在圖片 key 變化時更新 src，註冊於統一排程器）
   const loopHandle = defaultScheduler.register(
@@ -402,6 +428,8 @@ const { defaultScheduler } = require('../../../utils/scheduler');
     setThinking,
     triggerSpeakBurst,
     triggerPosePreview,
+    setActionLoopPreview,
+    getActionLoopPreview: () => previewActionLoop,
     getCurrentState: () => currentVisualState,
     getCurrentSpriteKey: () => currentSpriteKey,
     destroy: () => {

@@ -630,6 +630,32 @@ ipcRenderer.on('preview-pet-pose', (_event, poseKey) => {
   spriteAnimatorRef.triggerPosePreview(poseKey, duration);
 });
 
+ipcRenderer.on('outfit-preview-action', (_event, payload = {}) => {
+  if (!payload || typeof payload !== 'object') return;
+  if (payload.action !== undefined && spriteAnimatorRef && typeof spriteAnimatorRef.setActionLoopPreview === 'function') {
+    const nextAction = payload.action && payload.action !== 'idle' ? payload.action : null;
+    spriteAnimatorRef.setActionLoopPreview(nextAction);
+    if (kiwi) {
+      // 待機模式保持靜止方便拖曳飾品；播放動態循環時恢復自然律動
+      kiwi.style.animation = nextAction ? '' : 'none';
+      kiwi.classList.toggle('walking', nextAction === 'walking');
+    }
+  }
+  if (payload.flip !== undefined && kiwi) {
+    const dir = Number(payload.flip) < 0 ? -1 : 1;
+    kiwi.style.setProperty('--flip', dir);
+  }
+});
+
+ipcRenderer.on('outfit-closed', () => {
+  if (spriteAnimatorRef && typeof spriteAnimatorRef.setActionLoopPreview === 'function') {
+    spriteAnimatorRef.setActionLoopPreview(null);
+  }
+  if (kiwi) {
+    kiwi.classList.remove('walking');
+  }
+});
+
 // 💭 啟動 Wiki Wiki 自言自語模組
 const monologueModule = require('./modules/monologue');
 const monologueController = monologueModule.init({

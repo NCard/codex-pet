@@ -262,4 +262,42 @@ describe('Sprite Animator & Japanese Picture-Book Assets UI Tests', () => {
     jest.advanceTimersByTime(spriteAnimator.IDLE_CURIOUS_DURATION_MS + 200);
     expect(['idle', 'blink']).toContain(controller.getCurrentSpriteKey());
   });
+
+  test('setActionLoopPreview cycles walking, eating, happy, curious loops and clears cleanly to idle', () => {
+    controller.setActionLoopPreview('eating');
+    expect(controller.getActionLoopPreview()).toBe('eating');
+    expect(controller.getCurrentState()).toBe('eating');
+    const eatFrames = new Set([controller.getCurrentSpriteKey()]);
+    for (let i = 0; i < 6; i++) {
+      jest.advanceTimersByTime(200);
+      eatFrames.add(controller.getCurrentSpriteKey());
+    }
+    expect(eatFrames.has('eating1')).toBe(true);
+    expect(eatFrames.has('eating2')).toBe(true);
+
+    controller.setActionLoopPreview('walking');
+    const walkFrames = new Set([controller.getCurrentSpriteKey()]);
+    for (let i = 0; i < 8; i++) {
+      jest.advanceTimersByTime(150);
+      walkFrames.add(controller.getCurrentSpriteKey());
+    }
+    expect(walkFrames.has('walk1')).toBe(true);
+    expect(walkFrames.has('walk2')).toBe(true);
+
+    controller.setActionLoopPreview('happy');
+    const happyFrames = new Set([controller.getCurrentSpriteKey()]);
+    for (let i = 0; i < 6; i++) {
+      jest.advanceTimersByTime(200);
+      happyFrames.add(controller.getCurrentSpriteKey());
+    }
+    expect(happyFrames.has('happy')).toBe(true);
+    expect(happyFrames.has('jump')).toBe(true);
+
+    controller.setActionLoopPreview('curious');
+    expect(controller.getCurrentSpriteKey()).toBe('curious');
+
+    controller.setActionLoopPreview('idle');
+    expect(controller.getActionLoopPreview()).toBeNull();
+    expect(controller.getCurrentState()).toBe('idle');
+  });
 });

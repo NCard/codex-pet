@@ -749,6 +749,12 @@ app.whenReady().then(() => {
     if (mainWindow) mainWindow.webContents.send('update-outfit', data);
   });
 
+  ipcMain.on('outfit-preview-action', (_event, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('outfit-preview-action', payload);
+    }
+  });
+
   ipcMain.on('get-cursor-pos', (event) => {
     const point = screen.getCursorScreenPoint();
     const cursorDisplay = screen.getDisplayNearestPoint(point);
