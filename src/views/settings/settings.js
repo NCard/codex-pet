@@ -102,7 +102,8 @@ const els = {
   soundVolume: document.getElementById('setting-soundVolume'),
   soundOptionsGroup: document.getElementById('sound-options-group'),
   enableHourlyChime: document.getElementById('setting-enableHourlyChime'),
-  enableHourlyChimeSound: document.getElementById('setting-enableHourlyChimeSound')
+  enableHourlyChimeSound: document.getElementById('setting-enableHourlyChimeSound'),
+  enableAgentHub: document.getElementById('setting-enableAgentHub')
 };
 
 const vals = {
@@ -475,6 +476,9 @@ function initUI() {
   }
   if (els.enableHourlyChimeSound) {
     els.enableHourlyChimeSound.checked = s.enableHourlyChimeSound !== undefined ? Boolean(s.enableHourlyChimeSound) : defaultSettings.enableHourlyChimeSound;
+  }
+  if (els.enableAgentHub) {
+    els.enableAgentHub.checked = s.enableAgentHub !== undefined ? Boolean(s.enableAgentHub) : defaultSettings.enableAgentHub;
   }
   updateAlarmStalkingOptionsUI();
   updateSoundOptionsUI();
@@ -1545,7 +1549,8 @@ function checkDirty() {
     current.enableAlarmSound !== (s.enableAlarmSound ?? defaultSettings.enableAlarmSound) ||
     current.soundVolume !== (s.soundVolume ?? defaultSettings.soundVolume) ||
     current.enableHourlyChime !== (s.enableHourlyChime ?? defaultSettings.enableHourlyChime) ||
-    current.enableHourlyChimeSound !== (s.enableHourlyChimeSound ?? defaultSettings.enableHourlyChimeSound)
+    current.enableHourlyChimeSound !== (s.enableHourlyChimeSound ?? defaultSettings.enableHourlyChimeSound) ||
+    current.enableAgentHub !== (s.enableAgentHub ?? defaultSettings.enableAgentHub)
   );
   setDirty(hasChanged);
 }
@@ -1613,7 +1618,8 @@ function getFormValues() {
     enableAlarmSound: Boolean(els.enableAlarmSound.checked),
     soundVolume: els.soundVolume ? parseInt(els.soundVolume.value, 10) : defaultSettings.soundVolume,
     enableHourlyChime: els.enableHourlyChime ? Boolean(els.enableHourlyChime.checked) : defaultSettings.enableHourlyChime,
-    enableHourlyChimeSound: els.enableHourlyChimeSound ? Boolean(els.enableHourlyChimeSound.checked) : defaultSettings.enableHourlyChimeSound
+    enableHourlyChimeSound: els.enableHourlyChimeSound ? Boolean(els.enableHourlyChimeSound.checked) : defaultSettings.enableHourlyChimeSound,
+    enableAgentHub: els.enableAgentHub ? Boolean(els.enableAgentHub.checked) : defaultSettings.enableAgentHub
   };
 }
 
@@ -2334,4 +2340,130 @@ ipcRenderer.on('reload-data', () => {
   initUI();
 });
 
+// ── 多 Agent 桌面監控與內建橋接安裝教學 (AgentHub) ──
+let cachedAgentHubSnippets = null;
+
+function renderAgentHubStatus(snapshot) {
+  const badgeEl = document.getElementById('agent-hub-status-badge');
+  const summaryEl = document.getElementById('agent-hub-status-summary');
+  if (!snapshot) return;
+
+  if (badgeEl) {
+    if (snapshot.isRunning) {
+      badgeEl.textContent = `監聽中 :${snapshot.port}`;
+      badgeEl.className = 'quota-badge safe';
+    } else {
+      badgeEl.textContent = '已停用';
+      badgeEl.className = 'quota-badge';
+    }
+  }
+
+  if (summaryEl) {
+    const bridges = Array.isArray(snapshot.bridges) ? snapshot.bridges : [];
+    const bridgeInfo = bridges.length > 0
+      ? bridges.map((b) => {
+        const tag = !b.protocolCompatible
+          ? '⚠️ 協議不符'
+          : (b.versionMatched ? `✅ 已配對 v${b.bridgeVersion}` : `🔄 v${b.bridgeVersion}（可更新至 v${snapshot.appVersion}）`);
+        return `${b.agent}: ${tag}`;
+      }).join(' ｜ ')
+      : '尚未收到外部橋接事件（可先按「🧪 發送測試事件」體驗桌面提醒）';
+    summaryEl.textContent = `協議版本：v${snapshot.protocolVersion}（App v${snapshot.appVersion}）｜活躍任務：${snapshot.counts?.total || 0} 筆\n已連線橋接：${bridgeInfo}`;
+    summaryEl.style.whiteSpace = 'pre-line';
+  }
+}
+
+function loadAgentHubInfo() {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  ipcRenderer.invoke('agent-hub-get-snapshot')
+    .then((res) => {
+      if (!res) return;
+      if (res.snapshot) renderAgentHubStatus(res.snapshot);
+      if (res.snippets) {
+        cachedAgentHubSnippets = res.snippets;
+        const agyTargetEl = document.getElementById('agy-target-dir');
+        const agyCmdEl = document.getElementById('agy-copy-cmd');
+        const codexTargetEl = document.getElementById('codex-target-file');
+        const codexSnippetEl = document.getElementById('codex-hooks-snippet');
+        if (agyTargetEl) agyTargetEl.textContent = res.snippets.antigravity.targetDir;
+        if (agyCmdEl) agyCmdEl.textContent = res.snippets.antigravity.copyCommandWin;
+        if (codexTargetEl) codexTargetEl.textContent = res.snippets.codex.targetHooksFile;
+        if (codexSnippetEl) codexSnippetEl.textContent = res.snippets.codex.hooksJsonSnippet;
+      }
+    })
+    .catch(() => {});
+}
+
+function copyTextWithFeedback(btn, text, defaultLabel) {
+  if (!text) return;
+  try {
+    const { clipboard } = require('electron');
+    if (clipboard && typeof clipboard.writeText === 'function') {
+      clipboard.writeText(text);
+    }
+  } catch (_) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+  }
+  if (btn) {
+    btn.textContent = '✅ 已複製！';
+    setTimeout(() => { btn.textContent = defaultLabel; }, 1600);
+  }
+}
+
+document.querySelectorAll('.agent-guide-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.bridgeTab;
+    document.querySelectorAll('.agent-guide-tab').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+      b.style.borderColor = b === btn ? 'var(--theme-accent, #558b2f)' : '';
+    });
+    const agyPane = document.getElementById('bridge-guide-antigravity');
+    const codexPane = document.getElementById('bridge-guide-codex');
+    if (agyPane) agyPane.style.display = tab === 'antigravity' ? 'block' : 'none';
+    if (codexPane) codexPane.style.display = tab === 'codex' ? 'block' : 'none';
+  });
+});
+
+document.getElementById('btn-open-agent-hub')?.addEventListener('click', () => {
+  ipcRenderer.send('open-agent-hub');
+});
+document.getElementById('btn-test-agent-hub')?.addEventListener('click', () => {
+  ipcRenderer.send('agent-hub-demo');
+});
+document.getElementById('btn-open-bridges-dir')?.addEventListener('click', () => {
+  ipcRenderer.send('agent-hub-open-dir', 'root');
+});
+document.getElementById('btn-open-agy-dir')?.addEventListener('click', () => {
+  ipcRenderer.send('agent-hub-open-dir', 'antigravity');
+});
+document.getElementById('btn-open-codex-dir')?.addEventListener('click', () => {
+  ipcRenderer.send('agent-hub-open-dir', 'codex');
+});
+document.getElementById('btn-copy-agy-cmd')?.addEventListener('click', (e) => {
+  copyTextWithFeedback(e.currentTarget, cachedAgentHubSnippets?.antigravity?.copyCommandWin, '📋 複製安裝指令');
+});
+document.getElementById('btn-copy-codex-json')?.addEventListener('click', (e) => {
+  copyTextWithFeedback(e.currentTarget, cachedAgentHubSnippets?.codex?.hooksJsonSnippet, '📋 複製 hooks.json 範本');
+});
+els.enableAgentHub?.addEventListener('change', () => {
+  checkDirty();
+});
+
+ipcRenderer.on('agent-hub-state', (_e, snapshot) => {
+  renderAgentHubStatus(snapshot);
+});
+
+ipcRenderer.on('settings-focus-section', (_e, sectionId) => {
+  if (sectionId === 'agent-hub') {
+    document.querySelector('.tab-btn[data-tab="tab-general"]')?.click();
+    document.querySelector('.sub-tab-btn[data-subtab="subtab-model"]')?.click();
+    setTimeout(() => {
+      document.getElementById('section-agent-hub')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+  }
+});
+
 initUI();
+loadAgentHubInfo();

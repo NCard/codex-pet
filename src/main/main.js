@@ -5,7 +5,7 @@ process.on('uncaughtException', (error) => {
 process.on('unhandledRejection', (reason) => {
   console.error('[Main UnhandledRejection]:', reason);
 });
-const { app, BrowserWindow, ipcMain, Tray, Menu, screen, dialog, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, screen, dialog, globalShortcut, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { petStatePath, devPidPath } = require('../utils/paths');
@@ -18,6 +18,8 @@ const { resolveChatSize, computeAnchoredWindowBounds } = require('../utils/chat_
 const { Scheduler } = require('../utils/scheduler');
 const { resolveThemeId, getThemeMeta } = require('../utils/themes');
 const { DEFAULT_SUMMON_SHORTCUT, toElectronAccelerator } = require('../utils/default_settings');
+const { AgentHub } = require('./agent_hub');
+const { PROTOCOL_VERSION, AGENT_STATUS, buildSetupSnippets } = require('../utils/agent_hub_protocol');
 const mainScheduler = new Scheduler('main');
 const { autoUpdater } = require('electron-updater');
 
@@ -434,9 +436,121 @@ app.whenReady().then(() => {
   let contextMenuWin = null;
   let contextMenuReady = false;
   let contextMenuLastHideTime = 0;
-  let lastContextMenuSize = { width: 184, height: 390 };
+  let lastContextMenuSize = { width: 184, height: 424 };
   let pendingMenuShow = null;
   let currentCompanionMode = 'daily';
+  let agentHubWindow = null;
+
+  const pkgMeta = (() => {
+    try { return require('../../package.json'); } catch (_) { return { version: '1.0.0' }; }
+  })();
+
+  function getIntegrationsDir() {
+    if (app.isPackaged) {
+      const unpacked = path.join(process.resourcesPath, 'integrations');
+      if (fs.existsSync(unpacked)) return unpacked;
+    }
+    return path.resolve(__dirname, '../../integrations');
+  }
+
+  function broadcastAgentHubState(snapshot, meta = {}) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('agent-hub-state', { snapshot, meta });
+    }
+    if (agentHubWindow && !agentHubWindow.isDestroyed()) {
+      agentHubWindow.webContents.send('agent-hub-state', snapshot);
+    }
+    if (settingsWindow && !settingsWindow.isDestroyed()) {
+      settingsWindow.webContents.send('agent-hub-state', snapshot);
+    }
+  }
+
+  const agentHub = new AgentHub({
+    appVersion: pkgMeta.version || '1.0.0',
+    onStateChange: (snapshot, meta) => broadcastAgentHubState(snapshot, meta)
+  });
+  global.__agentHubInstance = agentHub;
+
+  function shouldEnableAgentHub() {
+    try {
+      if (fs.existsSync(petStatePath)) {
+        const st = JSON.parse(fs.readFileSync(petStatePath, 'utf8'));
+        if (st?.settings && st.settings.enableAgentHub === false) return false;
+      }
+    } catch (_) {}
+    return true;
+  }
+
+  async function syncAgentHubRunning(enabled) {
+    try {
+      if (enabled) {
+        if (!agentHub.isRunning) {
+          await agentHub.start();
+          broadcastAgentHubState(agentHub.getSnapshot());
+        }
+      } else if (agentHub.isRunning) {
+        await agentHub.stop();
+        broadcastAgentHubState(agentHub.getSnapshot());
+      }
+    } catch (err) {
+      console.error('[AgentHub] Failed to sync running state:', err.message);
+    }
+  }
+
+  syncAgentHubRunning(shouldEnableAgentHub());
+  mainScheduler.register('main:agent-hub-ttl', () => agentHub.sweepTtl(), {
+    intervalMs: 30000,
+    description: '多 Agent 任務表 TTL 殭屍清理'
+  });
+
+  function openAgentHubWindow() {
+    if (agentHubWindow && !agentHubWindow.isDestroyed()) {
+      agentHubWindow.show();
+      agentHubWindow.focus();
+      return;
+    }
+    agentHubWindow = new BrowserWindow({
+      width: 440,
+      height: 540,
+      minWidth: 360,
+      minHeight: 400,
+      title: 'Wiki Wiki 多 Agent 任務看板',
+      autoHideMenuBar: true,
+      icon: path.join(__dirname, '../../assets/images/kiwi.png'),
+      webPreferences: {
+        nodeIntegration: true,
+        contextIsolation: false
+      }
+    });
+    agentHubWindow.loadFile(path.join(__dirname, '../views/agent_hub/agent_hub.html'));
+    agentHubWindow.on('closed', () => {
+      agentHubWindow = null;
+    });
+  }
+
+  ipcMain.on('open-agent-hub', () => openAgentHubWindow());
+  ipcMain.handle('agent-hub-get-snapshot', () => ({
+    snapshot: agentHub.getSnapshot(),
+    snippets: buildSetupSnippets({
+      integrationsDir: getIntegrationsDir(),
+      appVersion: pkgMeta.version || '1.0.0'
+    })
+  }));
+  ipcMain.on('agent-hub-clear-task', (_e, key) => agentHub.clearTask(key));
+  ipcMain.on('agent-hub-clear-completed', () => agentHub.clearCompleted());
+  ipcMain.on('agent-hub-clear-all', () => agentHub.clearAll());
+  ipcMain.on('agent-hub-demo', () => agentHub.emitDemoSequence());
+  ipcMain.on('agent-hub-open-dir', (_e, target = 'root') => {
+    const baseDir = getIntegrationsDir();
+    const dir = target === 'antigravity'
+      ? path.join(baseDir, 'antigravity-bridge')
+      : target === 'codex'
+        ? path.join(baseDir, 'codex-bridge')
+        : baseDir;
+    if (fs.existsSync(dir)) {
+      shell.openPath(dir);
+    }
+  });
 
   ipcMain.on('companion-mode-updated', (_event, mode) => {
     currentCompanionMode = mode === 'focus' ? 'focus' : 'daily';
@@ -959,8 +1073,20 @@ app.whenReady().then(() => {
     }
   });
 
-  ipcMain.on('open-settings', () => {
+  ipcMain.on('open-settings', (_event, opts = null) => {
     ensureSettingsWindow({ showWhenReady: true });
+    if (opts && opts.focusSection && settingsWindow && !settingsWindow.isDestroyed()) {
+      const sendFocus = () => {
+        if (settingsWindow && !settingsWindow.isDestroyed()) {
+          settingsWindow.webContents.send('settings-focus-section', opts.focusSection);
+        }
+      };
+      if (settingsWindowReady) {
+        setTimeout(sendFocus, 80);
+      } else {
+        settingsWindow.once('ready-to-show', () => setTimeout(sendFocus, 120));
+      }
+    }
   });
 
   ipcMain.on('open-guide', (event, mode = 'features') => {
@@ -998,6 +1124,9 @@ app.whenReady().then(() => {
     }
     if (settingsData && settingsData.theme) {
       broadcastTheme(settingsData.theme);
+    }
+    if (settingsData && settingsData.enableAgentHub !== undefined) {
+      syncAgentHubRunning(Boolean(settingsData.enableAgentHub));
     }
     registerGlobalShortcut();
     if (mainWindow) mainWindow.webContents.send('update-settings', settingsData);
@@ -1300,11 +1429,29 @@ ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
 
   const allImagePaths = persistedImagePaths.length > 0 ? persistedImagePaths : tempImagePaths;
 
+  const delegatedAgent = payload.agentId || cfg.highTierAgent || 'codex';
+  const delegatedTaskId = `wiki-cli-${Date.now()}`;
+  const delegatedWorkdir = payload.workdir !== undefined ? payload.workdir : cfg.highTierWorkdir;
+  const hubRef = global.__agentHubInstance;
+
+  if (hubRef) {
+    hubRef.ingestEvent({
+      protocolVersion: PROTOCOL_VERSION,
+      agent: 'internal',
+      sessionId: delegatedTaskId,
+      taskId: delegatedTaskId,
+      status: AGENT_STATUS.RUNNING,
+      toolName: delegatedAgent,
+      summary: `Wiki Wiki 委派 ${delegatedAgent}：${String(prompt || '').slice(0, 60)}`,
+      cwd: delegatedWorkdir
+    });
+  }
+
   try {
-    return await cliAgentDelegator.runDelegatedTask({
-      agentId: payload.agentId || cfg.highTierAgent,
+    const result = await cliAgentDelegator.runDelegatedTask({
+      agentId: delegatedAgent,
       prompt,
-      workdir: payload.workdir !== undefined ? payload.workdir : cfg.highTierWorkdir,
+      workdir: delegatedWorkdir,
       sandboxMode: cfg.highTierSandbox,
       effort: cfg.highTierEffort,
       model: cfg.highTierModel,
@@ -1312,6 +1459,35 @@ ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
       imagePaths: allImagePaths,
       timeoutMs: payload.timeoutMs || 120000
     });
+    if (hubRef) {
+      hubRef.ingestEvent({
+        protocolVersion: PROTOCOL_VERSION,
+        agent: 'internal',
+        sessionId: delegatedTaskId,
+        taskId: delegatedTaskId,
+        status: result && result.ok === false ? AGENT_STATUS.ERROR : AGENT_STATUS.COMPLETED,
+        toolName: delegatedAgent,
+        summary: result && result.ok === false
+          ? `委派失敗：${result.error || '執行異常'}`
+          : `委派 ${delegatedAgent} 任務完成`,
+        cwd: delegatedWorkdir
+      });
+    }
+    return result;
+  } catch (err) {
+    if (hubRef) {
+      hubRef.ingestEvent({
+        protocolVersion: PROTOCOL_VERSION,
+        agent: 'internal',
+        sessionId: delegatedTaskId,
+        taskId: delegatedTaskId,
+        status: AGENT_STATUS.ERROR,
+        toolName: delegatedAgent,
+        summary: `委派例外：${err.message}`,
+        cwd: delegatedWorkdir
+      });
+    }
+    throw err;
   } finally {
     tempImagePaths.forEach((p) => {
       try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch (_) {}
@@ -1329,6 +1505,9 @@ ipcMain.handle('scheduler-list-main', () => {
 
 app.on('will-quit', () => {
   mainScheduler.stopAll();
+  if (global.__agentHubInstance) {
+    global.__agentHubInstance.stop();
+  }
   cliAgentDelegator.cancelCurrentTask();
   globalShortcut.unregisterAll();
   if (!app.isPackaged) {

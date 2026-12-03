@@ -1,0 +1,397 @@
+/**
+ * Wiki Wiki 多 Agent 本機事件匯流排 (agent_hub.js)
+ * 僅綁定 127.0.0.1 動態埠 + 隨機 Bearer Token 驗證，
+ * 接收來自 Antigravity、Codex 與內建 CLI 委派的任務狀態事件，
+ * 維護排序後的任務表、版本配對診斷與防殭屍 TTL 清理。
+ */
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const {
+  PROTOCOL_VERSION,
+  MAX_EVENT_BODY_BYTES,
+  DISCOVERY_FILE_PATH,
+  AGENT_STATUS,
+  TTL_CONFIG,
+  getAgentMeta,
+  normalizeEvent,
+  sortTasks
+} = require('../utils/agent_hub_protocol');
+
+class AgentHub {
+  constructor(options = {}) {
+    this.appVersion = options.appVersion || '1.0.0';
+    this.discoveryPath = options.discoveryPath || DISCOVERY_FILE_PATH;
+    this.ttlConfig = { ...TTL_CONFIG, ...(options.ttlConfig || {}) };
+    this.onStateChange = typeof options.onStateChange === 'function' ? options.onStateChange : null;
+
+    this.server = null;
+    this.port = 0;
+    this.token = '';
+    this.isRunning = false;
+
+    this.tasks = new Map();
+    this.bridges = new Map(); // agent -> { agent, bridgeVersion, protocolVersion, compatible, lastSeenAt }
+    this.demoTimers = [];
+  }
+
+  _writeDiscoveryFile() {
+    if (!this.discoveryPath) return;
+    try {
+      const dir = path.dirname(this.discoveryPath);
+      fs.mkdirSync(dir, { recursive: true });
+      const payload = {
+        port: this.port,
+        token: this.token,
+        pid: process.pid,
+        protocolVersion: PROTOCOL_VERSION,
+        appVersion: this.appVersion,
+        updatedAt: Date.now()
+      };
+      const tmpPath = `${this.discoveryPath}.${process.pid}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });
+      fs.renameSync(tmpPath, this.discoveryPath);
+    } catch (e) {
+      console.error('[AgentHub] Failed to write discovery file:', e.message);
+    }
+  }
+
+  _removeDiscoveryFile() {
+    if (!this.discoveryPath) return;
+    try {
+      if (!fs.existsSync(this.discoveryPath)) return;
+      const existing = JSON.parse(fs.readFileSync(this.discoveryPath, 'utf8'));
+      if (existing && existing.pid === process.pid) {
+        fs.unlinkSync(this.discoveryPath);
+      }
+    } catch (_) {
+      // 忽略清理失敗
+    }
+  }
+
+  _isAuthorized(req) {
+    const authHeader = String(req.headers.authorization || '');
+    const expected = `Bearer ${this.token}`;
+    if (authHeader.length !== expected.length) return false;
+    try {
+      return crypto.timingSafeEqual(Buffer.from(authHeader), Buffer.from(expected));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  _handleHttpRequest(req, res) {
+    const sendJson = (statusCode, body) => {
+      if (res.writableEnded) return;
+      res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(body));
+    };
+
+    if (!this._isAuthorized(req)) {
+      return sendJson(401, { ok: false, error: 'Unauthorized' });
+    }
+
+    const reqUrl = String(req.url || '').split('?')[0];
+    if (req.method === 'GET' && reqUrl === '/v1/health') {
+      return sendJson(200, {
+        ok: true,
+        protocolVersion: PROTOCOL_VERSION,
+        appVersion: this.appVersion,
+        activeTasks: this.tasks.size
+      });
+    }
+
+    if (req.method === 'POST' && reqUrl === '/v1/events') {
+      let receivedBytes = 0;
+      const chunks = [];
+      let aborted = false;
+
+      req.on('data', (chunk) => {
+        if (aborted) return;
+        receivedBytes += chunk.length;
+        if (receivedBytes > MAX_EVENT_BODY_BYTES) {
+          aborted = true;
+          sendJson(413, { ok: false, error: 'Payload too large' });
+          req.destroy();
+          return;
+        }
+        chunks.push(chunk);
+      });
+
+      req.on('end', () => {
+        if (aborted) return;
+        try {
+          const text = Buffer.concat(chunks).toString('utf8');
+          const parsed = JSON.parse(text || '{}');
+          const result = this.ingestEvent(parsed);
+          if (!result.ok) {
+            return sendJson(400, { ok: false, error: result.error });
+          }
+          return sendJson(200, {
+            ok: true,
+            protocolVersion: PROTOCOL_VERSION,
+            appVersion: this.appVersion,
+            protocolCompatible: result.protocolCompatible
+          });
+        } catch (err) {
+          return sendJson(400, { ok: false, error: `Invalid JSON: ${err.message}` });
+        }
+      });
+      return;
+    }
+
+    return sendJson(404, { ok: false, error: 'Not Found' });
+  }
+
+  start({ host = '127.0.0.1', port = 0, writeDiscovery = true } = {}) {
+    if (this.isRunning && this.server) {
+      return Promise.resolve({ port: this.port, token: this.token });
+    }
+
+    this.token = crypto.randomBytes(32).toString('hex');
+    return new Promise((resolve, reject) => {
+      const server = http.createServer((req, res) => this._handleHttpRequest(req, res));
+      server.on('error', (err) => reject(err));
+      server.listen(port, host, () => {
+        const addr = server.address();
+        this.server = server;
+        this.port = addr && typeof addr === 'object' ? addr.port : port;
+        this.isRunning = true;
+        if (writeDiscovery) {
+          this._writeDiscoveryFile();
+        }
+        resolve({ port: this.port, token: this.token });
+      });
+    });
+  }
+
+  stop() {
+    this._clearDemoTimers();
+    this._removeDiscoveryFile();
+    this.isRunning = false;
+    this.port = 0;
+
+    if (!this.server) return Promise.resolve();
+    const srv = this.server;
+    this.server = null;
+    return new Promise((resolve) => {
+      srv.close(() => resolve());
+    });
+  }
+
+  _emitChange(meta = {}) {
+    if (this.onStateChange) {
+      try {
+        this.onStateChange(this.getSnapshot(), meta);
+      } catch (e) {
+        console.error('[AgentHub] onStateChange error:', e.message);
+      }
+    }
+  }
+
+  ingestEvent(raw, now = Date.now()) {
+    const normalized = normalizeEvent(raw, now);
+    if (!normalized.valid) {
+      return { ok: false, error: normalized.error };
+    }
+
+    const ev = normalized.event;
+    const protocolCompatible = normalized.protocolCompatible;
+
+    // 記錄各橋接器版本配對狀態
+    if (ev.agent && ev.agent !== 'internal') {
+      const versionMatched = !ev.bridgeVersion || ev.bridgeVersion === this.appVersion;
+      this.bridges.set(ev.agent, {
+        agent: ev.agent,
+        bridgeVersion: ev.bridgeVersion || 'unknown',
+        protocolVersion: ev.protocolVersion,
+        protocolCompatible,
+        versionMatched,
+        lastSeenAt: now
+      });
+    }
+
+    if (ev.status === AGENT_STATUS.ENDED) {
+      const removed = this.tasks.delete(ev.key);
+      if (removed) {
+        this._emitChange({ event: ev, newlyWaiting: false });
+      }
+      return { ok: true, protocolCompatible, removed };
+    }
+
+    const existing = this.tasks.get(ev.key);
+    const prevStatus = existing ? existing.status : null;
+    const newlyWaiting = ev.status === AGENT_STATUS.WAITING_INPUT && prevStatus !== AGENT_STATUS.WAITING_INPUT;
+
+    const meta = getAgentMeta(ev.agent);
+    const nextTask = {
+      key: ev.key,
+      agent: ev.agent,
+      agentLabel: meta.label,
+      agentIcon: meta.icon,
+      sessionId: ev.sessionId,
+      taskId: ev.taskId,
+      status: ev.status,
+      eventName: ev.eventName,
+      toolName: ev.toolName,
+      summary: ev.summary,
+      cwd: ev.cwd || (existing && existing.cwd) || '',
+      projectName: ev.projectName || (existing && existing.projectName) || '',
+      protocolCompatible,
+      bridgeVersion: ev.bridgeVersion || (existing && existing.bridgeVersion) || '',
+      startedAt: existing ? existing.startedAt : now,
+      updatedAt: now
+    };
+
+    this.tasks.set(ev.key, nextTask);
+    this._emitChange({ event: nextTask, newlyWaiting });
+    return { ok: true, protocolCompatible, task: nextTask, newlyWaiting };
+  }
+
+  sweepTtl(now = Date.now()) {
+    let changed = false;
+    for (const [key, task] of this.tasks.entries()) {
+      const age = now - (task.updatedAt || 0);
+      if (
+        (task.status === AGENT_STATUS.RUNNING || task.status === AGENT_STATUS.WAITING_INPUT) &&
+        age >= this.ttlConfig.runningToStaleMs
+      ) {
+        task.status = AGENT_STATUS.STALE;
+        task.summary = '長時間無回報（可能已關閉）';
+        task.updatedAt = now;
+        changed = true;
+      } else if (task.status === AGENT_STATUS.COMPLETED && age >= this.ttlConfig.completedAutoClearMs) {
+        this.tasks.delete(key);
+        changed = true;
+      } else if (task.status === AGENT_STATUS.STALE && age >= this.ttlConfig.staleAutoClearMs) {
+        this.tasks.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this._emitChange({ reason: 'ttl-sweep', newlyWaiting: false });
+    }
+    return changed;
+  }
+
+  clearTask(key) {
+    if (!this.tasks.has(key)) return false;
+    this.tasks.delete(key);
+    this._emitChange({ reason: 'clear-task', newlyWaiting: false });
+    return true;
+  }
+
+  clearCompleted() {
+    let removed = 0;
+    for (const [key, task] of this.tasks.entries()) {
+      if (task.status === AGENT_STATUS.COMPLETED || task.status === AGENT_STATUS.STALE) {
+        this.tasks.delete(key);
+        removed++;
+      }
+    }
+    if (removed > 0) {
+      this._emitChange({ reason: 'clear-completed', newlyWaiting: false });
+    }
+    return removed;
+  }
+
+  clearAll() {
+    if (this.tasks.size === 0) return 0;
+    const count = this.tasks.size;
+    this.tasks.clear();
+    this._emitChange({ reason: 'clear-all', newlyWaiting: false });
+    return count;
+  }
+
+  _clearDemoTimers() {
+    this.demoTimers.forEach((t) => clearTimeout(t));
+    this.demoTimers = [];
+  }
+
+  /**
+   * 供設定頁「發送測試事件」按鈕使用，展示雙 Agent 並發與等待確認提醒
+   */
+  emitDemoSequence() {
+    this._clearDemoTimers();
+    const demoAgy = 'demo-agy-1';
+    const demoCdx = 'demo-cdx-1';
+
+    this.ingestEvent({
+      protocolVersion: PROTOCOL_VERSION,
+      bridgeVersion: this.appVersion,
+      agent: 'antigravity',
+      sessionId: demoAgy,
+      taskId: demoAgy,
+      status: AGENT_STATUS.RUNNING,
+      toolName: 'run_command',
+      summary: '正在執行單元測試 (npm test)',
+      projectName: 'codex pet'
+    });
+
+    this.demoTimers.push(setTimeout(() => {
+      this.ingestEvent({
+        protocolVersion: PROTOCOL_VERSION,
+        bridgeVersion: this.appVersion,
+        agent: 'codex',
+        sessionId: demoCdx,
+        taskId: demoCdx,
+        status: AGENT_STATUS.WAITING_INPUT,
+        eventName: 'PermissionRequest',
+        summary: '等待你核准執行指令',
+        projectName: 'codex pet'
+      });
+    }, 1200));
+
+    this.demoTimers.push(setTimeout(() => {
+      this.ingestEvent({
+        protocolVersion: PROTOCOL_VERSION,
+        bridgeVersion: this.appVersion,
+        agent: 'antigravity',
+        sessionId: demoAgy,
+        taskId: demoAgy,
+        status: AGENT_STATUS.COMPLETED,
+        summary: '測試全部通過！',
+        projectName: 'codex pet'
+      });
+      this.ingestEvent({
+        protocolVersion: PROTOCOL_VERSION,
+        bridgeVersion: this.appVersion,
+        agent: 'codex',
+        sessionId: demoCdx,
+        taskId: demoCdx,
+        status: AGENT_STATUS.COMPLETED,
+        summary: '已完成程式碼修改',
+        projectName: 'codex pet'
+      });
+    }, 5200));
+  }
+
+  getSnapshot() {
+    const sorted = sortTasks(Array.from(this.tasks.values()));
+    const waitingCount = sorted.filter((t) => t.status === AGENT_STATUS.WAITING_INPUT).length;
+    const runningCount = sorted.filter((t) => t.status === AGENT_STATUS.RUNNING).length;
+    const errorCount = sorted.filter((t) => t.status === AGENT_STATUS.ERROR).length;
+    const bridges = Array.from(this.bridges.values());
+    const hasProtocolMismatch = bridges.some((b) => !b.protocolCompatible);
+
+    return {
+      isRunning: this.isRunning,
+      port: this.port,
+      protocolVersion: PROTOCOL_VERSION,
+      appVersion: this.appVersion,
+      tasks: sorted,
+      counts: {
+        total: sorted.length,
+        waiting: waitingCount,
+        running: runningCount,
+        error: errorCount
+      },
+      bridges,
+      hasProtocolMismatch
+    };
+  }
+}
+
+module.exports = { AgentHub };

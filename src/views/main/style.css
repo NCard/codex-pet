@@ -283,6 +283,49 @@ body, html {
   position: relative;
 }
 
+.agent-hub-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  margin-bottom: 6px;
+  border-radius: 999px;
+  background: rgba(24, 34, 28, 0.86);
+  color: #f0fdf4;
+  border: 1.5px solid rgba(134, 239, 172, 0.55);
+  font-size: 12px;
+  font-weight: 700;
+  font-family: var(--theme-font-main, 'Segoe UI', 'Microsoft JhengHei', sans-serif);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+  user-select: none;
+  backdrop-filter: blur(6px);
+  transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
+  z-index: 85;
+}
+
+.agent-hub-badge:hover {
+  transform: translateY(-1px) scale(1.02);
+}
+
+.agent-hub-badge.is-waiting {
+  background: rgba(180, 83, 9, 0.94);
+  border-color: #fde68a;
+  color: #fffbeb;
+  animation: agentHubWaitingPulse 1.4s ease-in-out infinite;
+}
+
+.agent-hub-badge.is-error {
+  background: rgba(185, 28, 28, 0.92);
+  border-color: #fecaca;
+  color: #fef2f2;
+}
+
+@keyframes agentHubWaitingPulse {
+  0%, 100% { box-shadow: 0 3px 10px rgba(245, 158, 11, 0.35); }
+  50% { box-shadow: 0 3px 18px rgba(251, 191, 36, 0.72); }
+}
+
 .chat-top-hints {
   width: 100%;
   display: flex;

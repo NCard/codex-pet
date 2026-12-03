@@ -849,6 +849,31 @@ const companionModeController = companionModeModule.init({
 });
 window.__companionModeController = companionModeController;
 
+const agentHubBadgeModule = require('./modules/agent_hub_badge');
+const agentHubBadgeController = agentHubBadgeModule.init({
+  badgeEl: document.getElementById('agent-hub-badge'),
+  badgeIconEl: document.getElementById('agent-hub-badge-icon'),
+  badgeTextEl: document.getElementById('agent-hub-badge-text'),
+  kiwi,
+  getCurrentAction: () => currentAction,
+  getPetState: () => petState,
+  showTempBubble,
+  onOpenBoard: () => ipcRenderer.send('open-agent-hub')
+});
+
+ipcRenderer.on('agent-hub-state', (_event, payload) => {
+  if (!payload) return;
+  agentHubBadgeController.handleStateUpdate(payload.snapshot || payload, payload.meta || {});
+});
+
+ipcRenderer.invoke('agent-hub-get-snapshot')
+  .then((res) => {
+    if (res && res.snapshot) {
+      agentHubBadgeController.handleStateUpdate(res.snapshot, {});
+    }
+  })
+  .catch(() => {});
+
 // 所有模組初始化完成，通知 main.js 關閉 Splash 並顯示主視窗
 ipcRenderer.send('app-ready');
 
@@ -869,6 +894,7 @@ ipcRenderer.on('menu-action', (event, action) => {
     case 'todo': document.getElementById('menu-todo')?.click(); break;
     case 'alarm': document.getElementById('menu-alarm')?.click(); break;
     case 'history': document.getElementById('menu-history')?.click(); break;
+    case 'agent-hub': ipcRenderer.send('open-agent-hub'); break;
     case 'toggle-focus':
       if (companionModeController) companionModeController.toggleMode();
       break;

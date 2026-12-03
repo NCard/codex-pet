@@ -1,0 +1,6 @@
+{
+  "name": "wiki-wiki-bridge",
+  "version": "1.9.1",
+  "description": "Report live Antigravity session and tool status to the Wiki Wiki desktop pet AgentHub.",
+  "hooks": "hooks.json"
+}
