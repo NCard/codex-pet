@@ -52,12 +52,16 @@ const testResultEl = document.getElementById('guide-test-result');
 const clipboardCheckbox = document.getElementById('guide-enable-clipboard');
 
 function switchMode(mode) {
-  const targetMode = mode === 'features' ? 'features' : 'onboarding';
+  const targetMode = ['onboarding', 'features', 'bridges'].includes(mode) ? mode : 'onboarding';
   document.querySelectorAll('.mode-tab-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.mode === targetMode);
   });
   document.getElementById('panel-onboarding')?.classList.toggle('active', targetMode === 'onboarding');
   document.getElementById('panel-features')?.classList.toggle('active', targetMode === 'features');
+  document.getElementById('panel-bridges')?.classList.toggle('active', targetMode === 'bridges');
+  if (targetMode === 'bridges') {
+    loadBridgeGuideInfo();
+  }
 }
 
 function syncProviderFields(providerId, { loadFromSaved = false } = {}) {
@@ -348,4 +352,108 @@ document.getElementById('btn-features-restart-onboarding')?.addEventListener('cl
 
 document.getElementById('btn-features-close')?.addEventListener('click', () => {
   window.close();
+});
+
+// ── 多代理橋接教學頁籤互動 (Antigravity / Codex 標準與手動匯入) ──
+let cachedBridgeSnippets = null;
+
+function renderGuideHubStatus(snapshot) {
+  const pillEl = document.getElementById('guide-hub-pill');
+  const summaryEl = document.getElementById('guide-hub-summary');
+  if (!snapshot) return;
+
+  if (pillEl) {
+    if (snapshot.isRunning) {
+      pillEl.textContent = `● 監聽中 :${snapshot.port}`;
+      pillEl.classList.remove('offline');
+    } else {
+      pillEl.textContent = '○ 已停用';
+      pillEl.classList.add('offline');
+    }
+  }
+
+  if (summaryEl) {
+    const bridges = Array.isArray(snapshot.bridges) ? snapshot.bridges : [];
+    const approvalText = snapshot.enableRemoteApproval ? '遠端核准：已開啟' : '遠端核准：關閉（純唯讀監控）';
+    const bridgeText = bridges.length > 0
+      ? bridges.map((b) => `${b.agent} v${b.bridgeVersion} (${b.protocolCompatible ? '✅ 已配對' : '⚠️ 需更新'})`).join(' ｜ ')
+      : '尚未收到外部橋接事件';
+    summaryEl.textContent = `協議 v${snapshot.protocolVersion}（App v${snapshot.appVersion}）｜${approvalText}\n已連線橋接：${bridgeText}`;
+  }
+}
+
+function loadBridgeGuideInfo() {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  ipcRenderer.invoke('agent-hub-get-snapshot')
+    .then((res) => {
+      if (!res) return;
+      if (res.snapshot) renderGuideHubStatus(res.snapshot);
+      if (res.snippets) {
+        cachedBridgeSnippets = res.snippets;
+        const setEl = (id, val) => {
+          const el = document.getElementById(id);
+          if (el && val) el.textContent = val;
+        };
+        setEl('guide-agy-std-cmd', res.snippets.antigravity.standardCommand);
+        setEl('guide-agy-target-dir', res.snippets.antigravity.targetDir);
+        setEl('guide-agy-manual-cmd', res.snippets.antigravity.copyCommandWin);
+        setEl('guide-codex-std-cmd', res.snippets.codex.standardInstallCommand);
+        setEl('guide-codex-target-file', res.snippets.codex.targetHooksFile);
+        setEl('guide-codex-manual-json', res.snippets.codex.hooksJsonSnippet);
+      }
+    })
+    .catch(() => {});
+}
+
+function copyBridgeSnippet(btn, text, fallbackLabel) {
+  if (!text) return;
+  if (clipboard && typeof clipboard.writeText === 'function') {
+    clipboard.writeText(text);
+  }
+  if (btn) {
+    btn.textContent = '✅ 已複製！';
+    setTimeout(() => { btn.textContent = fallbackLabel; }, 1600);
+  }
+}
+
+document.querySelectorAll('.bridge-subtab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const target = btn.dataset.bridge;
+    document.querySelectorAll('.bridge-subtab-btn').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    document.getElementById('bridge-pane-antigravity')?.classList.toggle('active', target === 'antigravity');
+    document.getElementById('bridge-pane-codex')?.classList.toggle('active', target === 'codex');
+  });
+});
+
+document.getElementById('guide-btn-open-board')?.addEventListener('click', () => ipcRenderer.send('open-agent-hub'));
+document.getElementById('guide-btn-test-hub')?.addEventListener('click', () => ipcRenderer.send('agent-hub-demo'));
+document.getElementById('guide-btn-open-bridges-dir')?.addEventListener('click', () => ipcRenderer.send('agent-hub-open-dir', 'root'));
+document.getElementById('guide-btn-open-agy-dir')?.addEventListener('click', () => ipcRenderer.send('agent-hub-open-dir', 'antigravity'));
+document.getElementById('guide-btn-open-codex-dir')?.addEventListener('click', () => ipcRenderer.send('agent-hub-open-dir', 'codex'));
+
+document.getElementById('guide-btn-copy-agy-std')?.addEventListener('click', (e) => {
+  copyBridgeSnippet(e.currentTarget, cachedBridgeSnippets?.antigravity?.standardCommand, '📋 複製標準匯入指令');
+});
+document.getElementById('guide-btn-copy-agy-manual')?.addEventListener('click', (e) => {
+  copyBridgeSnippet(e.currentTarget, cachedBridgeSnippets?.antigravity?.copyCommandWin, '📋 複製手動複製指令');
+});
+document.getElementById('guide-btn-copy-codex-std')?.addEventListener('click', (e) => {
+  copyBridgeSnippet(e.currentTarget, cachedBridgeSnippets?.codex?.standardInstallCommand, '📋 複製安裝指令');
+});
+document.getElementById('guide-btn-copy-codex-uninst')?.addEventListener('click', (e) => {
+  copyBridgeSnippet(e.currentTarget, cachedBridgeSnippets?.codex?.standardUninstallCommand, '🗑️ 複製移除指令');
+});
+document.getElementById('guide-btn-copy-codex-manual')?.addEventListener('click', (e) => {
+  copyBridgeSnippet(e.currentTarget, cachedBridgeSnippets?.codex?.hooksJsonSnippet, '📋 複製 hooks.json 範本');
+});
+
+document.getElementById('btn-bridges-open-settings')?.addEventListener('click', () => {
+  ipcRenderer.send('open-settings', { focusSection: 'agent-hub' });
+});
+document.getElementById('btn-bridges-close')?.addEventListener('click', () => window.close());
+
+ipcRenderer.on('agent-hub-state', (_event, snapshot) => {
+  renderGuideHubStatus(snapshot);
 });

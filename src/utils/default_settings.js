@@ -88,7 +88,9 @@ const DEFAULT_SETTINGS = Object.freeze({
   enableAlarmSound: true,
   soundVolume: DEFAULT_SOUND_VOLUME,
   enableHourlyChime: true,
-  enableHourlyChimeSound: true
+  enableHourlyChimeSound: true,
+  enableAgentHub: true,
+  enableAgentHubApproval: false
 });
 
 function createDefaultSettings() {

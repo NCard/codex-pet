@@ -1,0 +1,6 @@
+{
+  "name": "wiki-wiki-codex-bridge",
+  "version": "1.9.1",
+  "protocolVersion": 1,
+  "description": "Report live OpenAI Codex CLI / App hook events to the Wiki Wiki desktop pet AgentHub."
+}

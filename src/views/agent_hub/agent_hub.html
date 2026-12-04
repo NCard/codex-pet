@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>Wiki Wiki 多代理任務看板</title>
+  <link rel="stylesheet" href="../common/theme.css">
+  <script src="../common/theme_loader.js"></script>
+  <link rel="stylesheet" href="agent_hub.css">
+</head>
+<body>
+  <div class="hub-header">
+    <div class="hub-title-row">
+      <h1>🤖 多代理任務看板</h1>
+      <span id="hub-status-pill" class="hub-status-pill">連線中...</span>
+    </div>
+    <p class="hub-subtitle">即時掌握 Antigravity、Codex 與 Wiki Wiki 的並行任務狀態</p>
+    <div class="hub-actions">
+      <button type="button" id="btn-hub-demo" class="hub-btn">🧪 測試事件</button>
+      <button type="button" id="btn-hub-clear-done" class="hub-btn">🧹 清除已完成</button>
+      <button type="button" id="btn-hub-setup" class="hub-btn primary">📖 橋接安裝教學</button>
+    </div>
+  </div>
+
+  <div id="hub-mismatch-banner" class="hub-mismatch-banner" style="display: none;">
+    ⚠️ 偵測到橋接插件協議版本不符，建議前往「設定中心 › AI 助手」依安裝教學更新。
+  </div>
+
+  <div id="hub-task-list" class="hub-task-list"></div>
+
+  <div id="hub-empty" class="hub-empty">
+    <div class="hub-empty-icon">🥝</div>
+    <div class="hub-empty-title">目前沒有進行中的 Agent 任務</div>
+    <div class="hub-empty-desc">
+      只要依照內建教學裝好 <b>Antigravity</b> 或 <b>Codex</b> 橋接 Hook，<br>
+      背景執行與等待確認的任務就會即時顯示在這裡。
+    </div>
+    <button type="button" id="btn-empty-setup" class="hub-btn primary" style="margin-top: 12px;">📖 查看橋接安裝教學</button>
+  </div>
+
+  <div id="hub-bridge-footer" class="hub-bridge-footer"></div>
+
+  <script src="agent_hub.js"></script>
+</body>
+</html>

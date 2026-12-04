@@ -1,0 +1,30 @@
+{
+  "wiki-wiki-bridge": {
+    "enabled": true,
+    "SessionStart": [
+      { "type": "command", "command": "node ./bridge.js", "timeout": 5 }
+    ],
+    "PreInvocation": [
+      { "type": "command", "command": "node ./bridge.js", "timeout": 5 }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "node ./bridge.js", "timeout": 60 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "node ./bridge.js", "timeout": 5 }
+        ]
+      }
+    ],
+    "Stop": [
+      { "type": "command", "command": "node ./bridge.js", "timeout": 5 }
+    ]
+  }
+}

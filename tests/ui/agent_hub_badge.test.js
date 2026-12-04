@@ -1,0 +1,130 @@
+/**
+ * @jest-environment jsdom
+ */
+
+const agentHubBadge = require('../../src/views/main/modules/agent_hub_badge');
+
+describe('AgentHub Floating Card Stack & Approval UI Tests', () => {
+  let drawerEl;
+  let drawerListEl;
+  let kiwi;
+  let currentAction;
+  let onOpenBoard;
+  let onResolveApproval;
+  let onPauseWander;
+  let onActiveTasksChange;
+  let ctrl;
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <div id="agent-hub-drawer" style="display: none;">
+        <div id="agent-hub-drawer-list"></div>
+      </div>
+      <div id="kiwi"></div>
+    `;
+    drawerEl = document.getElementById('agent-hub-drawer');
+    drawerListEl = document.getElementById('agent-hub-drawer-list');
+    kiwi = document.getElementById('kiwi');
+    currentAction = 'idle';
+    onOpenBoard = jest.fn();
+    onResolveApproval = jest.fn();
+    onPauseWander = jest.fn();
+    onActiveTasksChange = jest.fn();
+
+    ctrl = agentHubBadge.init({
+      drawerEl,
+      drawerListEl,
+      kiwi,
+      getCurrentAction: () => currentAction,
+      getPetState: () => ({ settings: { enableAlarmSound: false } }),
+      onOpenBoard,
+      onResolveApproval,
+      onPauseWander,
+      onActiveTasksChange
+    });
+  });
+
+  test('auto-opens collapsed to top 1 card, expands all on hover, pauses monologue & wandering, and handles inline approve', () => {
+    ctrl.handleStateUpdate({ counts: { total: 0, waiting: 0, running: 0, error: 0 }, tasks: [] });
+    expect(drawerEl.style.display).toBe('none');
+    expect(onActiveTasksChange).toHaveBeenLastCalledWith(false);
+
+    // Two agents running -> auto-shows ONLY top 1 card with +1 badge & pauses monologue
+    ctrl.handleStateUpdate({
+      counts: { total: 2, waiting: 0, running: 2, error: 0 },
+      tasks: [
+        { agent: 'antigravity', agentLabel: 'Antigravity', agentIcon: '⚡', title: '修補測試', status: 'running', summary: '正在執行 npm test' },
+        { agent: 'codex', agentLabel: 'Codex', agentIcon: '🧠', title: '調整樣式', status: 'running', summary: '編輯 style.css' }
+      ]
+    });
+    expect(drawerEl.style.display).toBe('flex');
+    expect(drawerListEl.querySelectorAll('.agent-drawer-item').length).toBe(1);
+    expect(drawerListEl.textContent).toContain('修補測試');
+    expect(drawerListEl.querySelector('.agent-drawer-more-pill')?.textContent).toBe('+1');
+    expect(onActiveTasksChange).toHaveBeenLastCalledWith(true);
+
+    // Hover expands all cards and pauses wandering
+    drawerEl.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(drawerListEl.querySelectorAll('.agent-drawer-item').length).toBe(2);
+    expect(drawerListEl.textContent).toContain('調整樣式');
+    expect(onPauseWander).toHaveBeenLastCalledWith(true);
+
+    // Mouseleave collapses back to 1 card and resumes wandering
+    drawerEl.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(drawerListEl.querySelectorAll('.agent-drawer-item').length).toBe(1);
+    expect(onPauseWander).toHaveBeenLastCalledWith(false);
+
+    // Board shortcut button opens full board
+    drawerListEl.querySelector('[data-action="open-board"]').click();
+    expect(onOpenBoard).toHaveBeenCalledTimes(1);
+
+    // Pending approval renders command preview & Allow/Deny right on top card and pauses wandering
+    const waitingEvent = {
+      agent: 'codex',
+      agentLabel: 'Codex',
+      agentIcon: '🧠',
+      title: '提交變更',
+      status: 'waiting_input',
+      projectName: 'codex pet',
+      summary: '等待你核准指令',
+      pendingApproval: { approvalId: 'apr-123', commandPreview: 'git commit' }
+    };
+    ctrl.handleStateUpdate(
+      { counts: { total: 1, waiting: 1, running: 0, error: 0 }, tasks: [waitingEvent] },
+      { newlyWaiting: true, event: waitingEvent }
+    );
+    expect(drawerListEl.querySelector('.agent-drawer-cmd')?.textContent).toBe('git commit');
+    expect(onPauseWander).toHaveBeenLastCalledWith(true);
+
+    drawerListEl.querySelector('.agent-approve-btn.allow').click();
+    expect(onResolveApproval).toHaveBeenCalledWith('apr-123', 'allow');
+  });
+
+  test('auto-hides completed tasks from desktop head after COMPLETED_HEAD_TTL_MS while keeping snapshot intact for board', () => {
+    jest.useFakeTimers();
+    const now = Date.now();
+    ctrl.handleStateUpdate({
+      counts: { total: 1, waiting: 0, running: 0, error: 0 },
+      tasks: [{
+        agent: 'codex',
+        agentLabel: 'Codex',
+        title: '完成任務',
+        status: 'completed',
+        summary: '本輪對話已完成',
+        updatedAt: now
+      }]
+    });
+
+    // Initially visible briefly for feedback
+    expect(drawerEl.style.display).toBe('flex');
+    expect(drawerListEl.querySelectorAll('.agent-drawer-item').length).toBe(1);
+
+    // After COMPLETED_HEAD_TTL_MS, automatically hidden on pet head
+    jest.advanceTimersByTime(agentHubBadge.COMPLETED_HEAD_TTL_MS + 100);
+    expect(drawerEl.style.display).toBe('none');
+    expect(ctrl.getSnapshot().tasks.length).toBe(1);
+
+    ctrl.destroy();
+    jest.useRealTimers();
+  });
+});

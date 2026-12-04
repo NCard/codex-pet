@@ -515,7 +515,7 @@ window.addEventListener('mousemove', (event) => {
     return;
   }
 
-  const isInteractive = !!event.target.closest('.chat-bubble, #chat-input, #chat-attachments-bar, .chat-attachment-remove, #chat-mode-bar, #chat-pro-toggle, .chat-pro-toggle, #chat-workdir-wrap, #chat-workdir-btn, #chat-workdir-popover, .chat-workdir-item, #custom-menu, #kiwi-sprite-wrapper, #kiwi-bed, #chat-close, #chat-expand-btn, .chat-action-btn, #clipboard-badge, .clipboard-badge, #monologue-bubble, .monologue-bubble');
+  const isInteractive = !!event.target.closest('.chat-bubble, #chat-input, #chat-attachments-bar, .chat-attachment-remove, #chat-mode-bar, #chat-pro-toggle, .chat-pro-toggle, #chat-workdir-wrap, #chat-workdir-btn, #chat-workdir-popover, .chat-workdir-item, #custom-menu, #kiwi-sprite-wrapper, #kiwi-bed, #chat-close, #chat-expand-btn, .chat-action-btn, #clipboard-badge, .clipboard-badge, #monologue-bubble, .monologue-bubble, #agent-hub-badge, .agent-hub-badge, #agent-hub-drawer, .agent-hub-drawer');
   const ignore = !isInteractive;
 
   if (lastIgnoreState !== ignore) {
@@ -849,6 +849,42 @@ const companionModeController = companionModeModule.init({
 });
 window.__companionModeController = companionModeController;
 
+const agentHubBadgeModule = require('./modules/agent_hub_badge');
+const agentHubBadgeController = agentHubBadgeModule.init({
+  drawerEl: document.getElementById('agent-hub-drawer'),
+  drawerListEl: document.getElementById('agent-hub-drawer-list'),
+  kiwi,
+  getCurrentAction: () => currentAction,
+  getPetState: () => petState,
+  onOpenBoard: () => ipcRenderer.send('open-agent-hub'),
+  onResolveApproval: (approvalId, decision) => {
+    ipcRenderer.send('agent-hub-resolve-approval', { approvalId, decision });
+  },
+  onPauseWander: (paused) => {
+    if (wandering && typeof wandering.setAgentHubPaused === 'function') {
+      wandering.setAgentHubPaused(Boolean(paused));
+    }
+  },
+  onActiveTasksChange: (hasActive) => {
+    if (monologueController && typeof monologueController.setAgentHubPaused === 'function') {
+      monologueController.setAgentHubPaused(Boolean(hasActive));
+    }
+  }
+});
+
+ipcRenderer.on('agent-hub-state', (_event, payload) => {
+  if (!payload) return;
+  agentHubBadgeController.handleStateUpdate(payload.snapshot || payload, payload.meta || {});
+});
+
+ipcRenderer.invoke('agent-hub-get-snapshot')
+  .then((res) => {
+    if (res && res.snapshot) {
+      agentHubBadgeController.handleStateUpdate(res.snapshot, {});
+    }
+  })
+  .catch(() => {});
+
 // 所有模組初始化完成，通知 main.js 關閉 Splash 並顯示主視窗
 ipcRenderer.send('app-ready');
 
@@ -869,6 +905,7 @@ ipcRenderer.on('menu-action', (event, action) => {
     case 'todo': document.getElementById('menu-todo')?.click(); break;
     case 'alarm': document.getElementById('menu-alarm')?.click(); break;
     case 'history': document.getElementById('menu-history')?.click(); break;
+    case 'agent-hub': ipcRenderer.send('open-agent-hub'); break;
     case 'toggle-focus':
       if (companionModeController) companionModeController.toggleMode();
       break;

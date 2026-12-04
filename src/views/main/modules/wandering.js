@@ -7,6 +7,7 @@ let isSnoozing = false;
 let isPausedByMenu = false;
 let isPausedByFocus = false;
 let isPausedByOutfit = false;
+let isPausedByAgentHub = false;
 
 const DEFAULT_WANDER_SETTINGS = {
   enableWandering: true,
@@ -103,6 +104,13 @@ function setFocusPaused(val) {
 function setOutfitPaused(val) {
   isPausedByOutfit = Boolean(val);
   if (isPausedByOutfit && activeMoveInterval && !activeMoveForced) {
+    stopCurrentWalk();
+  }
+}
+
+function setAgentHubPaused(val) {
+  isPausedByAgentHub = Boolean(val);
+  if (isPausedByAgentHub && activeMoveInterval && !activeMoveForced) {
     stopCurrentWalk();
   }
 }
@@ -349,7 +357,7 @@ function startWanderingLoop() {
     () => {
       try {
         const liveConfig = getWanderConfig();
-        if (!liveConfig.enableWandering || isPausedByMenu || isPausedByFocus || isPausedByOutfit) return;
+        if (!liveConfig.enableWandering || isPausedByMenu || isPausedByFocus || isPausedByOutfit || isPausedByAgentHub) return;
         const { getCurrentAction } = deps;
         if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return;
 
@@ -372,6 +380,7 @@ function destroy() {
   isPausedByMenu = false;
   isPausedByFocus = false;
   isPausedByOutfit = false;
+  isPausedByAgentHub = false;
   defaultScheduler.unregister('pet:wandering-loop');
   stopCurrentWalk();
 }
@@ -388,6 +397,7 @@ module.exports = {
   setMenuPaused,
   setFocusPaused,
   setOutfitPaused,
+  setAgentHubPaused,
   resolveWanderConfig,
   getWanderBounds,
   DEFAULT_WANDER_SETTINGS,

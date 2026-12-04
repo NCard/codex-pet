@@ -1,0 +1,331 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 16px;
+  font-family: var(--theme-font-main, 'Segoe UI', 'Microsoft JhengHei', sans-serif);
+  background: var(--theme-bg, #f9f7f2);
+  color: var(--theme-text, #2f2419);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hub-header {
+  background: var(--theme-surface, #ffffff);
+  border: 1px solid var(--theme-border, #e5dccb);
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.hub-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hub-title-row h1 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--theme-text, #2f2419);
+}
+
+.hub-subtitle {
+  margin: 4px 0 10px 0;
+  font-size: 12px;
+  color: var(--theme-text-muted, #6d5d4e);
+}
+
+.hub-status-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.14);
+  color: #15803d;
+  white-space: nowrap;
+}
+
+.hub-status-pill.offline {
+  background: rgba(148, 163, 184, 0.2);
+  color: var(--theme-text-muted, #64748b);
+}
+
+.hub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hub-btn {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--theme-border, #dfd4c2);
+  background: var(--theme-surface-alt, #f6f1e7);
+  color: var(--theme-text, #3a2d20);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.hub-btn:hover {
+  opacity: 0.9;
+}
+
+.hub-btn:active {
+  transform: scale(0.97);
+}
+
+.hub-btn.primary {
+  background: var(--theme-accent, #558b2f);
+  border-color: var(--theme-accent, #558b2f);
+  color: #ffffff;
+}
+
+.hub-mismatch-banner {
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  color: #9a3412;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.hub-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.hub-task-card {
+  background: var(--theme-surface, #ffffff);
+  border: 1px solid var(--theme-border, #e5dccb);
+  border-left: 4px solid var(--theme-accent, #558b2f);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+
+.hub-task-card.status-waiting_input {
+  border-left-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.09);
+}
+
+.hub-task-card.status-error {
+  border-left-color: #ef4444;
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.hub-task-card.status-completed {
+  border-left-color: #22c55e;
+  opacity: 0.88;
+}
+
+.hub-task-card.status-stale {
+  border-left-color: #94a3b8;
+  opacity: 0.65;
+}
+
+.hub-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hub-card-agent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.hub-card-project {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--theme-surface-alt, #f1ece2);
+  color: var(--theme-text-muted, #6d5d4e);
+}
+
+.hub-card-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hub-card-status {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.hub-card-status.status-waiting_input {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.hub-card-status.status-running {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.hub-card-status.status-error {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.hub-card-status.status-completed {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.hub-card-status.status-stale {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.hub-card-close {
+  background: transparent;
+  border: none;
+  color: var(--theme-text-muted, #8a7b6c);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.hub-card-close:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.hub-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--theme-text, #2f2419);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hub-card-summary {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--theme-text, #2f2419);
+  word-break: break-word;
+}
+
+.hub-approval-bar {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--theme-border, #e2d5bf);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hub-approval-cmd {
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 11px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--theme-text, #1e293b);
+  word-break: break-all;
+}
+
+.hub-approval-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.hub-approve-btn {
+  flex: 1;
+  border: none;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hub-approve-btn.allow {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.hub-approve-btn.deny {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.hub-approve-btn:hover {
+  opacity: 0.92;
+}
+
+.hub-card-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--theme-text-muted, #7d6d5d);
+}
+
+.hub-empty {
+  background: var(--theme-surface, #ffffff);
+  border: 1px dashed var(--theme-border, #d8cbb6);
+  border-radius: 14px;
+  padding: 28px 18px;
+  text-align: center;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.hub-empty-icon {
+  font-size: 34px;
+  margin-bottom: 6px;
+}
+
+.hub-empty-title {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.hub-empty-desc {
+  font-size: 12px;
+  color: var(--theme-text-muted, #6d5d4e);
+  line-height: 1.55;
+}
+
+.hub-bridge-footer {
+  font-size: 11px;
+  color: var(--theme-text-muted, #6d5d4e);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 2px;
+}
+
+.hub-bridge-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--theme-surface, #ffffff);
+  border: 1px solid var(--theme-border, #e5dccb);
+}

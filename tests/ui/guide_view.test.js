@@ -142,5 +142,22 @@ describe('Onboarding Guide & Feature Showcase UI Tests', () => {
     const settingsHtml = fs.readFileSync(path.resolve(__dirname, '../../src/views/settings/settings.html'), 'utf8');
     expect(settingsHtml).toContain('id="btn-open-onboarding"');
     expect(settingsHtml).toContain('id="btn-open-features"');
+    expect(settingsHtml).toContain('id="btn-open-bridge-guide"');
+  });
+
+  test('switches to Multi-Agent Bridges tab and toggles Antigravity/Codex standard & manual setup panes', () => {
+    require('../../src/views/guide/guide');
+
+    document.getElementById('tab-btn-bridges').click();
+    expect(document.getElementById('panel-bridges').classList.contains('active')).toBe(true);
+    expect(document.getElementById('bridge-pane-antigravity').classList.contains('active')).toBe(true);
+    expect(document.getElementById('bridge-pane-codex').classList.contains('active')).toBe(false);
+
+    // Switch to Codex bridge subtab
+    document.getElementById('subtab-bridge-codex').click();
+    expect(document.getElementById('bridge-pane-codex').classList.contains('active')).toBe(true);
+    expect(document.getElementById('bridge-pane-antigravity').classList.contains('active')).toBe(false);
+    expect(document.querySelectorAll('#bridge-pane-antigravity .bridge-method-card').length).toBe(2);
+    expect(document.querySelectorAll('#bridge-pane-codex .bridge-method-card').length).toBe(2);
   });
 });

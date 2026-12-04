@@ -102,7 +102,9 @@ const els = {
   soundVolume: document.getElementById('setting-soundVolume'),
   soundOptionsGroup: document.getElementById('sound-options-group'),
   enableHourlyChime: document.getElementById('setting-enableHourlyChime'),
-  enableHourlyChimeSound: document.getElementById('setting-enableHourlyChimeSound')
+  enableHourlyChimeSound: document.getElementById('setting-enableHourlyChimeSound'),
+  enableAgentHub: document.getElementById('setting-enableAgentHub'),
+  enableAgentHubApproval: document.getElementById('setting-enableAgentHubApproval')
 };
 
 const vals = {
@@ -475,6 +477,12 @@ function initUI() {
   }
   if (els.enableHourlyChimeSound) {
     els.enableHourlyChimeSound.checked = s.enableHourlyChimeSound !== undefined ? Boolean(s.enableHourlyChimeSound) : defaultSettings.enableHourlyChimeSound;
+  }
+  if (els.enableAgentHub) {
+    els.enableAgentHub.checked = s.enableAgentHub !== undefined ? Boolean(s.enableAgentHub) : defaultSettings.enableAgentHub;
+  }
+  if (els.enableAgentHubApproval) {
+    els.enableAgentHubApproval.checked = s.enableAgentHubApproval !== undefined ? Boolean(s.enableAgentHubApproval) : defaultSettings.enableAgentHubApproval;
   }
   updateAlarmStalkingOptionsUI();
   updateSoundOptionsUI();
@@ -1545,7 +1553,9 @@ function checkDirty() {
     current.enableAlarmSound !== (s.enableAlarmSound ?? defaultSettings.enableAlarmSound) ||
     current.soundVolume !== (s.soundVolume ?? defaultSettings.soundVolume) ||
     current.enableHourlyChime !== (s.enableHourlyChime ?? defaultSettings.enableHourlyChime) ||
-    current.enableHourlyChimeSound !== (s.enableHourlyChimeSound ?? defaultSettings.enableHourlyChimeSound)
+    current.enableHourlyChimeSound !== (s.enableHourlyChimeSound ?? defaultSettings.enableHourlyChimeSound) ||
+    current.enableAgentHub !== (s.enableAgentHub ?? defaultSettings.enableAgentHub) ||
+    current.enableAgentHubApproval !== (s.enableAgentHubApproval ?? defaultSettings.enableAgentHubApproval)
   );
   setDirty(hasChanged);
 }
@@ -1613,7 +1623,9 @@ function getFormValues() {
     enableAlarmSound: Boolean(els.enableAlarmSound.checked),
     soundVolume: els.soundVolume ? parseInt(els.soundVolume.value, 10) : defaultSettings.soundVolume,
     enableHourlyChime: els.enableHourlyChime ? Boolean(els.enableHourlyChime.checked) : defaultSettings.enableHourlyChime,
-    enableHourlyChimeSound: els.enableHourlyChimeSound ? Boolean(els.enableHourlyChimeSound.checked) : defaultSettings.enableHourlyChimeSound
+    enableHourlyChimeSound: els.enableHourlyChimeSound ? Boolean(els.enableHourlyChimeSound.checked) : defaultSettings.enableHourlyChimeSound,
+    enableAgentHub: els.enableAgentHub ? Boolean(els.enableAgentHub.checked) : defaultSettings.enableAgentHub,
+    enableAgentHubApproval: els.enableAgentHubApproval ? Boolean(els.enableAgentHubApproval.checked) : defaultSettings.enableAgentHubApproval
   };
 }
 
@@ -2334,4 +2346,75 @@ ipcRenderer.on('reload-data', () => {
   initUI();
 });
 
+// ── 多 Agent 桌面監控狀態顯示與導覽頁跳轉 (AgentHub) ──
+function renderAgentHubStatus(snapshot) {
+  const badgeEl = document.getElementById('agent-hub-status-badge');
+  const summaryEl = document.getElementById('agent-hub-status-summary');
+  if (!snapshot) return;
+
+  if (badgeEl) {
+    if (snapshot.isRunning) {
+      badgeEl.textContent = `監聽中 :${snapshot.port}`;
+      badgeEl.className = 'quota-badge safe';
+    } else {
+      badgeEl.textContent = '已停用';
+      badgeEl.className = 'quota-badge';
+    }
+  }
+
+  if (summaryEl) {
+    const bridges = Array.isArray(snapshot.bridges) ? snapshot.bridges : [];
+    const bridgeInfo = bridges.length > 0
+      ? bridges.map((b) => {
+        const tag = !b.protocolCompatible
+          ? '⚠️ 協議不符'
+          : (b.versionMatched ? `✅ 已配對 v${b.bridgeVersion}` : `🔄 v${b.bridgeVersion}（可更新至 v${snapshot.appVersion}）`);
+        return `${b.agent}: ${tag}`;
+      }).join(' ｜ ')
+      : '尚未收到外部橋接事件（請點「📖 前往橋接安裝教學」完成設定）';
+    summaryEl.textContent = `協議版本：v${snapshot.protocolVersion}（App v${snapshot.appVersion}）｜活躍任務：${snapshot.counts?.total || 0} 筆\n已連線橋接：${bridgeInfo}`;
+    summaryEl.style.whiteSpace = 'pre-line';
+  }
+}
+
+function loadAgentHubInfo() {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  ipcRenderer.invoke('agent-hub-get-snapshot')
+    .then((res) => {
+      if (res && res.snapshot) renderAgentHubStatus(res.snapshot);
+    })
+    .catch(() => {});
+}
+
+document.getElementById('btn-open-agent-hub')?.addEventListener('click', () => {
+  ipcRenderer.send('open-agent-hub');
+});
+document.getElementById('btn-test-agent-hub')?.addEventListener('click', () => {
+  ipcRenderer.send('agent-hub-demo');
+});
+document.getElementById('btn-open-bridge-guide')?.addEventListener('click', () => {
+  ipcRenderer.send('open-guide', 'bridges');
+});
+els.enableAgentHub?.addEventListener('change', () => {
+  checkDirty();
+});
+els.enableAgentHubApproval?.addEventListener('change', () => {
+  checkDirty();
+});
+
+ipcRenderer.on('agent-hub-state', (_e, snapshot) => {
+  renderAgentHubStatus(snapshot);
+});
+
+ipcRenderer.on('settings-focus-section', (_e, sectionId) => {
+  if (sectionId === 'agent-hub') {
+    document.querySelector('.tab-btn[data-tab="tab-general"]')?.click();
+    document.querySelector('.sub-tab-btn[data-subtab="subtab-model"]')?.click();
+    setTimeout(() => {
+      document.getElementById('section-agent-hub')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+  }
+});
+
 initUI();
+loadAgentHubInfo();
