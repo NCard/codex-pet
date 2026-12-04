@@ -156,7 +156,7 @@ function buildSetupSnippets({ integrationsDir, appVersion = '1.0.0' } = {}) {
       PostToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: codexCommand, timeout: 5 }] }],
       PermissionRequest: [{ hooks: [{ type: 'command', command: codexCommand, timeout: 60 }] }],
       Stop: [{ hooks: [{ type: 'command', command: codexCommand, timeout: 5 }] }],
-      SessionEnd: [{ hooks: [{ type: 'command', command: codexCommand, timeout: 5 }] }]
+      SessionEnd: [{ hooks: [{ type: 'command', command: codexCommand, timeout: 3 }] }]
     }
   };
 

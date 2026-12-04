@@ -22,7 +22,7 @@ const EVENT_SPECS = [
   { event: 'PostToolUse', matcher: '.*', timeout: 5 },
   { event: 'PermissionRequest', matcher: null, timeout: 60 },
   { event: 'Stop', matcher: null, timeout: 5 },
-  { event: 'SessionEnd', matcher: null, timeout: 5 }
+  { event: 'SessionEnd', matcher: null, timeout: 3 }
 ];
 
 function isWikiBridgeEntry(entry) {
