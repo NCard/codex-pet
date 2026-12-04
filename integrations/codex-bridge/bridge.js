@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * Wiki Wiki OpenAI Codex Hook Bridge (zero external dependencies, fail-open).
- * Reads Codex snake_case hook JSON from stdin and forwards normalized status
- * to Wiki Wiki AgentHub on 127.0.0.1. Always exits 0 without blocking Codex.
+ * - Reports every active Codex session (title + concise status) to Wiki Wiki AgentHub.
+ * - On PermissionRequest, long-polls /v1/approvals so the user can click Approve/Deny
+ *   directly from Wiki Wiki (exit 0 = allow/fallback, exit 2 = deny with stderr reason).
  */
 
 const fs = require('fs');
@@ -20,41 +21,44 @@ const BRIDGE_VERSION = (() => {
 })();
 const DISCOVERY_PATH = path.join(os.homedir(), '.wiki-wiki', 'agent-hub.json');
 
-function finish() {
-  process.exit(0);
-}
-
 function mapCodexPayload(input) {
   const eventName = String(input.hook_event_name || input.event || '');
   const toolName = String(input.tool_name || input.tool?.name || '');
   const sessionId = String(input.session_id || input.thread_id || 'codex-default');
   const cwd = String(input.cwd || '');
+  const rawPrompt = String(input.prompt || input.user_prompt || '').replace(/\s+/g, ' ').trim();
+  const title = rawPrompt ? rawPrompt.slice(0, 38) : '';
+  const commandPreview = String(
+    input.command || input.tool_input?.command || input.tool_input?.cmd || ''
+  ).replace(/\s+/g, ' ').trim().slice(0, 140);
 
   let status = 'running';
   let summary = '正在處理任務';
 
   if (eventName === 'PermissionRequest') {
     status = 'waiting_input';
-    summary = toolName ? `等待你核准 ${toolName}` : '等待你核准操作';
+    summary = commandPreview
+      ? `等待核准：${commandPreview.slice(0, 65)}`
+      : (toolName ? `等待你核准 ${toolName}` : '等待你核准操作');
   } else if (eventName === 'Stop') {
     status = 'completed';
     const msg = String(input.last_assistant_message || '').replace(/\s+/g, ' ').trim().slice(0, 50);
-    summary = msg ? `已完成：${msg}` : '本輪任務已完成';
+    summary = msg ? `已完成：${msg}` : '本輪對話已完成';
   } else if (eventName === 'SessionEnd') {
     status = 'ended';
     summary = '會話已結束';
   } else if (eventName === 'PreToolUse' && toolName) {
     status = 'running';
-    summary = `正在執行 ${toolName}`;
+    summary = commandPreview ? `執行 ${toolName}：${commandPreview.slice(0, 50)}` : `正在執行 ${toolName}`;
   } else if (eventName === 'PostToolUse' && toolName) {
     status = 'running';
     summary = `已完成 ${toolName}，繼續處理中`;
   } else if (eventName === 'UserPromptSubmit') {
     status = 'running';
-    summary = '收到新指令，開始處理';
+    summary = '收到新指令，思考中...';
   } else if (eventName === 'SessionStart') {
     status = 'running';
-    summary = 'Codex 會話已啟動';
+    summary = 'Codex 對話已啟動';
   }
 
   return {
@@ -63,44 +67,55 @@ function mapCodexPayload(input) {
     agent: 'codex',
     sessionId,
     taskId: sessionId,
+    title,
     status,
     eventName,
     toolName,
+    commandPreview,
     summary,
     cwd,
     timestamp: Date.now()
   };
 }
 
-function sendToHub(payload) {
-  let discovery;
+function readDiscovery() {
   try {
-    if (!fs.existsSync(DISCOVERY_PATH)) return finish();
-    discovery = JSON.parse(fs.readFileSync(DISCOVERY_PATH, 'utf8'));
+    if (!fs.existsSync(DISCOVERY_PATH)) return null;
+    const d = JSON.parse(fs.readFileSync(DISCOVERY_PATH, 'utf8'));
+    if (!d || !d.port || !d.token) return null;
+    return d;
   } catch (_) {
-    return finish();
+    return null;
   }
-  if (!discovery || !discovery.port || !discovery.token) return finish();
+}
 
+function postJson(discovery, reqPath, payload, timeoutMs, onDone) {
   const body = JSON.stringify(payload);
   const req = http.request({
     hostname: '127.0.0.1',
     port: discovery.port,
-    path: '/v1/events',
+    path: reqPath,
     method: 'POST',
-    timeout: 1500,
+    timeout: timeoutMs,
     headers: {
       'Content-Type': 'application/json',
       'Content-Length': Buffer.byteLength(body),
       Authorization: `Bearer ${discovery.token}`
     }
   }, (res) => {
-    res.resume();
-    res.on('end', finish);
+    const chunks = [];
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', () => {
+      try {
+        onDone(null, JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch (e) {
+        onDone(e, null);
+      }
+    });
   });
 
-  req.on('timeout', () => { req.destroy(); finish(); });
-  req.on('error', finish);
+  req.on('timeout', () => { req.destroy(); onDone(new Error('timeout'), null); });
+  req.on('error', (err) => onDone(err, null));
   req.write(body);
   req.end();
 }
@@ -108,12 +123,31 @@ function sendToHub(payload) {
 const chunks = [];
 process.stdin.on('data', (c) => chunks.push(c));
 process.stdin.on('end', () => {
+  let parsed = {};
   try {
     const raw = Buffer.concat(chunks).toString('utf8').trim();
-    const parsed = raw ? JSON.parse(raw) : {};
-    sendToHub(mapCodexPayload(parsed));
+    parsed = raw ? JSON.parse(raw) : {};
   } catch (_) {
-    finish();
+    process.exit(0);
   }
+
+  const discovery = readDiscovery();
+  if (!discovery) process.exit(0);
+
+  const payload = mapCodexPayload(parsed);
+  if (payload.eventName === 'PermissionRequest' && discovery.enableRemoteApproval !== false) {
+    postJson(discovery, '/v1/approvals', { ...payload, timeoutMs: 45000 }, 48000, (err, data) => {
+      if (!err && data && data.decision === 'deny') {
+        process.stderr.write(`${data.reason || 'Denied by user via Wiki Wiki'}\n`);
+        process.exit(2);
+      }
+      process.exit(0);
+    });
+    return;
+  }
+
+  postJson(discovery, '/v1/events', payload, 1500, () => {
+    process.exit(0);
+  });
 });
-process.stdin.on('error', finish);
+process.stdin.on('error', () => process.exit(0));

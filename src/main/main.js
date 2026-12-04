@@ -540,6 +540,10 @@ app.whenReady().then(() => {
   ipcMain.on('agent-hub-clear-completed', () => agentHub.clearCompleted());
   ipcMain.on('agent-hub-clear-all', () => agentHub.clearAll());
   ipcMain.on('agent-hub-demo', () => agentHub.emitDemoSequence());
+  ipcMain.on('agent-hub-resolve-approval', (_e, payload = {}) => {
+    if (!payload || !payload.approvalId) return;
+    agentHub.resolveApproval(payload.approvalId, payload.decision || 'ask', payload.reason || '');
+  });
   ipcMain.on('agent-hub-open-dir', (_e, target = 'root') => {
     const baseDir = getIntegrationsDir();
     const dir = target === 'antigravity'

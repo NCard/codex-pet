@@ -56,6 +56,10 @@ function renderSnapshot(snapshot) {
         ? `<span class="hub-card-project">📁 ${escapeHtml(task.projectName)}</span>`
         : '';
 
+      const titleHtml = task.title
+        ? `<div class="hub-card-title">💬 ${escapeHtml(task.title)}</div>`
+        : '';
+
       card.innerHTML = `
         <div class="hub-card-top">
           <div class="hub-card-agent">
@@ -68,12 +72,33 @@ function renderSnapshot(snapshot) {
             <button type="button" class="hub-card-close" title="移除這筆任務">✕</button>
           </div>
         </div>
+        ${titleHtml}
         <div class="hub-card-summary">${escapeHtml(task.summary)}</div>
         <div class="hub-card-meta">
           <span>${task.toolName ? `🛠️ ${escapeHtml(task.toolName)}` : (task.eventName ? escapeHtml(task.eventName) : '狀態同步')}</span>
           <span>更新於 ${formatRelativeTime(task.updatedAt)}</span>
         </div>
       `;
+
+      if (task.pendingApproval && task.pendingApproval.approvalId) {
+        const approvalId = task.pendingApproval.approvalId;
+        const bar = document.createElement('div');
+        bar.className = 'hub-approval-bar';
+        bar.innerHTML = `
+          <div class="hub-approval-cmd">${escapeHtml(task.pendingApproval.commandPreview || task.summary)}</div>
+          <div class="hub-approval-btns">
+            <button type="button" class="hub-approve-btn allow">✅ 核准執行</button>
+            <button type="button" class="hub-approve-btn deny">❌ 拒絕</button>
+          </div>
+        `;
+        bar.querySelector('.allow')?.addEventListener('click', () => {
+          ipcRenderer.send('agent-hub-resolve-approval', { approvalId, decision: 'allow' });
+        });
+        bar.querySelector('.deny')?.addEventListener('click', () => {
+          ipcRenderer.send('agent-hub-resolve-approval', { approvalId, decision: 'deny' });
+        });
+        card.appendChild(bar);
+      }
 
       card.querySelector('.hub-card-close')?.addEventListener('click', () => {
         ipcRenderer.send('agent-hub-clear-task', task.key);

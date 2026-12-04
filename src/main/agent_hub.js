@@ -34,6 +34,7 @@ class AgentHub {
 
     this.tasks = new Map();
     this.bridges = new Map(); // agent -> { agent, bridgeVersion, protocolVersion, compatible, lastSeenAt }
+    this.pendingApprovals = new Map(); // approvalId -> { approvalId, taskKey, resolve, timer, expiresAt }
     this.demoTimers = [];
   }
 
@@ -48,6 +49,7 @@ class AgentHub {
         pid: process.pid,
         protocolVersion: PROTOCOL_VERSION,
         appVersion: this.appVersion,
+        enableRemoteApproval: true,
         updatedAt: Date.now()
       };
       const tmpPath = `${this.discoveryPath}.${process.pid}.tmp`;
@@ -103,7 +105,7 @@ class AgentHub {
       });
     }
 
-    if (req.method === 'POST' && reqUrl === '/v1/events') {
+    if (req.method === 'POST' && (reqUrl === '/v1/events' || reqUrl === '/v1/approvals')) {
       let receivedBytes = 0;
       const chunks = [];
       let aborted = false;
@@ -125,6 +127,19 @@ class AgentHub {
         try {
           const text = Buffer.concat(chunks).toString('utf8');
           const parsed = JSON.parse(text || '{}');
+
+          if (reqUrl === '/v1/approvals') {
+            this.requestApproval(parsed, (decisionPayload) => {
+              sendJson(200, {
+                ok: true,
+                protocolVersion: PROTOCOL_VERSION,
+                appVersion: this.appVersion,
+                ...decisionPayload
+              });
+            });
+            return;
+          }
+
           const result = this.ingestEvent(parsed);
           if (!result.ok) {
             return sendJson(400, { ok: false, error: result.error });
@@ -169,6 +184,9 @@ class AgentHub {
 
   stop() {
     this._clearDemoTimers();
+    for (const [approvalId] of this.pendingApprovals.entries()) {
+      this.resolveApproval(approvalId, 'ask', 'Wiki Wiki 正在關閉，退回原視窗確認');
+    }
     this._removeDiscoveryFile();
     this.isRunning = false;
     this.port = 0;
@@ -233,6 +251,7 @@ class AgentHub {
       agentIcon: meta.icon,
       sessionId: ev.sessionId,
       taskId: ev.taskId,
+      title: ev.title || (existing && existing.title) || '',
       status: ev.status,
       eventName: ev.eventName,
       toolName: ev.toolName,
@@ -241,6 +260,7 @@ class AgentHub {
       projectName: ev.projectName || (existing && existing.projectName) || '',
       protocolCompatible,
       bridgeVersion: ev.bridgeVersion || (existing && existing.bridgeVersion) || '',
+      pendingApproval: ev.status === AGENT_STATUS.WAITING_INPUT ? (existing?.pendingApproval || null) : null,
       startedAt: existing ? existing.startedAt : now,
       updatedAt: now
     };
@@ -248,6 +268,89 @@ class AgentHub {
     this.tasks.set(ev.key, nextTask);
     this._emitChange({ event: nextTask, newlyWaiting });
     return { ok: true, protocolCompatible, task: nextTask, newlyWaiting };
+  }
+
+  /**
+   * 接收來自 Hook 的遠端權限核准請求，長輪詢等待使用者於 Wiki Wiki 點擊核准或拒絕。
+   * 若逾時或關閉，自動回傳 decision: 'ask' 退回原 Agent 介面詢問，絕不卡死。
+   */
+  requestApproval(raw = {}, onDecision = null) {
+    const now = Date.now();
+    const timeoutMs = Math.max(2000, Math.min(120000, Number(raw.timeoutMs) || 45000));
+    const approvalId = `apr-${now}-${crypto.randomBytes(4).toString('hex')}`;
+    const commandPreview = String(raw.commandPreview || raw.summary || raw.toolName || '請求執行操作').slice(0, 160);
+
+    const res = this.ingestEvent({
+      ...raw,
+      status: AGENT_STATUS.WAITING_INPUT,
+      summary: raw.summary || `等待核准：${commandPreview}`
+    }, now);
+
+    if (!res.ok || !res.task) {
+      if (typeof onDecision === 'function') {
+        onDecision({ approvalId, decision: 'ask', reason: 'Invalid approval payload' });
+      }
+      return null;
+    }
+
+    const expiresAt = now + timeoutMs;
+    res.task.pendingApproval = {
+      approvalId,
+      toolName: res.task.toolName || String(raw.toolName || ''),
+      commandPreview,
+      createdAt: now,
+      expiresAt
+    };
+    this.tasks.set(res.task.key, res.task);
+
+    const timer = setTimeout(() => {
+      this.resolveApproval(approvalId, 'ask', 'Wiki Wiki 確認逾時，退回原視窗');
+    }, timeoutMs);
+
+    this.pendingApprovals.set(approvalId, {
+      approvalId,
+      taskKey: res.task.key,
+      resolve: onDecision,
+      timer,
+      expiresAt
+    });
+
+    this._emitChange({ event: res.task, newlyWaiting: true });
+    return approvalId;
+  }
+
+  resolveApproval(approvalId, decision = 'ask', reason = '') {
+    const pending = this.pendingApprovals.get(approvalId);
+    if (!pending) return false;
+    clearTimeout(pending.timer);
+    this.pendingApprovals.delete(approvalId);
+
+    const cleanDecision = ['allow', 'deny', 'ask'].includes(decision) ? decision : 'ask';
+    const task = this.tasks.get(pending.taskKey);
+    if (task && task.pendingApproval && task.pendingApproval.approvalId === approvalId) {
+      task.pendingApproval = null;
+      if (cleanDecision === 'allow') {
+        task.status = AGENT_STATUS.RUNNING;
+        task.summary = `已從 Wiki Wiki 核准 ${task.toolName || '操作'}`;
+      } else if (cleanDecision === 'deny') {
+        task.status = AGENT_STATUS.RUNNING;
+        task.summary = `已從 Wiki Wiki 拒絕 ${task.toolName || '操作'}`;
+      }
+      task.updatedAt = Date.now();
+      this.tasks.set(task.key, task);
+      this._emitChange({ event: task, newlyWaiting: false, reason: 'approval-resolved' });
+    }
+
+    if (typeof pending.resolve === 'function') {
+      try {
+        pending.resolve({
+          approvalId,
+          decision: cleanDecision,
+          reason: reason || (cleanDecision === 'deny' ? 'Denied by user via Wiki Wiki' : '')
+        });
+      } catch (_) {}
+    }
+    return true;
   }
 
   sweepTtl(now = Date.now()) {
@@ -324,6 +427,7 @@ class AgentHub {
       agent: 'antigravity',
       sessionId: demoAgy,
       taskId: demoAgy,
+      title: '多 Agent 桌面看板實作',
       status: AGENT_STATUS.RUNNING,
       toolName: 'run_command',
       summary: '正在執行單元測試 (npm test)',
@@ -331,41 +435,21 @@ class AgentHub {
     });
 
     this.demoTimers.push(setTimeout(() => {
-      this.ingestEvent({
+      this.requestApproval({
         protocolVersion: PROTOCOL_VERSION,
         bridgeVersion: this.appVersion,
         agent: 'codex',
         sessionId: demoCdx,
         taskId: demoCdx,
-        status: AGENT_STATUS.WAITING_INPUT,
+        title: '修補樣式與單元測試',
         eventName: 'PermissionRequest',
-        summary: '等待你核准執行指令',
-        projectName: 'codex pet'
+        toolName: 'Bash',
+        commandPreview: 'git commit -m "fix: style"',
+        summary: '等待你核准執行 git commit',
+        projectName: 'codex pet',
+        timeoutMs: 25000
       });
-    }, 1200));
-
-    this.demoTimers.push(setTimeout(() => {
-      this.ingestEvent({
-        protocolVersion: PROTOCOL_VERSION,
-        bridgeVersion: this.appVersion,
-        agent: 'antigravity',
-        sessionId: demoAgy,
-        taskId: demoAgy,
-        status: AGENT_STATUS.COMPLETED,
-        summary: '測試全部通過！',
-        projectName: 'codex pet'
-      });
-      this.ingestEvent({
-        protocolVersion: PROTOCOL_VERSION,
-        bridgeVersion: this.appVersion,
-        agent: 'codex',
-        sessionId: demoCdx,
-        taskId: demoCdx,
-        status: AGENT_STATUS.COMPLETED,
-        summary: '已完成程式碼修改',
-        projectName: 'codex pet'
-      });
-    }, 5200));
+    }, 900));
   }
 
   getSnapshot() {

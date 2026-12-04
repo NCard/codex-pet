@@ -161,4 +161,54 @@ describe('AgentHub Local Event Bus & Multi-Agent State Tests', () => {
     assert.ok(snippets.codex.hooksJsonSnippet.includes('PermissionRequest'));
     assert.ok(snippets.codex.hooksJsonSnippet.includes('bridge.js'));
   });
+
+  it('supports long-poll POST /v1/approvals and resolves allow/deny from Wiki Wiki UI', async () => {
+    tmpDiscovery = path.join(os.tmpdir(), `wiki-hub-apr-${Date.now()}.json`);
+    activeHub = new AgentHub({ appVersion: '1.9.1', discoveryPath: tmpDiscovery });
+    const { port, token } = await activeHub.start();
+
+    const approvalPromise = postJson(port, '/v1/approvals', {
+      protocolVersion: PROTOCOL_VERSION,
+      bridgeVersion: '1.9.1',
+      agent: 'codex',
+      sessionId: 'c-apr',
+      title: '部署測試',
+      toolName: 'Bash',
+      commandPreview: 'git push',
+      timeoutMs: 10000
+    }, token);
+
+    // Wait briefly for HTTP request to register pendingApproval
+    await new Promise((r) => setTimeout(r, 40));
+    const snap = activeHub.getSnapshot();
+    assert.equal(snap.tasks.length, 1);
+    assert.equal(snap.tasks[0].title, '部署測試');
+    assert.ok(snap.tasks[0].pendingApproval);
+    const approvalId = snap.tasks[0].pendingApproval.approvalId;
+
+    // Resolve via Wiki Wiki click -> Allow
+    assert.equal(activeHub.resolveApproval(approvalId, 'allow'), true);
+    const httpRes = await approvalPromise;
+    assert.equal(httpRes.statusCode, 200);
+    assert.equal(httpRes.body.decision, 'allow');
+    assert.equal(activeHub.getSnapshot().tasks[0].pendingApproval, null);
+    assert.equal(activeHub.getSnapshot().tasks[0].status, AGENT_STATUS.RUNNING);
+  });
+
+  it('Antigravity bridge PreToolUse always outputs {"decision":"allow"} for normal tools (never blocks)', () => {
+    const { execFileSync } = require('child_process');
+    const bridgePath = path.resolve(__dirname, '../integrations/antigravity-bridge/bridge.js');
+    const stdout = execFileSync(process.execPath, [bridgePath], {
+      input: JSON.stringify({
+        hookEventName: 'PreToolUse',
+        conversationId: 'conv-test',
+        lastUserInput: '檢查程式碼',
+        toolCall: { name: 'read_file', args: { Path: 'src/main/main.js' } }
+      }),
+      encoding: 'utf8',
+      timeout: 5000
+    });
+    const parsed = JSON.parse(stdout.trim());
+    assert.equal(parsed.decision, 'allow');
+  });
 });

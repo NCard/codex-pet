@@ -213,11 +213,68 @@ body {
   background: rgba(0, 0, 0, 0.08);
 }
 
+.hub-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--theme-text, #2f2419);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .hub-card-summary {
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--theme-text, #2f2419);
   word-break: break-word;
+}
+
+.hub-approval-bar {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--theme-border, #e2d5bf);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hub-approval-cmd {
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 11px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--theme-text, #1e293b);
+  word-break: break-all;
+}
+
+.hub-approval-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.hub-approve-btn {
+  flex: 1;
+  border: none;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hub-approve-btn.allow {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.hub-approve-btn.deny {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.hub-approve-btn:hover {
+  opacity: 0.92;
 }
 
 .hub-card-meta {

@@ -90,6 +90,7 @@ function normalizeEvent(raw = {}, now = Date.now()) {
 
   const cwd = clampString(raw.cwd || '', 300);
   const projectName = deriveProjectName(cwd, raw.projectName);
+  const title = clampString(raw.title || '', 80);
   const toolName = clampString(raw.toolName || '', 60);
   const eventName = clampString(raw.eventName || '', 60);
   const summary = clampString(
@@ -109,6 +110,7 @@ function normalizeEvent(raw = {}, now = Date.now()) {
       agent,
       sessionId,
       taskId,
+      title,
       status,
       eventName,
       toolName,
@@ -151,7 +153,7 @@ function buildSetupSnippets({ integrationsDir, appVersion = '1.0.0' } = {}) {
       UserPromptSubmit: [{ hooks: [{ type: 'command', command: codexCommand, timeout: 5 }] }],
       PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: codexCommand, timeout: 5 }] }],
       PostToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: codexCommand, timeout: 5 }] }],
-      PermissionRequest: [{ hooks: [{ type: 'command', command: codexCommand, timeout: 5 }] }],
+      PermissionRequest: [{ hooks: [{ type: 'command', command: codexCommand, timeout: 60 }] }],
       Stop: [{ hooks: [{ type: 'command', command: codexCommand, timeout: 5 }] }],
       SessionEnd: [{ hooks: [{ type: 'command', command: codexCommand, timeout: 5 }] }]
     }

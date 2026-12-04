@@ -854,11 +854,18 @@ const agentHubBadgeController = agentHubBadgeModule.init({
   badgeEl: document.getElementById('agent-hub-badge'),
   badgeIconEl: document.getElementById('agent-hub-badge-icon'),
   badgeTextEl: document.getElementById('agent-hub-badge-text'),
+  drawerEl: document.getElementById('agent-hub-drawer'),
+  drawerListEl: document.getElementById('agent-hub-drawer-list'),
+  drawerBoardBtn: document.getElementById('agent-hub-drawer-board'),
+  drawerCloseBtn: document.getElementById('agent-hub-drawer-close'),
   kiwi,
   getCurrentAction: () => currentAction,
   getPetState: () => petState,
   showTempBubble,
-  onOpenBoard: () => ipcRenderer.send('open-agent-hub')
+  onOpenBoard: () => ipcRenderer.send('open-agent-hub'),
+  onResolveApproval: (approvalId, decision) => {
+    ipcRenderer.send('agent-hub-resolve-approval', { approvalId, decision });
+  }
 });
 
 ipcRenderer.on('agent-hub-state', (_event, payload) => {
