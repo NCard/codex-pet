@@ -1,5 +1,8 @@
 /**
- * 主視窗多 Agent 迷你任務徽章、內嵌對話清單與一鍵權限核准模組 (agent_hub_badge.js)
+ * 主視窗多代理浮動狀態卡片模組 (agent_hub_badge.js)
+ * - 執行中自動顯示（免點擊），採無外框深色半透明卡片風格
+ * - 預設摺疊僅顯示最新／最高優先級 1 筆卡片（多筆時顯示 +N 提示），滑鼠移入自動展開全部
+ * - 移入卡片或有待核准項目時自動暫停散步；有代理運行／等待確認時自動暫停日常自言自語
  */
 
 const { playHourlyChime } = require('../../../utils/audio');
@@ -14,53 +17,66 @@ function escapeHtml(str) {
 }
 
 function init({
-  badgeEl,
-  badgeIconEl,
-  badgeTextEl,
   drawerEl,
   drawerListEl,
-  drawerBoardBtn,
-  drawerCloseBtn,
   kiwi,
   getCurrentAction,
   getPetState,
-  showTempBubble,
   onOpenBoard,
   onResolveApproval,
-  onPauseWander
+  onPauseWander,
+  onActiveTasksChange
 }) {
   let latestSnapshot = null;
-  let isDrawerOpen = false;
-  let isPointerOverPreview = false;
+  let isHoverExpanded = false;
 
-  function syncWanderPause() {
+  function hasPendingApproval(tasks) {
+    return Array.isArray(tasks) && tasks.some((t) => Boolean(t.pendingApproval && t.pendingApproval.approvalId));
+  }
+
+  function syncSideEffects() {
+    const tasks = Array.isArray(latestSnapshot?.tasks) ? latestSnapshot.tasks : [];
+    const counts = latestSnapshot?.counts || { total: 0, waiting: 0, running: 0, error: 0 };
+    const hasTasks = tasks.length > 0;
+    const hasActiveWork = counts.running > 0 || counts.waiting > 0;
+
     if (typeof onPauseWander === 'function') {
-      const hasTasks = Boolean(latestSnapshot && Array.isArray(latestSnapshot.tasks) && latestSnapshot.tasks.length > 0);
-      onPauseWander(Boolean(hasTasks && (isPointerOverPreview || isDrawerOpen)));
+      onPauseWander(Boolean(hasTasks && (isHoverExpanded || hasPendingApproval(tasks))));
+    }
+    if (typeof onActiveTasksChange === 'function') {
+      onActiveTasksChange(Boolean(hasActiveWork));
     }
   }
 
-  function setDrawerOpen(open) {
-    isDrawerOpen = Boolean(open);
-    if (!drawerEl) {
-      syncWanderPause();
+  function renderCards() {
+    if (!drawerEl || !drawerListEl) return;
+    const tasks = Array.isArray(latestSnapshot?.tasks) ? latestSnapshot.tasks : [];
+
+    if (tasks.length === 0) {
+      drawerEl.style.display = 'none';
+      drawerListEl.innerHTML = '';
+      isHoverExpanded = false;
+      syncSideEffects();
       return;
     }
-    const hasTasks = Boolean(latestSnapshot && Array.isArray(latestSnapshot.tasks) && latestSnapshot.tasks.length > 0);
-    drawerEl.style.display = (isDrawerOpen && hasTasks) ? 'flex' : 'none';
-    syncWanderPause();
-  }
 
-  function renderDrawerList(tasks) {
-    if (!drawerListEl) return;
+    drawerEl.style.display = 'flex';
+    const visibleTasks = isHoverExpanded ? tasks : [tasks[0]];
+    const hiddenCount = Math.max(0, tasks.length - visibleTasks.length);
     drawerListEl.innerHTML = '';
 
-    tasks.forEach((task) => {
+    visibleTasks.forEach((task, idx) => {
       const item = document.createElement('div');
       item.className = `agent-drawer-item status-${task.status}`;
       const statusLabel = STATUS_LABELS[task.status] || task.status;
       const projHtml = task.projectName
         ? `<span class="agent-drawer-proj">${escapeHtml(task.projectName)}</span>`
+        : '';
+      const moreHtml = (idx === 0 && hiddenCount > 0)
+        ? `<span class="agent-drawer-more-pill" title="滑鼠移上展開其餘 ${hiddenCount} 筆工作">+${hiddenCount}</span>`
+        : '';
+      const boardBtnHtml = idx === 0
+        ? '<button type="button" class="agent-drawer-icon-btn" data-action="open-board" title="開啟多代理任務看板">↗</button>'
         : '';
       const titleHtml = task.title
         ? `<div class="agent-drawer-title">${escapeHtml(task.title)}</div>`
@@ -69,11 +85,20 @@ function init({
       item.innerHTML = `
         <div class="agent-drawer-top">
           <span>${escapeHtml(task.agentIcon || '🤖')} ${escapeHtml(task.agentLabel || task.agent)} ${projHtml}</span>
-          <span>${escapeHtml(statusLabel)}</span>
+          <div class="agent-drawer-top-right">
+            <span>${escapeHtml(statusLabel)}</span>
+            ${moreHtml}
+            ${boardBtnHtml}
+          </div>
         </div>
         ${titleHtml}
         <div class="agent-drawer-summary">${escapeHtml(task.summary)}</div>
       `;
+
+      item.querySelector('[data-action="open-board"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (typeof onOpenBoard === 'function') onOpenBoard();
+      });
 
       if (task.pendingApproval && task.pendingApproval.approvalId) {
         const approvalId = task.pendingApproval.approvalId;
@@ -115,74 +140,18 @@ function init({
 
       drawerListEl.appendChild(item);
     });
-  }
 
-  function render(snapshot) {
-    latestSnapshot = snapshot;
-    if (!badgeEl) return;
-
-    const counts = snapshot?.counts || { total: 0, waiting: 0, running: 0, error: 0 };
-    const tasks = Array.isArray(snapshot?.tasks) ? snapshot.tasks : [];
-
-    if (!counts.total || tasks.length === 0) {
-      badgeEl.style.display = 'none';
-      badgeEl.classList.remove('is-waiting', 'is-error');
-      setDrawerOpen(false);
-      return;
-    }
-
-    const top = tasks[0];
-    badgeEl.style.display = 'inline-flex';
-    badgeEl.classList.toggle('is-waiting', counts.waiting > 0);
-    badgeEl.classList.toggle('is-error', counts.waiting === 0 && counts.error > 0);
-
-    if (counts.waiting > 0) {
-      if (badgeIconEl) badgeIconEl.textContent = '⚠️';
-      if (badgeTextEl) {
-        badgeTextEl.textContent = counts.waiting === 1
-          ? `${top.agentLabel || top.agent} 等待確認`
-          : `${counts.waiting} 個 Agent 等待確認`;
-      }
-      badgeEl.title = `${top.agentLabel}：${top.summary}（點擊展開對話清單）`;
-    } else if (counts.error > 0) {
-      if (badgeIconEl) badgeIconEl.textContent = '❗';
-      if (badgeTextEl) badgeTextEl.textContent = `${top.agentLabel || top.agent} 發生錯誤`;
-      badgeEl.title = `${top.agentLabel}：${top.summary}（點擊展開對話清單）`;
-    } else if (counts.running > 0) {
-      if (badgeIconEl) badgeIconEl.textContent = top.agentIcon || '🤖';
-      if (badgeTextEl) {
-        badgeTextEl.textContent = counts.running === 1
-          ? `${top.agentLabel || top.agent} 運作中`
-          : `${counts.running} 個對話運作中`;
-      }
-      badgeEl.title = `${top.agentLabel}：${top.summary}（點擊展開各對話狀態）`;
-    } else {
-      if (badgeIconEl) badgeIconEl.textContent = '✅';
-      if (badgeTextEl) badgeTextEl.textContent = 'Agent 任務已完成';
-      badgeEl.title = '點擊展開對話狀態清單';
-    }
-
-    renderDrawerList(tasks);
-    setDrawerOpen(isDrawerOpen);
+    syncSideEffects();
   }
 
   function handleStateUpdate(snapshot, meta = {}) {
-    render(snapshot);
+    latestSnapshot = snapshot;
+    renderCards();
 
     if (meta && meta.newlyWaiting && meta.event) {
       const action = typeof getCurrentAction === 'function' ? getCurrentAction() : 'idle';
       if (action === 'sleeping') return;
 
-      // 有待核准按鈕時自動展開精簡清單，讓使用者直接在桌寵上點核准／拒絕
-      if (meta.event.pendingApproval && drawerEl) {
-        setDrawerOpen(true);
-      }
-
-      const ev = meta.event;
-      if (typeof showTempBubble === 'function') {
-        const proj = ev.projectName ? ` [${ev.projectName}]` : '';
-        showTempBubble(`⚠️ ${ev.agentLabel || ev.agent}${proj} 等待你的確認：${ev.summary}`, 6500);
-      }
       if (kiwi && kiwi.classList) {
         kiwi.classList.add('jumping');
         setTimeout(() => kiwi.classList.remove('jumping'), 520);
@@ -198,47 +167,20 @@ function init({
     }
   }
 
-  if (badgeEl) {
-    badgeEl.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (drawerEl) {
-        setDrawerOpen(!isDrawerOpen);
-      } else if (typeof onOpenBoard === 'function') {
-        onOpenBoard();
-      }
+  if (drawerEl) {
+    drawerEl.addEventListener('mouseenter', () => {
+      isHoverExpanded = true;
+      renderCards();
+    });
+    drawerEl.addEventListener('mouseleave', () => {
+      isHoverExpanded = false;
+      renderCards();
     });
   }
-
-  if (drawerBoardBtn) {
-    drawerBoardBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (typeof onOpenBoard === 'function') onOpenBoard();
-    });
-  }
-
-  if (drawerCloseBtn) {
-    drawerCloseBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      setDrawerOpen(false);
-    });
-  }
-
-  [badgeEl, drawerEl].forEach((el) => {
-    if (!el) return;
-    el.addEventListener('mouseenter', () => {
-      isPointerOverPreview = true;
-      syncWanderPause();
-    });
-    el.addEventListener('mouseleave', () => {
-      isPointerOverPreview = false;
-      syncWanderPause();
-    });
-  });
 
   return {
     handleStateUpdate,
-    setDrawerOpen,
-    isDrawerOpen: () => isDrawerOpen,
+    isExpanded: () => isHoverExpanded,
     getSnapshot: () => latestSnapshot
   };
 }

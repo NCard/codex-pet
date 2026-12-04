@@ -11,21 +11,9 @@
   <div class="pet-container" id="pet">
     <!-- 聊天區塊容器 -->
     <div id="chat-container">
-      <!-- 🤖 多 Agent 對話狀態浮動清單（可直接看到每筆執行中對話與點擊權限核准） -->
+      <!-- 🤖 多代理浮動狀態卡片（執行中自動顯示最新一筆，滑鼠移入展開全部並暫停散步） -->
       <div id="agent-hub-drawer" class="agent-hub-drawer" style="display: none;">
-        <div class="agent-hub-drawer-header">
-          <span>🤖 執行中對話</span>
-          <div class="agent-hub-drawer-actions">
-            <button type="button" id="agent-hub-drawer-board" class="agent-hub-drawer-btn" title="開啟獨立任務看板">↗ 看板</button>
-            <button type="button" id="agent-hub-drawer-close" class="agent-hub-drawer-btn" title="收合清單">✕</button>
-          </div>
-        </div>
         <div id="agent-hub-drawer-list" class="agent-hub-drawer-list"></div>
-      </div>
-      <!-- 🤖 多 Agent 狀態迷你徽章 -->
-      <div id="agent-hub-badge" class="agent-hub-badge" style="display: none;" title="點擊展開各對話即時狀態">
-        <span id="agent-hub-badge-icon" class="badge-icon">🤖</span>
-        <span id="agent-hub-badge-text" class="badge-text">Agent 運作中</span>
       </div>
       <!-- 智慧剪貼簿主動感知 Badge -->
       <div id="clipboard-badge" class="clipboard-badge" style="display: none;">

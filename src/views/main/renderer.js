@@ -851,17 +851,11 @@ window.__companionModeController = companionModeController;
 
 const agentHubBadgeModule = require('./modules/agent_hub_badge');
 const agentHubBadgeController = agentHubBadgeModule.init({
-  badgeEl: document.getElementById('agent-hub-badge'),
-  badgeIconEl: document.getElementById('agent-hub-badge-icon'),
-  badgeTextEl: document.getElementById('agent-hub-badge-text'),
   drawerEl: document.getElementById('agent-hub-drawer'),
   drawerListEl: document.getElementById('agent-hub-drawer-list'),
-  drawerBoardBtn: document.getElementById('agent-hub-drawer-board'),
-  drawerCloseBtn: document.getElementById('agent-hub-drawer-close'),
   kiwi,
   getCurrentAction: () => currentAction,
   getPetState: () => petState,
-  showTempBubble,
   onOpenBoard: () => ipcRenderer.send('open-agent-hub'),
   onResolveApproval: (approvalId, decision) => {
     ipcRenderer.send('agent-hub-resolve-approval', { approvalId, decision });
@@ -869,6 +863,11 @@ const agentHubBadgeController = agentHubBadgeModule.init({
   onPauseWander: (paused) => {
     if (wandering && typeof wandering.setAgentHubPaused === 'function') {
       wandering.setAgentHubPaused(Boolean(paused));
+    }
+  },
+  onActiveTasksChange: (hasActive) => {
+    if (monologueController && typeof monologueController.setAgentHubPaused === 'function') {
+      monologueController.setAgentHubPaused(Boolean(hasActive));
     }
   }
 });

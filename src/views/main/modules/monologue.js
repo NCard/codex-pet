@@ -35,6 +35,7 @@ function init({
   let currentMonologueText = '';
   let spokenCount = 0;
   let isFocusPaused = false;
+  let isAgentHubPaused = false;
   let isDestroyed = false;
 
   const DISPLAY_DURATION_MS = 5800;
@@ -77,7 +78,7 @@ function init({
     if (!ignoreEnabled && settings.enableMonologue === false) return false;
 
     // 嚴格互鎖：不干擾鬧鐘、番茄鐘、專注陪伴、對話、雷射筆、拖曳、右鍵選單或剪貼簿提示
-    if (isFocusPaused && !ignoreEnabled) return false;
+    if ((isFocusPaused || isAgentHubPaused) && !ignoreEnabled) return false;
     if (typeof getIsAlarmActive === 'function' && getIsAlarmActive()) return false;
     if (typeof getIsWorking === 'function' && getIsWorking()) return false;
     if (typeof getIsLaserActive === 'function' && getIsLaserActive()) return false;
@@ -281,6 +282,16 @@ function init({
     refreshSchedule();
   }
 
+  function setAgentHubPaused(val) {
+    const next = Boolean(val);
+    if (isAgentHubPaused === next) return;
+    isAgentHubPaused = next;
+    if (isAgentHubPaused) {
+      hide();
+    }
+    refreshSchedule();
+  }
+
   scheduleNext();
 
   return {
@@ -288,6 +299,7 @@ function init({
     hide,
     refreshSchedule,
     setFocusPaused,
+    setAgentHubPaused,
     canShowMonologue,
     getPicker: () => picker,
     destroy: () => {
