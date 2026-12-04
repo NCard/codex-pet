@@ -41,6 +41,9 @@ function mapCodexPayload(input) {
     summary = commandPreview
       ? `等待核准：${commandPreview.slice(0, 65)}`
       : (toolName ? `等待你核准 ${toolName}` : '等待你核准操作');
+  } else if (eventName === 'PreToolUse' && toolName === 'request_permissions') {
+    status = 'waiting_input';
+    summary = '請至 Codex 視窗確認權限請求';
   } else if (eventName === 'Stop') {
     status = 'completed';
     const msg = String(input.last_assistant_message || '').replace(/\s+/g, ' ').trim().slice(0, 50);
