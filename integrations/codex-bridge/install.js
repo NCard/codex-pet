@@ -75,8 +75,17 @@ function main() {
   if (isUninstall) {
     console.log(`✅ 已自 ${hooksPath} 乾淨移除 Wiki Wiki Codex Bridge。`);
   } else {
+    const configTomlPath = path.join(codexDir, 'config.toml');
+    const hasFeatureFlag = fs.existsSync(configTomlPath) && /codex_hooks\s*=\s*true/i.test(fs.readFileSync(configTomlPath, 'utf8'));
     console.log(`✅ 已將 Wiki Wiki Codex Bridge 安全合併寫入 ${hooksPath}`);
-    console.log('👉 下一步：請在互動式 Codex CLI 中執行 /hooks 並將新增的橋接腳本標記為 Trusted。');
+    if (!hasFeatureFlag) {
+      console.log(`⚠️ 偵測到 ${configTomlPath} 尚未啟用 codex_hooks，請確認檔案內有：`);
+      console.log('   [features]');
+      console.log('   codex_hooks = true');
+    }
+    console.log('👉 下一步（二擇一）：');
+    console.log('   • Codex Desktop App：開啟 Settings → Hooks（或點輸入框的 Review hooks）將橋接腳本設為 Trusted / Enabled');
+    console.log('   • Codex CLI：在互動對話輸入 /hooks 將橋接腳本標記為 Trusted');
   }
 }
 
