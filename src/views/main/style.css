@@ -435,6 +435,20 @@ body, html {
   word-break: break-word;
 }
 
+.agent-drawer-cmd {
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 10.5px;
+  line-height: 1.35;
+  padding: 5px 7px;
+  margin-top: 2px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--theme-text, #1e293b);
+  max-height: 64px;
+  overflow-y: auto;
+  word-break: break-all;
+}
+
 .agent-drawer-approve-row {
   display: flex;
   gap: 6px;

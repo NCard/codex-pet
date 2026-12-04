@@ -197,7 +197,7 @@ class AgentHub {
                 error: 'Too many concurrent approval requests'
               });
             }
-            this.requestApproval(parsed, (decisionPayload) => {
+            const approvalId = this.requestApproval(parsed, (decisionPayload) => {
               sendJson(200, {
                 ok: true,
                 protocolVersion: PROTOCOL_VERSION,
@@ -205,6 +205,14 @@ class AgentHub {
                 ...decisionPayload
               });
             });
+            // 若外部 Hook 已因使用者於原視窗手動核准或取消而中斷連線，立即撤銷待核准卡片
+            if (approvalId) {
+              res.on('close', () => {
+                if (!res.writableEnded && this.pendingApprovals.has(approvalId)) {
+                  this.cancelPendingApproval(approvalId, '原視窗已處理完畢');
+                }
+              });
+            }
             return;
           }
 
@@ -300,11 +308,16 @@ class AgentHub {
     }
 
     if (ev.status === AGENT_STATUS.ENDED) {
+      this._cancelPendingApprovalsForTask(ev.key);
       const removed = this.tasks.delete(ev.key);
       if (removed) {
         this._emitChange({ event: ev, newlyWaiting: false });
       }
       return { ok: true, protocolCompatible, removed };
+    }
+
+    if (ev.status !== AGENT_STATUS.WAITING_INPUT) {
+      this._cancelPendingApprovalsForTask(ev.key);
     }
 
     const existing = this.tasks.get(ev.key);
@@ -424,6 +437,34 @@ class AgentHub {
       } catch (_) {}
     }
     return true;
+  }
+
+  cancelPendingApproval(approvalId, summaryText = '') {
+    const pending = this.pendingApprovals.get(approvalId);
+    if (!pending) return false;
+    clearTimeout(pending.timer);
+    this.pendingApprovals.delete(approvalId);
+    const task = this.tasks.get(pending.taskKey);
+    if (task && task.pendingApproval && task.pendingApproval.approvalId === approvalId) {
+      task.pendingApproval = null;
+      if (task.status === AGENT_STATUS.WAITING_INPUT) {
+        task.status = AGENT_STATUS.RUNNING;
+        if (summaryText) task.summary = summaryText;
+      }
+      task.updatedAt = Date.now();
+      this.tasks.set(task.key, task);
+      this._emitChange({ event: task, newlyWaiting: false, reason: 'approval-cancelled' });
+    }
+    return true;
+  }
+
+  _cancelPendingApprovalsForTask(taskKey) {
+    for (const [approvalId, pending] of this.pendingApprovals.entries()) {
+      if (pending.taskKey === taskKey) {
+        clearTimeout(pending.timer);
+        this.pendingApprovals.delete(approvalId);
+      }
+    }
   }
 
   sweepTtl(now = Date.now()) {

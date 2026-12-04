@@ -865,6 +865,11 @@ const agentHubBadgeController = agentHubBadgeModule.init({
   onOpenBoard: () => ipcRenderer.send('open-agent-hub'),
   onResolveApproval: (approvalId, decision) => {
     ipcRenderer.send('agent-hub-resolve-approval', { approvalId, decision });
+  },
+  onPauseWander: (paused) => {
+    if (wandering && typeof wandering.setAgentHubPaused === 'function') {
+      wandering.setAgentHubPaused(Boolean(paused));
+    }
   }
 });
 

@@ -112,10 +112,43 @@ describe('AgentHub Desktop Badge & Priority Alert UI Tests', () => {
     expect(showTempBubble).toHaveBeenCalledTimes(1);
 
     // Click Approve -> invokes onResolveApproval('apr-123', 'allow')
+    const cmdEl = drawerListEl.querySelector('.agent-drawer-cmd');
+    expect(cmdEl).not.toBeNull();
+    expect(cmdEl.textContent).toContain('git commit');
     const allowBtn = drawerListEl.querySelector('.agent-approve-btn.allow');
     expect(allowBtn).not.toBeNull();
     allowBtn.click();
     expect(onResolveApproval).toHaveBeenCalledWith('apr-123', 'allow');
+  });
+
+  test('pauses wandering while hovering preview badge or while drawer is open', () => {
+    const onPauseWander = jest.fn();
+    const ctrl2 = agentHubBadge.init({
+      badgeEl,
+      badgeIconEl,
+      badgeTextEl,
+      drawerEl,
+      drawerListEl,
+      drawerBoardBtn,
+      drawerCloseBtn,
+      kiwi,
+      getCurrentAction: () => 'idle',
+      getPetState: () => ({ settings: { enableAlarmSound: false } }),
+      showTempBubble,
+      onOpenBoard,
+      onResolveApproval,
+      onPauseWander
+    });
+
+    ctrl2.handleStateUpdate({
+      counts: { total: 1, waiting: 0, running: 1, error: 0 },
+      tasks: [{ agent: 'antigravity', agentLabel: 'Antigravity', status: 'running', summary: 'Running' }]
+    });
+
+    badgeEl.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(onPauseWander).toHaveBeenLastCalledWith(true);
+    badgeEl.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(onPauseWander).toHaveBeenLastCalledWith(false);
   });
 
   test('does not wake up sleeping pet on waiting_input alert', () => {

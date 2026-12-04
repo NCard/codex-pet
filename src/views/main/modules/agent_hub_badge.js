@@ -26,16 +26,29 @@ function init({
   getPetState,
   showTempBubble,
   onOpenBoard,
-  onResolveApproval
+  onResolveApproval,
+  onPauseWander
 }) {
   let latestSnapshot = null;
   let isDrawerOpen = false;
+  let isPointerOverPreview = false;
+
+  function syncWanderPause() {
+    if (typeof onPauseWander === 'function') {
+      const hasTasks = Boolean(latestSnapshot && Array.isArray(latestSnapshot.tasks) && latestSnapshot.tasks.length > 0);
+      onPauseWander(Boolean(hasTasks && (isPointerOverPreview || isDrawerOpen)));
+    }
+  }
 
   function setDrawerOpen(open) {
     isDrawerOpen = Boolean(open);
-    if (!drawerEl) return;
+    if (!drawerEl) {
+      syncWanderPause();
+      return;
+    }
     const hasTasks = Boolean(latestSnapshot && Array.isArray(latestSnapshot.tasks) && latestSnapshot.tasks.length > 0);
     drawerEl.style.display = (isDrawerOpen && hasTasks) ? 'flex' : 'none';
+    syncWanderPause();
   }
 
   function renderDrawerList(tasks) {
@@ -64,6 +77,12 @@ function init({
 
       if (task.pendingApproval && task.pendingApproval.approvalId) {
         const approvalId = task.pendingApproval.approvalId;
+        if (task.pendingApproval.commandPreview) {
+          const cmdBox = document.createElement('div');
+          cmdBox.className = 'agent-drawer-cmd';
+          cmdBox.textContent = task.pendingApproval.commandPreview;
+          item.appendChild(cmdBox);
+        }
         const row = document.createElement('div');
         row.className = 'agent-drawer-approve-row';
 
@@ -203,6 +222,18 @@ function init({
       setDrawerOpen(false);
     });
   }
+
+  [badgeEl, drawerEl].forEach((el) => {
+    if (!el) return;
+    el.addEventListener('mouseenter', () => {
+      isPointerOverPreview = true;
+      syncWanderPause();
+    });
+    el.addEventListener('mouseleave', () => {
+      isPointerOverPreview = false;
+      syncWanderPause();
+    });
+  });
 
   return {
     handleStateUpdate,

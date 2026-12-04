@@ -524,7 +524,7 @@ app.whenReady().then(() => {
       height: 540,
       minWidth: 360,
       minHeight: 400,
-      title: 'Wiki Wiki 多 Agent 任務看板',
+      title: 'Wiki Wiki 多代理任務看板',
       autoHideMenuBar: true,
       icon: path.join(__dirname, '../../assets/images/kiwi.png'),
       webPreferences: {
