@@ -12,7 +12,6 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
-const crypto = require('crypto');
 
 const PROTOCOL_VERSION = 1;
 const BRIDGE_VERSION = (() => {
@@ -134,23 +133,6 @@ function postJson(discovery, reqPath, payload, timeoutMs, onDone) {
   req.end();
 }
 
-function verifyApprovalSignature(token, data, expectedNonce) {
-  if (!token || !data || !data.approvalId || !data.decision || !data.signature || !expectedNonce) {
-    return false;
-  }
-  if (data.nonce !== expectedNonce) return false;
-  const expectedSig = crypto
-    .createHmac('sha256', token)
-    .update(`${data.approvalId}:${data.decision}:${expectedNonce}`)
-    .digest('hex');
-  if (expectedSig.length !== String(data.signature).length) return false;
-  try {
-    return crypto.timingSafeEqual(Buffer.from(expectedSig), Buffer.from(String(data.signature)));
-  } catch (_) {
-    return false;
-  }
-}
-
 const chunks = [];
 process.stdin.on('data', (c) => chunks.push(c));
 process.stdin.on('end', () => {
@@ -172,32 +154,19 @@ process.stdin.on('end', () => {
 
   const payload = mapAntigravityPayload(parsed);
   const toolArgs = (parsed.toolCall && parsed.toolCall.args) || {};
-  const needsRemoteApproval = (
+  const isElevatedCommand = (
     isPreToolUse &&
-    discovery.enableRemoteApproval === true &&
     payload.toolName === 'run_command' &&
     Boolean(toolArgs.BypassSandbox)
   );
 
-  if (needsRemoteApproval) {
-    const nonce = crypto.randomBytes(16).toString('hex');
-    postJson(discovery, '/v1/approvals', {
-      ...payload,
-      nonce,
-      timeoutMs: 45000,
-      summary: payload.commandPreview
-        ? `請求核准執行：${payload.commandPreview.slice(0, 70)}`
-        : '請求核准執行高權限指令'
-    }, 48000, (err, data) => {
-      if (err || !data || !data.decision || !verifyApprovalSignature(discovery.token, data, nonce)) {
-        return writeResultAndExit({ decision: 'ask', reason: 'Wiki Wiki 未回應或簽章驗證失敗，改回原視窗確認' });
-      }
-      if (data.decision === 'deny') {
-        return writeResultAndExit({ decision: 'deny', reason: data.reason || '已於 Wiki Wiki 拒絕此操作' });
-      }
-      return writeResultAndExit({ decision: data.decision });
-    });
-    return;
+  // Antigravity IDE 本體的高權限（BypassSandbox）對話框無法由 PreToolUse Hook 代為略過；
+  // 因此改為立即回報 waiting_input 提醒使用者回到 Antigravity 確認，並即刻放行 Hook，避免出現兩次詢問。
+  if (isElevatedCommand) {
+    payload.status = 'waiting_input';
+    payload.summary = payload.commandPreview
+      ? `請至 Antigravity 核准高權限指令：${payload.commandPreview.slice(0, 56)}`
+      : '請至 Antigravity 視窗確認高權限指令';
   }
 
   postJson(discovery, '/v1/events', payload, 1500, () => {

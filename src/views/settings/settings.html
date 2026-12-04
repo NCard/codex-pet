@@ -285,7 +285,7 @@
             <input type="checkbox" id="setting-enableAgentHubApproval" style="width: 18px; height: 18px; cursor: pointer;">
           </label>
           <div style="font-size: 11px; color: #666; margin-top: 4px;">
-            * 採最小權限原則：預設僅提供唯讀狀態監控。開啟後才允許透過 Nonce + HMAC-SHA256 雙向驗章於桌寵直接點擊「✅ 核准 / ❌ 拒絕」（逾時或關閉自動退回原視窗）。
+            * 採最小權限原則：預設僅提供唯讀狀態監控。開啟後支援透過 Nonce + HMAC-SHA256 雙向驗章於桌寵直接核准／拒絕（目前支援 Codex <code>PermissionRequest</code>；Antigravity IDE 高權限對話框受平台安全限制，將改為即時橘色提醒並引導至原視窗確認）。
           </div>
         </div>
 
