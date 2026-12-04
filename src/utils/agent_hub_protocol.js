@@ -49,7 +49,7 @@ const AGENT_META = Object.freeze({
 
 const TTL_CONFIG = Object.freeze({
   runningToStaleMs: 8 * 60 * 1000,
-  completedAutoClearMs: 2 * 60 * 1000,
+  completedAutoClearMs: 30 * 60 * 1000,
   staleAutoClearMs: 15 * 60 * 1000
 });
 

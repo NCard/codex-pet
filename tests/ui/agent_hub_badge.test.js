@@ -99,4 +99,32 @@ describe('AgentHub Floating Card Stack & Approval UI Tests', () => {
     drawerListEl.querySelector('.agent-approve-btn.allow').click();
     expect(onResolveApproval).toHaveBeenCalledWith('apr-123', 'allow');
   });
+
+  test('auto-hides completed tasks from desktop head after COMPLETED_HEAD_TTL_MS while keeping snapshot intact for board', () => {
+    jest.useFakeTimers();
+    const now = Date.now();
+    ctrl.handleStateUpdate({
+      counts: { total: 1, waiting: 0, running: 0, error: 0 },
+      tasks: [{
+        agent: 'codex',
+        agentLabel: 'Codex',
+        title: '完成任務',
+        status: 'completed',
+        summary: '本輪對話已完成',
+        updatedAt: now
+      }]
+    });
+
+    // Initially visible briefly for feedback
+    expect(drawerEl.style.display).toBe('flex');
+    expect(drawerListEl.querySelectorAll('.agent-drawer-item').length).toBe(1);
+
+    // After COMPLETED_HEAD_TTL_MS, automatically hidden on pet head
+    jest.advanceTimersByTime(agentHubBadge.COMPLETED_HEAD_TTL_MS + 100);
+    expect(drawerEl.style.display).toBe('none');
+    expect(ctrl.getSnapshot().tasks.length).toBe(1);
+
+    ctrl.destroy();
+    jest.useRealTimers();
+  });
 });

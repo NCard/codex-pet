@@ -8,6 +8,9 @@
 const { playHourlyChime } = require('../../../utils/audio');
 const { STATUS_LABELS } = require('../../../utils/agent_hub_protocol');
 
+// 已完成任務在桌寵頭上短暫顯示 12 秒後自動隱藏（多代理任務看板視窗仍會保留）
+const COMPLETED_HEAD_TTL_MS = 12000;
+
 function escapeHtml(str) {
   return String(str || '')
     .replace(/&/g, '&amp;')
@@ -29,19 +32,59 @@ function init({
 }) {
   let latestSnapshot = null;
   let isHoverExpanded = false;
+  let headExpireTimer = null;
+
+  function clearHeadExpireTimer() {
+    if (headExpireTimer) {
+      clearTimeout(headExpireTimer);
+      headExpireTimer = null;
+    }
+  }
+
+  function getHeadVisibleTasks(now = Date.now()) {
+    const tasks = Array.isArray(latestSnapshot?.tasks) ? latestSnapshot.tasks : [];
+    return tasks.filter((t) => {
+      if (t.status === 'completed' || t.status === 'stale') {
+        const updatedAt = Number(t.updatedAt) || 0;
+        if (updatedAt > 0 && now - updatedAt >= COMPLETED_HEAD_TTL_MS) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  function scheduleNextHeadExpiry(visibleTasks, now = Date.now()) {
+    clearHeadExpireTimer();
+    let soonestMs = Infinity;
+    for (const t of visibleTasks) {
+      if (t.status === 'completed' || t.status === 'stale') {
+        const updatedAt = Number(t.updatedAt) || now;
+        const remaining = COMPLETED_HEAD_TTL_MS - (now - updatedAt);
+        if (remaining > 0 && remaining < soonestMs) {
+          soonestMs = remaining;
+        }
+      }
+    }
+    if (Number.isFinite(soonestMs)) {
+      headExpireTimer = setTimeout(() => {
+        headExpireTimer = null;
+        renderCards();
+      }, soonestMs + 30);
+    }
+  }
 
   function hasPendingApproval(tasks) {
     return Array.isArray(tasks) && tasks.some((t) => Boolean(t.pendingApproval && t.pendingApproval.approvalId));
   }
 
-  function syncSideEffects() {
-    const tasks = Array.isArray(latestSnapshot?.tasks) ? latestSnapshot.tasks : [];
+  function syncSideEffects(visibleTasks) {
     const counts = latestSnapshot?.counts || { total: 0, waiting: 0, running: 0, error: 0 };
-    const hasTasks = tasks.length > 0;
+    const hasVisibleTasks = Array.isArray(visibleTasks) && visibleTasks.length > 0;
     const hasActiveWork = counts.running > 0 || counts.waiting > 0;
 
     if (typeof onPauseWander === 'function') {
-      onPauseWander(Boolean(hasTasks && (isHoverExpanded || hasPendingApproval(tasks))));
+      onPauseWander(Boolean(hasVisibleTasks && (isHoverExpanded || hasPendingApproval(visibleTasks))));
     }
     if (typeof onActiveTasksChange === 'function') {
       onActiveTasksChange(Boolean(hasActiveWork));
@@ -50,16 +93,19 @@ function init({
 
   function renderCards() {
     if (!drawerEl || !drawerListEl) return;
-    const tasks = Array.isArray(latestSnapshot?.tasks) ? latestSnapshot.tasks : [];
+    const now = Date.now();
+    const tasks = getHeadVisibleTasks(now);
 
     if (tasks.length === 0) {
+      clearHeadExpireTimer();
       drawerEl.style.display = 'none';
       drawerListEl.innerHTML = '';
       isHoverExpanded = false;
-      syncSideEffects();
+      syncSideEffects([]);
       return;
     }
 
+    scheduleNextHeadExpiry(tasks, now);
     drawerEl.style.display = 'flex';
     const visibleTasks = isHoverExpanded ? tasks : [tasks[0]];
     const hiddenCount = Math.max(0, tasks.length - visibleTasks.length);
@@ -141,7 +187,7 @@ function init({
       drawerListEl.appendChild(item);
     });
 
-    syncSideEffects();
+    syncSideEffects(tasks);
   }
 
   function handleStateUpdate(snapshot, meta = {}) {
@@ -181,8 +227,9 @@ function init({
   return {
     handleStateUpdate,
     isExpanded: () => isHoverExpanded,
-    getSnapshot: () => latestSnapshot
+    getSnapshot: () => latestSnapshot,
+    destroy: () => clearHeadExpireTimer()
   };
 }
 
-module.exports = { init };
+module.exports = { init, COMPLETED_HEAD_TTL_MS };
