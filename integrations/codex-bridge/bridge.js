@@ -10,6 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 
 const PROTOCOL_VERSION = 1;
 const BRIDGE_VERSION = (() => {
@@ -120,6 +121,23 @@ function postJson(discovery, reqPath, payload, timeoutMs, onDone) {
   req.end();
 }
 
+function verifyApprovalSignature(token, data, expectedNonce) {
+  if (!token || !data || !data.approvalId || !data.decision || !data.signature || !expectedNonce) {
+    return false;
+  }
+  if (data.nonce !== expectedNonce) return false;
+  const expectedSig = crypto
+    .createHmac('sha256', token)
+    .update(`${data.approvalId}:${data.decision}:${expectedNonce}`)
+    .digest('hex');
+  if (expectedSig.length !== String(data.signature).length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(expectedSig), Buffer.from(String(data.signature)));
+  } catch (_) {
+    return false;
+  }
+}
+
 const chunks = [];
 process.stdin.on('data', (c) => chunks.push(c));
 process.stdin.on('end', () => {
@@ -135,9 +153,10 @@ process.stdin.on('end', () => {
   if (!discovery) process.exit(0);
 
   const payload = mapCodexPayload(parsed);
-  if (payload.eventName === 'PermissionRequest' && discovery.enableRemoteApproval !== false) {
-    postJson(discovery, '/v1/approvals', { ...payload, timeoutMs: 45000 }, 48000, (err, data) => {
-      if (!err && data && data.decision === 'deny') {
+  if (payload.eventName === 'PermissionRequest' && discovery.enableRemoteApproval === true) {
+    const nonce = crypto.randomBytes(16).toString('hex');
+    postJson(discovery, '/v1/approvals', { ...payload, nonce, timeoutMs: 45000 }, 48000, (err, data) => {
+      if (!err && data && verifyApprovalSignature(discovery.token, data, nonce) && data.decision === 'deny') {
         process.stderr.write(`${data.reason || 'Denied by user via Wiki Wiki'}\n`);
         process.exit(2);
       }

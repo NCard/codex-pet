@@ -103,7 +103,8 @@ const els = {
   soundOptionsGroup: document.getElementById('sound-options-group'),
   enableHourlyChime: document.getElementById('setting-enableHourlyChime'),
   enableHourlyChimeSound: document.getElementById('setting-enableHourlyChimeSound'),
-  enableAgentHub: document.getElementById('setting-enableAgentHub')
+  enableAgentHub: document.getElementById('setting-enableAgentHub'),
+  enableAgentHubApproval: document.getElementById('setting-enableAgentHubApproval')
 };
 
 const vals = {
@@ -479,6 +480,9 @@ function initUI() {
   }
   if (els.enableAgentHub) {
     els.enableAgentHub.checked = s.enableAgentHub !== undefined ? Boolean(s.enableAgentHub) : defaultSettings.enableAgentHub;
+  }
+  if (els.enableAgentHubApproval) {
+    els.enableAgentHubApproval.checked = s.enableAgentHubApproval !== undefined ? Boolean(s.enableAgentHubApproval) : defaultSettings.enableAgentHubApproval;
   }
   updateAlarmStalkingOptionsUI();
   updateSoundOptionsUI();
@@ -1550,7 +1554,8 @@ function checkDirty() {
     current.soundVolume !== (s.soundVolume ?? defaultSettings.soundVolume) ||
     current.enableHourlyChime !== (s.enableHourlyChime ?? defaultSettings.enableHourlyChime) ||
     current.enableHourlyChimeSound !== (s.enableHourlyChimeSound ?? defaultSettings.enableHourlyChimeSound) ||
-    current.enableAgentHub !== (s.enableAgentHub ?? defaultSettings.enableAgentHub)
+    current.enableAgentHub !== (s.enableAgentHub ?? defaultSettings.enableAgentHub) ||
+    current.enableAgentHubApproval !== (s.enableAgentHubApproval ?? defaultSettings.enableAgentHubApproval)
   );
   setDirty(hasChanged);
 }
@@ -1619,7 +1624,8 @@ function getFormValues() {
     soundVolume: els.soundVolume ? parseInt(els.soundVolume.value, 10) : defaultSettings.soundVolume,
     enableHourlyChime: els.enableHourlyChime ? Boolean(els.enableHourlyChime.checked) : defaultSettings.enableHourlyChime,
     enableHourlyChimeSound: els.enableHourlyChimeSound ? Boolean(els.enableHourlyChimeSound.checked) : defaultSettings.enableHourlyChimeSound,
-    enableAgentHub: els.enableAgentHub ? Boolean(els.enableAgentHub.checked) : defaultSettings.enableAgentHub
+    enableAgentHub: els.enableAgentHub ? Boolean(els.enableAgentHub.checked) : defaultSettings.enableAgentHub,
+    enableAgentHubApproval: els.enableAgentHubApproval ? Boolean(els.enableAgentHubApproval.checked) : defaultSettings.enableAgentHubApproval
   };
 }
 
@@ -2448,6 +2454,9 @@ document.getElementById('btn-copy-codex-json')?.addEventListener('click', (e) =>
   copyTextWithFeedback(e.currentTarget, cachedAgentHubSnippets?.codex?.hooksJsonSnippet, '📋 複製 hooks.json 範本');
 });
 els.enableAgentHub?.addEventListener('change', () => {
+  checkDirty();
+});
+els.enableAgentHubApproval?.addEventListener('change', () => {
   checkDirty();
 });
 

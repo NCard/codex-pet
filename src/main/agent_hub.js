@@ -20,10 +20,15 @@ const {
   sortTasks
 } = require('../utils/agent_hub_protocol');
 
+const MAX_PENDING_APPROVALS = 5;
+const RATE_LIMIT_WINDOW_MS = 10000;
+const RATE_LIMIT_MAX_REQUESTS = 60;
+
 class AgentHub {
   constructor(options = {}) {
     this.appVersion = options.appVersion || '1.0.0';
     this.discoveryPath = options.discoveryPath || DISCOVERY_FILE_PATH;
+    this.enableRemoteApproval = Boolean(options.enableRemoteApproval);
     this.ttlConfig = { ...TTL_CONFIG, ...(options.ttlConfig || {}) };
     this.onStateChange = typeof options.onStateChange === 'function' ? options.onStateChange : null;
 
@@ -34,8 +39,44 @@ class AgentHub {
 
     this.tasks = new Map();
     this.bridges = new Map(); // agent -> { agent, bridgeVersion, protocolVersion, compatible, lastSeenAt }
-    this.pendingApprovals = new Map(); // approvalId -> { approvalId, taskKey, resolve, timer, expiresAt }
+    this.pendingApprovals = new Map(); // approvalId -> { approvalId, taskKey, nonce, resolve, timer, expiresAt }
+    this.recentRequestTimestamps = [];
     this.demoTimers = [];
+  }
+
+  setRemoteApprovalEnabled(enabled) {
+    const next = Boolean(enabled);
+    if (this.enableRemoteApproval === next) return;
+    this.enableRemoteApproval = next;
+    if (!next) {
+      for (const [approvalId] of this.pendingApprovals.entries()) {
+        this.resolveApproval(approvalId, 'ask', '已於設定關閉遠端核准，退回原視窗確認');
+      }
+    }
+    if (this.isRunning) {
+      this._writeDiscoveryFile();
+    }
+    this._emitChange({ reason: 'approval-toggle', newlyWaiting: false });
+  }
+
+  _signApproval(approvalId, decision, nonce) {
+    if (!this.token || !nonce) return '';
+    return crypto
+      .createHmac('sha256', this.token)
+      .update(`${approvalId}:${decision}:${nonce}`)
+      .digest('hex');
+  }
+
+  _checkRateLimit(now = Date.now()) {
+    const cutoff = now - RATE_LIMIT_WINDOW_MS;
+    while (this.recentRequestTimestamps.length > 0 && this.recentRequestTimestamps[0] < cutoff) {
+      this.recentRequestTimestamps.shift();
+    }
+    if (this.recentRequestTimestamps.length >= RATE_LIMIT_MAX_REQUESTS) {
+      return false;
+    }
+    this.recentRequestTimestamps.push(now);
+    return true;
   }
 
   _writeDiscoveryFile() {
@@ -49,7 +90,7 @@ class AgentHub {
         pid: process.pid,
         protocolVersion: PROTOCOL_VERSION,
         appVersion: this.appVersion,
-        enableRemoteApproval: true,
+        enableRemoteApproval: this.enableRemoteApproval,
         updatedAt: Date.now()
       };
       const tmpPath = `${this.discoveryPath}.${process.pid}.tmp`;
@@ -91,8 +132,21 @@ class AgentHub {
       res.end(JSON.stringify(body));
     };
 
+    // 防禦瀏覽器跨站請求與 DNS Rebinding
+    if (req.headers.origin) {
+      return sendJson(403, { ok: false, error: 'Browser origin rejected' });
+    }
+    const expectedHost = `127.0.0.1:${this.port}`;
+    if (req.headers.host && req.headers.host !== expectedHost) {
+      return sendJson(403, { ok: false, error: 'Invalid Host header' });
+    }
+
     if (!this._isAuthorized(req)) {
       return sendJson(401, { ok: false, error: 'Unauthorized' });
+    }
+
+    if (!this._checkRateLimit()) {
+      return sendJson(429, { ok: false, error: 'Too many requests' });
     }
 
     const reqUrl = String(req.url || '').split('?')[0];
@@ -129,6 +183,20 @@ class AgentHub {
           const parsed = JSON.parse(text || '{}');
 
           if (reqUrl === '/v1/approvals') {
+            if (!this.enableRemoteApproval) {
+              return sendJson(403, {
+                ok: false,
+                decision: 'ask',
+                error: 'Remote approval is disabled in settings'
+              });
+            }
+            if (this.pendingApprovals.size >= MAX_PENDING_APPROVALS) {
+              return sendJson(429, {
+                ok: false,
+                decision: 'ask',
+                error: 'Too many concurrent approval requests'
+              });
+            }
             this.requestApproval(parsed, (decisionPayload) => {
               sendJson(200, {
                 ok: true,
@@ -278,6 +346,7 @@ class AgentHub {
     const now = Date.now();
     const timeoutMs = Math.max(2000, Math.min(120000, Number(raw.timeoutMs) || 45000));
     const approvalId = `apr-${now}-${crypto.randomBytes(4).toString('hex')}`;
+    const nonce = typeof raw.nonce === 'string' ? raw.nonce.slice(0, 64) : '';
     const commandPreview = String(raw.commandPreview || raw.summary || raw.toolName || '請求執行操作').slice(0, 160);
 
     const res = this.ingestEvent({
@@ -310,6 +379,7 @@ class AgentHub {
     this.pendingApprovals.set(approvalId, {
       approvalId,
       taskKey: res.task.key,
+      nonce,
       resolve: onDecision,
       timer,
       expiresAt
@@ -343,9 +413,12 @@ class AgentHub {
 
     if (typeof pending.resolve === 'function') {
       try {
+        const signature = this._signApproval(approvalId, cleanDecision, pending.nonce);
         pending.resolve({
           approvalId,
           decision: cleanDecision,
+          nonce: pending.nonce,
+          signature,
           reason: reason || (cleanDecision === 'deny' ? 'Denied by user via Wiki Wiki' : '')
         });
       } catch (_) {}
@@ -462,6 +535,7 @@ class AgentHub {
 
     return {
       isRunning: this.isRunning,
+      enableRemoteApproval: this.enableRemoteApproval,
       port: this.port,
       protocolVersion: PROTOCOL_VERSION,
       appVersion: this.appVersion,

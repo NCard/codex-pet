@@ -471,18 +471,24 @@ app.whenReady().then(() => {
   });
   global.__agentHubInstance = agentHub;
 
-  function shouldEnableAgentHub() {
+  function readAgentHubSettings() {
+    let enabled = true;
+    let approvalEnabled = false;
     try {
       if (fs.existsSync(petStatePath)) {
         const st = JSON.parse(fs.readFileSync(petStatePath, 'utf8'));
-        if (st?.settings && st.settings.enableAgentHub === false) return false;
+        if (st?.settings && st.settings.enableAgentHub === false) enabled = false;
+        if (st?.settings && st.settings.enableAgentHubApproval === true) approvalEnabled = true;
       }
     } catch (_) {}
-    return true;
+    return { enabled, approvalEnabled };
   }
 
-  async function syncAgentHubRunning(enabled) {
+  async function syncAgentHubRunning(enabled, approvalEnabled) {
     try {
+      if (approvalEnabled !== undefined) {
+        agentHub.setRemoteApprovalEnabled(Boolean(approvalEnabled));
+      }
       if (enabled) {
         if (!agentHub.isRunning) {
           await agentHub.start();
@@ -497,7 +503,8 @@ app.whenReady().then(() => {
     }
   }
 
-  syncAgentHubRunning(shouldEnableAgentHub());
+  const initHubCfg = readAgentHubSettings();
+  syncAgentHubRunning(initHubCfg.enabled, initHubCfg.approvalEnabled);
   mainScheduler.register('main:agent-hub-ttl', () => agentHub.sweepTtl(), {
     intervalMs: 30000,
     description: '多 Agent 任務表 TTL 殭屍清理'
@@ -1129,8 +1136,10 @@ app.whenReady().then(() => {
     if (settingsData && settingsData.theme) {
       broadcastTheme(settingsData.theme);
     }
-    if (settingsData && settingsData.enableAgentHub !== undefined) {
-      syncAgentHubRunning(Boolean(settingsData.enableAgentHub));
+    if (settingsData && (settingsData.enableAgentHub !== undefined || settingsData.enableAgentHubApproval !== undefined)) {
+      const nextEnabled = settingsData.enableAgentHub !== undefined ? Boolean(settingsData.enableAgentHub) : agentHub.isRunning;
+      const nextApproval = settingsData.enableAgentHubApproval !== undefined ? Boolean(settingsData.enableAgentHubApproval) : agentHub.enableRemoteApproval;
+      syncAgentHubRunning(nextEnabled, nextApproval);
     }
     registerGlobalShortcut();
     if (mainWindow) mainWindow.webContents.send('update-settings', settingsData);

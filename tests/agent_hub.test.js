@@ -11,7 +11,7 @@ const {
   buildSetupSnippets
 } = require('../src/utils/agent_hub_protocol');
 
-function postJson(port, urlPath, body, token) {
+function postJson(port, urlPath, body, token, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
     const data = typeof body === 'string' ? body : JSON.stringify(body);
     const req = http.request({
@@ -22,7 +22,8 @@ function postJson(port, urlPath, body, token) {
       headers: {
         'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(data),
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...extraHeaders
       }
     }, (res) => {
       const chunks = [];
@@ -162,11 +163,36 @@ describe('AgentHub Local Event Bus & Multi-Agent State Tests', () => {
     assert.ok(snippets.codex.hooksJsonSnippet.includes('bridge.js'));
   });
 
-  it('supports long-poll POST /v1/approvals and resolves allow/deny from Wiki Wiki UI', async () => {
+  it('enforces remote approval opt-in, rejects browser Origin/Host spoofing, and signs approvals with HMAC-SHA256', async () => {
+    const crypto = require('crypto');
     tmpDiscovery = path.join(os.tmpdir(), `wiki-hub-apr-${Date.now()}.json`);
     activeHub = new AgentHub({ appVersion: '1.9.1', discoveryPath: tmpDiscovery });
     const { port, token } = await activeHub.start();
 
+    // 1) Browser Origin header must be rejected with 403
+    const originRes = await postJson(port, '/v1/events', { agent: 'codex', status: 'running' }, token, {
+      Origin: 'https://evil.example'
+    });
+    assert.equal(originRes.statusCode, 403);
+
+    // 2) DNS-rebinding Host header must be rejected with 403
+    const hostRes = await postJson(port, '/v1/events', { agent: 'codex', status: 'running' }, token, {
+      Host: 'evil.example:1234'
+    });
+    assert.equal(hostRes.statusCode, 403);
+
+    // 3) Default enableRemoteApproval === false rejects /v1/approvals with 403 + decision:'ask'
+    const disabledRes = await postJson(port, '/v1/approvals', {
+      agent: 'codex',
+      sessionId: 'c-disabled',
+      nonce: 'n0'
+    }, token);
+    assert.equal(disabledRes.statusCode, 403);
+    assert.equal(disabledRes.body.decision, 'ask');
+
+    // 4) Enable remote approval -> accepts /v1/approvals and returns valid HMAC-SHA256 signature
+    activeHub.setRemoteApprovalEnabled(true);
+    const nonce = 'test-nonce-abcdef123456';
     const approvalPromise = postJson(port, '/v1/approvals', {
       protocolVersion: PROTOCOL_VERSION,
       bridgeVersion: '1.9.1',
@@ -175,10 +201,10 @@ describe('AgentHub Local Event Bus & Multi-Agent State Tests', () => {
       title: '部署測試',
       toolName: 'Bash',
       commandPreview: 'git push',
+      nonce,
       timeoutMs: 10000
     }, token);
 
-    // Wait briefly for HTTP request to register pendingApproval
     await new Promise((r) => setTimeout(r, 40));
     const snap = activeHub.getSnapshot();
     assert.equal(snap.tasks.length, 1);
@@ -186,11 +212,13 @@ describe('AgentHub Local Event Bus & Multi-Agent State Tests', () => {
     assert.ok(snap.tasks[0].pendingApproval);
     const approvalId = snap.tasks[0].pendingApproval.approvalId;
 
-    // Resolve via Wiki Wiki click -> Allow
     assert.equal(activeHub.resolveApproval(approvalId, 'allow'), true);
     const httpRes = await approvalPromise;
     assert.equal(httpRes.statusCode, 200);
     assert.equal(httpRes.body.decision, 'allow');
+    assert.equal(httpRes.body.nonce, nonce);
+    const expectedSig = crypto.createHmac('sha256', token).update(`${approvalId}:allow:${nonce}`).digest('hex');
+    assert.equal(httpRes.body.signature, expectedSig);
     assert.equal(activeHub.getSnapshot().tasks[0].pendingApproval, null);
     assert.equal(activeHub.getSnapshot().tasks[0].status, AGENT_STATUS.RUNNING);
   });
