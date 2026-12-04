@@ -143,6 +143,7 @@ function buildSetupSnippets({ integrationsDir, appVersion = '1.0.0' } = {}) {
   const agyDir = path.join(baseDir, 'antigravity-bridge');
   const codexDir = path.join(baseDir, 'codex-bridge');
   const codexBridgePath = toForwardSlashes(path.join(codexDir, 'bridge.js'));
+  const codexInstallPath = toForwardSlashes(path.join(codexDir, 'install.js'));
   const agyPluginTarget = toForwardSlashes(path.join(os.homedir(), '.gemini', 'config', 'plugins', 'wiki-wiki-bridge'));
   const codexHooksTarget = toForwardSlashes(path.join(os.homedir(), '.codex', 'hooks.json'));
 
@@ -166,12 +167,15 @@ function buildSetupSnippets({ integrationsDir, appVersion = '1.0.0' } = {}) {
     antigravity: {
       sourceDir: agyDir,
       targetDir: agyPluginTarget,
+      standardCommand: `agy plugin install "${agyDir}"`,
       copyCommandWin: `xcopy /E /I /Y "${agyDir}" "${path.join(os.homedir(), '.gemini', 'config', 'plugins', 'wiki-wiki-bridge')}"`
     },
     codex: {
       sourceDir: codexDir,
       bridgeScriptPath: codexBridgePath,
       targetHooksFile: codexHooksTarget,
+      standardInstallCommand: `node "${codexInstallPath}"`,
+      standardUninstallCommand: `node "${codexInstallPath}" --uninstall`,
       hooksJsonSnippet: JSON.stringify(codexHooksConfig, null, 2)
     }
   };

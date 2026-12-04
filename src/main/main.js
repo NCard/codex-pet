@@ -371,7 +371,7 @@ function shouldAutoOpenOnboarding() {
 }
 
 function openGuideWindow(mode = 'features') {
-  const safeMode = mode === 'onboarding' ? 'onboarding' : 'features';
+  const safeMode = ['onboarding', 'features', 'bridges'].includes(mode) ? mode : 'features';
   if (guideWindow && !guideWindow.isDestroyed()) {
     guideWindow.focus();
     guideWindow.webContents.send('switch-guide-mode', safeMode);
@@ -462,6 +462,9 @@ app.whenReady().then(() => {
     }
     if (settingsWindow && !settingsWindow.isDestroyed()) {
       settingsWindow.webContents.send('agent-hub-state', snapshot);
+    }
+    if (guideWindow && !guideWindow.isDestroyed()) {
+      guideWindow.webContents.send('agent-hub-state', snapshot);
     }
   }
 

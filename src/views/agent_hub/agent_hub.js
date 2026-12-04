@@ -132,7 +132,7 @@ document.getElementById('btn-hub-clear-done')?.addEventListener('click', () => {
 });
 
 const openSetupGuide = () => {
-  ipcRenderer.send('open-settings', { focusSection: 'agent-hub' });
+  ipcRenderer.send('open-guide', 'bridges');
 };
 document.getElementById('btn-hub-setup')?.addEventListener('click', openSetupGuide);
 document.getElementById('btn-empty-setup')?.addEventListener('click', openSetupGuide);

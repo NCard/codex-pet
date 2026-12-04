@@ -20,8 +20,9 @@
       </div>
 
       <div class="mode-tabs" role="tablist">
-        <button type="button" class="mode-tab-btn active" data-mode="onboarding" id="tab-btn-onboarding">🚀 初次使用指引</button>
-        <button type="button" class="mode-tab-btn" data-mode="features" id="tab-btn-features">📖 完整功能介紹</button>
+        <button type="button" class="mode-tab-btn active" data-mode="onboarding" id="tab-btn-onboarding">🚀 初次上手</button>
+        <button type="button" class="mode-tab-btn" data-mode="features" id="tab-btn-features">📖 功能與快捷鍵</button>
+        <button type="button" class="mode-tab-btn" data-mode="bridges" id="tab-btn-bridges">🔌 多代理橋接</button>
       </div>
     </header>
 
@@ -334,6 +335,105 @@
         <button type="button" id="btn-features-open-settings" class="btn-primary">⚙️ 前往設定中心</button>
         <button type="button" id="btn-features-restart-onboarding" class="btn-secondary">🚀 重新執行初次導覽</button>
         <button type="button" id="btn-features-close" class="btn-ghost">關閉視窗</button>
+      </footer>
+    </main>
+
+    <!-- ══════════════════════════════════════════════ -->
+    <!-- 模式 3：多代理橋接安裝教學 (Antigravity / Codex) -->
+    <!-- ══════════════════════════════════════════════ -->
+    <main id="panel-bridges" class="mode-panel">
+      <div class="bridge-status-card">
+        <div class="bridge-status-top">
+          <div>
+            <div class="bridge-status-title">🔌 多 Agent 桌面監控與安全橋接</div>
+            <div id="guide-hub-summary" class="bridge-status-sub">正在讀取 AgentHub 連線狀態與版本配對...</div>
+          </div>
+          <span id="guide-hub-pill" class="bridge-pill">檢查中</span>
+        </div>
+        <div class="bridge-quick-actions">
+          <button type="button" id="guide-btn-open-board" class="btn-secondary">📋 開啟任務看板</button>
+          <button type="button" id="guide-btn-test-hub" class="btn-secondary">🧪 發送測試事件</button>
+          <button type="button" id="guide-btn-open-bridges-dir" class="btn-secondary">📂 開啟隨附橋接資料夾</button>
+        </div>
+      </div>
+
+      <!-- 兩個教學項目子頁籤：Antigravity / Codex -->
+      <div class="bridge-subtabs" role="tablist">
+        <button type="button" class="bridge-subtab-btn active" data-bridge="antigravity" id="subtab-bridge-agy">⚡ Antigravity 橋接教學</button>
+        <button type="button" class="bridge-subtab-btn" data-bridge="codex" id="subtab-bridge-codex">🧠 Codex 橋接教學</button>
+      </div>
+
+      <!-- 教學項目 A：Antigravity -->
+      <section id="bridge-pane-antigravity" class="bridge-pane active">
+        <div class="bridge-method-card recommended">
+          <div class="bridge-method-head">
+            <span class="bridge-method-badge">推薦</span>
+            <h3>方式一：標準匯入（透過 Antigravity 插件管理）</h3>
+          </div>
+          <p class="bridge-method-desc">
+            直接使用 Antigravity 官方插件管理匯入隨附的標準插件包（含 <code>plugin.json</code> 與 <code>hooks.json</code>），方便日後啟用、停用與版號配對：
+          </p>
+          <pre id="guide-agy-std-cmd" class="bridge-code"></pre>
+          <div class="bridge-method-actions">
+            <button type="button" id="guide-btn-copy-agy-std" class="btn-primary">📋 複製標準匯入指令</button>
+            <button type="button" id="guide-btn-open-agy-dir" class="btn-secondary">📂 開啟插件來源資料夾</button>
+          </div>
+          <div class="bridge-tip">💡 亦可在 Antigravity 內輸入 <code>/plugin</code> 開啟 Plugins Manager 進行管理。</div>
+        </div>
+
+        <div class="bridge-method-card">
+          <div class="bridge-method-head">
+            <span class="bridge-method-badge manual">手動</span>
+            <h3>方式二：手動複製至全域插件目錄</h3>
+          </div>
+          <p class="bridge-method-desc">
+            將 <code>antigravity-bridge</code> 整個資料夾複製到 <code id="guide-agy-target-dir">~/.gemini/config/plugins/wiki-wiki-bridge</code>（可複製以下 Windows 指令執行）：
+          </p>
+          <pre id="guide-agy-manual-cmd" class="bridge-code"></pre>
+          <div class="bridge-method-actions">
+            <button type="button" id="guide-btn-copy-agy-manual" class="btn-secondary">📋 複製手動複製指令</button>
+          </div>
+          <div class="bridge-tip">✅ 重載 Antigravity 後執行任一對話，上方狀態卡會自動亮起已配對提示；Wiki Wiki 未開啟時 Hook 自動放行不阻塞。</div>
+        </div>
+      </section>
+
+      <!-- 教學項目 B：Codex -->
+      <section id="bridge-pane-codex" class="bridge-pane">
+        <div class="bridge-method-card recommended">
+          <div class="bridge-method-head">
+            <span class="bridge-method-badge">推薦</span>
+            <h3>方式一：標準匯入（執行安全合併安裝腳本）</h3>
+          </div>
+          <p class="bridge-method-desc">
+            在終端機執行隨附的零依賴安裝腳本，會自動備份 <code>~/.codex/hooks.json.bak</code> 並無損合併 Wiki Wiki hooks（完整保留您原本的其他 hooks）：
+          </p>
+          <pre id="guide-codex-std-cmd" class="bridge-code"></pre>
+          <div class="bridge-method-actions">
+            <button type="button" id="guide-btn-copy-codex-std" class="btn-primary">📋 複製安裝指令</button>
+            <button type="button" id="guide-btn-copy-codex-uninst" class="btn-secondary">🗑️ 複製移除指令</button>
+            <button type="button" id="guide-btn-open-codex-dir" class="btn-secondary">📂 開啟 Codex 橋接資料夾</button>
+          </div>
+          <div class="bridge-tip">🔐 <b>最後一步（必做）：</b>在互動式 Codex CLI 執行一次 <code>/hooks</code>，確認並將橋接腳本標記為 <b>Trusted</b>。</div>
+        </div>
+
+        <div class="bridge-method-card">
+          <div class="bridge-method-head">
+            <span class="bridge-method-badge manual">手動</span>
+            <h3>方式二：手動貼入 <code>hooks.json</code> 設定範本</h3>
+          </div>
+          <p class="bridge-method-desc">
+            開啟或建立 <code id="guide-codex-target-file">~/.codex/hooks.json</code>，貼入以下已自動帶入本機路徑的設定（若已有其他 hooks 請合併至 <code>hooks</code> 物件內），接著於 Codex 執行 <code>/hooks</code> 信任：
+          </p>
+          <pre id="guide-codex-manual-json" class="bridge-code bridge-code-scroll"></pre>
+          <div class="bridge-method-actions">
+            <button type="button" id="guide-btn-copy-codex-manual" class="btn-secondary">📋 複製 hooks.json 範本</button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="features-footer">
+        <button type="button" id="btn-bridges-open-settings" class="btn-primary">⚙️ 前往設定中心（管理遠端核准開關）</button>
+        <button type="button" id="btn-bridges-close" class="btn-ghost">關閉視窗</button>
       </footer>
     </main>
   </div>

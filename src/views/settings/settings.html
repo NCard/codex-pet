@@ -293,37 +293,10 @@
           正在讀取 AgentHub 狀態與橋接版本配對...
         </div>
 
-        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
           <button type="button" id="btn-open-agent-hub" class="btn-secondary" style="padding: 6px 10px; font-size: 12px; border-radius: 6px; cursor: pointer;">📋 開啟任務看板</button>
           <button type="button" id="btn-test-agent-hub" class="btn-secondary" style="padding: 6px 10px; font-size: 12px; border-radius: 6px; cursor: pointer;">🧪 發送測試事件</button>
-          <button type="button" id="btn-open-bridges-dir" class="btn-secondary" style="padding: 6px 10px; font-size: 12px; border-radius: 6px; cursor: pointer;">📂 開啟隨附橋接資料夾</button>
-        </div>
-
-        <div style="display: flex; gap: 6px; margin-bottom: 8px;">
-          <button type="button" class="btn-secondary agent-guide-tab active" data-bridge-tab="antigravity" style="flex: 1; padding: 6px; font-size: 12px; border-radius: 6px; cursor: pointer; font-weight: bold;">⚡ Antigravity 安裝教學</button>
-          <button type="button" class="btn-secondary agent-guide-tab" data-bridge-tab="codex" style="flex: 1; padding: 6px; font-size: 12px; border-radius: 6px; cursor: pointer; font-weight: bold;">🧠 Codex 安裝教學</button>
-        </div>
-
-        <div id="bridge-guide-antigravity" class="bridge-guide-pane" style="font-size: 11.5px; line-height: 1.6; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px;">
-          <div><b>步驟 1：</b>點擊「📂 開啟隨附橋接資料夾」，找到 <code>antigravity-bridge</code> 資料夾。</div>
-          <div><b>步驟 2：</b>將整個資料夾複製為 <code id="agy-target-dir">~/.gemini/config/plugins/wiki-wiki-bridge</code>（或複製下方 Windows 指令於終端機執行）：</div>
-          <pre id="agy-copy-cmd" style="margin: 6px 0; padding: 7px 8px; background: #1e293b; color: #e2e8f0; border-radius: 6px; font-size: 10.5px; overflow-x: auto; white-space: pre-wrap; word-break: break-all;"></pre>
-          <div style="display: flex; gap: 8px; margin-bottom: 6px;">
-            <button type="button" id="btn-copy-agy-cmd" class="btn-mini" style="font-size: 11px; padding: 4px 10px; cursor: pointer;">📋 複製安裝指令</button>
-            <button type="button" id="btn-open-agy-dir" class="btn-mini" style="font-size: 11px; padding: 4px 10px; cursor: pointer;">📂 開啟插件來源資料夾</button>
-          </div>
-          <div><b>步驟 3：</b>重新開啟或重載 Antigravity 後，執行任一任務即可在上方看到綠燈配對成功（Wiki Wiki 未開啟時 Hook 會自動靜默放行，不影響執行）。</div>
-        </div>
-
-        <div id="bridge-guide-codex" class="bridge-guide-pane" style="display: none; font-size: 11.5px; line-height: 1.6; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px;">
-          <div><b>步驟 1：</b>開啟或建立 <code id="codex-target-file">~/.codex/hooks.json</code>，並貼入以下已自動帶入本機路徑的設定（若已有其他 hooks 請合併至 <code>hooks</code> 物件內）：</div>
-          <pre id="codex-hooks-snippet" style="margin: 6px 0; padding: 7px 8px; background: #1e293b; color: #e2e8f0; border-radius: 6px; font-size: 10.5px; max-height: 150px; overflow: auto; white-space: pre;"></pre>
-          <div style="display: flex; gap: 8px; margin-bottom: 6px;">
-            <button type="button" id="btn-copy-codex-json" class="btn-mini" style="font-size: 11px; padding: 4px 10px; cursor: pointer;">📋 複製 hooks.json 範本</button>
-            <button type="button" id="btn-open-codex-dir" class="btn-mini" style="font-size: 11px; padding: 4px 10px; cursor: pointer;">📂 開啟 Codex 橋接資料夾</button>
-          </div>
-          <div><b>步驟 2：</b>在互動式 Codex CLI 中執行一次 <code>/hooks</code> 並將新增的橋接腳本標記為 <b>Trusted</b>。</div>
-          <div><b>步驟 3：</b>在 Codex 執行任務或觸發核准提示時，Wiki Wiki 桌面會立即顯示狀態並提醒您。</div>
+          <button type="button" id="btn-open-bridge-guide" class="btn-secondary" style="padding: 6px 10px; font-size: 12px; border-radius: 6px; cursor: pointer; font-weight: bold;">📖 前往橋接安裝教學</button>
         </div>
       </div>
     </div>

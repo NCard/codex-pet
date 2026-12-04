@@ -2346,9 +2346,7 @@ ipcRenderer.on('reload-data', () => {
   initUI();
 });
 
-// ── 多 Agent 桌面監控與內建橋接安裝教學 (AgentHub) ──
-let cachedAgentHubSnippets = null;
-
+// ── 多 Agent 桌面監控狀態顯示與導覽頁跳轉 (AgentHub) ──
 function renderAgentHubStatus(snapshot) {
   const badgeEl = document.getElementById('agent-hub-status-badge');
   const summaryEl = document.getElementById('agent-hub-status-summary');
@@ -2373,7 +2371,7 @@ function renderAgentHubStatus(snapshot) {
           : (b.versionMatched ? `✅ 已配對 v${b.bridgeVersion}` : `🔄 v${b.bridgeVersion}（可更新至 v${snapshot.appVersion}）`);
         return `${b.agent}: ${tag}`;
       }).join(' ｜ ')
-      : '尚未收到外部橋接事件（可先按「🧪 發送測試事件」體驗桌面提醒）';
+      : '尚未收到外部橋接事件（請點「📖 前往橋接安裝教學」完成設定）';
     summaryEl.textContent = `協議版本：v${snapshot.protocolVersion}（App v${snapshot.appVersion}）｜活躍任務：${snapshot.counts?.total || 0} 筆\n已連線橋接：${bridgeInfo}`;
     summaryEl.style.whiteSpace = 'pre-line';
   }
@@ -2383,54 +2381,10 @@ function loadAgentHubInfo() {
   if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
   ipcRenderer.invoke('agent-hub-get-snapshot')
     .then((res) => {
-      if (!res) return;
-      if (res.snapshot) renderAgentHubStatus(res.snapshot);
-      if (res.snippets) {
-        cachedAgentHubSnippets = res.snippets;
-        const agyTargetEl = document.getElementById('agy-target-dir');
-        const agyCmdEl = document.getElementById('agy-copy-cmd');
-        const codexTargetEl = document.getElementById('codex-target-file');
-        const codexSnippetEl = document.getElementById('codex-hooks-snippet');
-        if (agyTargetEl) agyTargetEl.textContent = res.snippets.antigravity.targetDir;
-        if (agyCmdEl) agyCmdEl.textContent = res.snippets.antigravity.copyCommandWin;
-        if (codexTargetEl) codexTargetEl.textContent = res.snippets.codex.targetHooksFile;
-        if (codexSnippetEl) codexSnippetEl.textContent = res.snippets.codex.hooksJsonSnippet;
-      }
+      if (res && res.snapshot) renderAgentHubStatus(res.snapshot);
     })
     .catch(() => {});
 }
-
-function copyTextWithFeedback(btn, text, defaultLabel) {
-  if (!text) return;
-  try {
-    const { clipboard } = require('electron');
-    if (clipboard && typeof clipboard.writeText === 'function') {
-      clipboard.writeText(text);
-    }
-  } catch (_) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
-    }
-  }
-  if (btn) {
-    btn.textContent = '✅ 已複製！';
-    setTimeout(() => { btn.textContent = defaultLabel; }, 1600);
-  }
-}
-
-document.querySelectorAll('.agent-guide-tab').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const tab = btn.dataset.bridgeTab;
-    document.querySelectorAll('.agent-guide-tab').forEach((b) => {
-      b.classList.toggle('active', b === btn);
-      b.style.borderColor = b === btn ? 'var(--theme-accent, #558b2f)' : '';
-    });
-    const agyPane = document.getElementById('bridge-guide-antigravity');
-    const codexPane = document.getElementById('bridge-guide-codex');
-    if (agyPane) agyPane.style.display = tab === 'antigravity' ? 'block' : 'none';
-    if (codexPane) codexPane.style.display = tab === 'codex' ? 'block' : 'none';
-  });
-});
 
 document.getElementById('btn-open-agent-hub')?.addEventListener('click', () => {
   ipcRenderer.send('open-agent-hub');
@@ -2438,20 +2392,8 @@ document.getElementById('btn-open-agent-hub')?.addEventListener('click', () => {
 document.getElementById('btn-test-agent-hub')?.addEventListener('click', () => {
   ipcRenderer.send('agent-hub-demo');
 });
-document.getElementById('btn-open-bridges-dir')?.addEventListener('click', () => {
-  ipcRenderer.send('agent-hub-open-dir', 'root');
-});
-document.getElementById('btn-open-agy-dir')?.addEventListener('click', () => {
-  ipcRenderer.send('agent-hub-open-dir', 'antigravity');
-});
-document.getElementById('btn-open-codex-dir')?.addEventListener('click', () => {
-  ipcRenderer.send('agent-hub-open-dir', 'codex');
-});
-document.getElementById('btn-copy-agy-cmd')?.addEventListener('click', (e) => {
-  copyTextWithFeedback(e.currentTarget, cachedAgentHubSnippets?.antigravity?.copyCommandWin, '📋 複製安裝指令');
-});
-document.getElementById('btn-copy-codex-json')?.addEventListener('click', (e) => {
-  copyTextWithFeedback(e.currentTarget, cachedAgentHubSnippets?.codex?.hooksJsonSnippet, '📋 複製 hooks.json 範本');
+document.getElementById('btn-open-bridge-guide')?.addEventListener('click', () => {
+  ipcRenderer.send('open-guide', 'bridges');
 });
 els.enableAgentHub?.addEventListener('change', () => {
   checkDirty();
