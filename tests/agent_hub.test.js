@@ -239,4 +239,16 @@ describe('AgentHub Local Event Bus & Multi-Agent State Tests', () => {
     const parsed = JSON.parse(stdout.trim());
     assert.equal(parsed.decision, 'allow');
   });
+
+  it('emitDemoSequence does not pollute real bridges status and respects enableRemoteApproval=false', async () => {
+    activeHub = new AgentHub({ appVersion: '1.9.1', discoveryPath: null, enableRemoteApproval: false });
+    activeHub.emitDemoSequence();
+    const snap1 = activeHub.getSnapshot();
+    assert.equal(snap1.bridges.length, 0);
+    assert.equal(snap1.tasks.length, 1);
+    assert.ok(snap1.tasks[0].title.includes('[模擬測試]'));
+    assert.equal(snap1.tasks[0].pendingApproval, null);
+    await activeHub.stop();
+    activeHub = null;
+  });
 });

@@ -286,8 +286,8 @@ class AgentHub {
     const ev = normalized.event;
     const protocolCompatible = normalized.protocolCompatible;
 
-    // 記錄各橋接器版本配對狀態
-    if (ev.agent && ev.agent !== 'internal') {
+    // 記錄各橋接器版本配對狀態（排除模擬測試事件，避免誤判尚未安裝的橋接為已配對）
+    if (!raw.isDemo && ev.agent && ev.agent !== 'internal') {
       const versionMatched = !ev.bridgeVersion || ev.bridgeVersion === this.appVersion;
       this.bridges.set(ev.agent, {
         agent: ev.agent,
@@ -487,7 +487,8 @@ class AgentHub {
   }
 
   /**
-   * 供設定頁「發送測試事件」按鈕使用，展示雙 Agent 並發與等待確認提醒
+   * 供「發送測試事件」按鈕使用，僅發送標註 [模擬測試] 的範例事件（不污染真實橋接配對狀態，
+   * 且嚴格遵守 enableRemoteApproval 開關：關閉時只展示唯讀提醒，不出現假核准按鈕）。
    */
   emitDemoSequence() {
     this._clearDemoTimers();
@@ -495,34 +496,66 @@ class AgentHub {
     const demoCdx = 'demo-cdx-1';
 
     this.ingestEvent({
+      isDemo: true,
       protocolVersion: PROTOCOL_VERSION,
       bridgeVersion: this.appVersion,
       agent: 'antigravity',
       sessionId: demoAgy,
       taskId: demoAgy,
-      title: '多 Agent 桌面看板實作',
+      title: '🧪 [模擬測試] 範例對話 A',
       status: AGENT_STATUS.RUNNING,
       toolName: 'run_command',
-      summary: '正在執行單元測試 (npm test)',
-      projectName: 'codex pet'
+      summary: '模擬執行測試中 (npm test)',
+      projectName: 'Demo'
     });
 
     this.demoTimers.push(setTimeout(() => {
-      this.requestApproval({
+      if (this.enableRemoteApproval) {
+        this.requestApproval({
+          isDemo: true,
+          protocolVersion: PROTOCOL_VERSION,
+          bridgeVersion: this.appVersion,
+          agent: 'codex',
+          sessionId: demoCdx,
+          taskId: demoCdx,
+          title: '🧪 [模擬測試] 範例核准請求',
+          eventName: 'PermissionRequest',
+          toolName: 'Bash',
+          commandPreview: 'echo "Wiki Wiki demo approval"',
+          summary: '模擬等待確認（可直接試按下方核准／拒絕）',
+          projectName: 'Demo',
+          timeoutMs: 15000
+        });
+      } else {
+        this.ingestEvent({
+          isDemo: true,
+          protocolVersion: PROTOCOL_VERSION,
+          bridgeVersion: this.appVersion,
+          agent: 'antigravity',
+          sessionId: demoAgy,
+          taskId: demoAgy,
+          title: '🧪 [模擬測試] 範例對話 A',
+          status: AGENT_STATUS.WAITING_INPUT,
+          summary: '模擬唯讀提醒：等待確認中（遠端核准開關目前為關閉）',
+          projectName: 'Demo'
+        });
+      }
+    }, 900));
+
+    this.demoTimers.push(setTimeout(() => {
+      this.ingestEvent({
+        isDemo: true,
         protocolVersion: PROTOCOL_VERSION,
         bridgeVersion: this.appVersion,
-        agent: 'codex',
-        sessionId: demoCdx,
-        taskId: demoCdx,
-        title: '修補樣式與單元測試',
-        eventName: 'PermissionRequest',
-        toolName: 'Bash',
-        commandPreview: 'git commit -m "fix: style"',
-        summary: '等待你核准執行 git commit',
-        projectName: 'codex pet',
-        timeoutMs: 25000
+        agent: 'antigravity',
+        sessionId: demoAgy,
+        taskId: demoAgy,
+        title: '🧪 [模擬測試] 範例對話 A',
+        status: AGENT_STATUS.COMPLETED,
+        summary: '模擬測試完成',
+        projectName: 'Demo'
       });
-    }, 900));
+    }, 4500));
   }
 
   getSnapshot() {
