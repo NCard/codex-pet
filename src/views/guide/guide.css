@@ -529,6 +529,12 @@ body {
   margin-bottom: 14px;
 }
 
+.agent-svg-icon {
+  display: inline-block;
+  vertical-align: -2px;
+  flex-shrink: 0;
+}
+
 .bridge-status-top {
   display: flex;
   justify-content: space-between;

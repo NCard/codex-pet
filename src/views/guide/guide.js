@@ -4,7 +4,16 @@ const { petStatePath } = require('../../utils/paths');
 const { AIProviderFactory } = require('../../services/ai_provider');
 const { getScenarioPreset } = require('../../utils/scenarios');
 const { formatShortcutSpaced } = require('../../utils/default_settings');
+const { getAntigravityIconSvg, getCodexIconSvg, getHubIconSvg } = require('../../utils/agent_icons');
 const modelCache = require('../../utils/model_cache');
+
+// 套用自訂向量圖示至多代理橋接頁籤
+const guideIconHub = document.getElementById('guide-icon-hub');
+if (guideIconHub) guideIconHub.innerHTML = getHubIconSvg({ size: 16 });
+const guideIconAgy = document.getElementById('guide-icon-agy');
+if (guideIconAgy) guideIconAgy.innerHTML = getAntigravityIconSvg({ size: 14 });
+const guideIconCodex = document.getElementById('guide-icon-codex');
+if (guideIconCodex) guideIconCodex.innerHTML = getCodexIconSvg({ size: 14 });
 
 const TOTAL_STEPS = 4;
 let currentStep = 1;

@@ -326,6 +326,76 @@ body, html {
   50% { box-shadow: 0 3px 18px rgba(251, 191, 36, 0.72); }
 }
 
+.agent-svg-icon {
+  display: inline-block;
+  vertical-align: -2px;
+  flex-shrink: 0;
+}
+
+.agent-hub-compact-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}
+
+.agent-hub-compact-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(20, 32, 26, 0.88);
+  color: #f0fdf4;
+  border: 1.5px solid rgba(134, 239, 172, 0.58);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--theme-font-main, 'Segoe UI', 'Microsoft JhengHei', sans-serif);
+  line-height: 1.35;
+  cursor: pointer;
+  user-select: none;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.agent-hub-compact-pill:hover,
+.agent-hub-compact-pill.is-open {
+  transform: translateY(-1px);
+  border-color: #86efac;
+  background: rgba(20, 42, 32, 0.96);
+}
+
+.agent-hub-compact-pill.is-waiting {
+  background: rgba(146, 64, 14, 0.94);
+  border-color: #fde68a;
+  color: #fffbeb;
+  animation: agentHubWaitingPulse 1.4s ease-in-out infinite;
+}
+
+.agent-hub-compact-pill.is-error {
+  background: rgba(153, 27, 27, 0.92);
+  border-color: #fecaca;
+  color: #fef2f2;
+}
+
+.compact-agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.compact-agent-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.compact-wait-dot {
+  font-size: 10.5px;
+  margin-right: 1px;
+}
+
 .agent-hub-drawer {
   width: 100%;
   max-height: 260px;
@@ -337,6 +407,25 @@ body, html {
   overflow: visible;
   font-family: var(--theme-font-main, 'Segoe UI', 'Microsoft JhengHei', sans-serif);
   z-index: 86;
+}
+
+/* 方案 A：對話框展開時向下浮動覆蓋於對話框上層，絕不超出視窗頂邊被裁切 */
+.agent-hub-drawer.is-overlay {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  right: 0;
+  margin-bottom: 0;
+  z-index: 96;
+  pointer-events: auto;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.36));
+}
+
+.agent-drawer-agent-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 
 .agent-hub-drawer-list {
