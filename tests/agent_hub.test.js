@@ -251,4 +251,66 @@ describe('AgentHub Local Event Bus & Multi-Agent State Tests', () => {
     await activeHub.stop();
     activeHub = null;
   });
+
+  it('Codex bridge PermissionRequest outputs official hookSpecificOutput JSON on allow and deny', async () => {
+    const { spawn } = require('child_process');
+    const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'wiki-cdx-apr-'));
+    const discPath = path.join(tmpHome, '.wiki-wiki', 'agent-hub.json');
+    const bridgePath = path.resolve(__dirname, '../integrations/codex-bridge/bridge.js');
+
+    activeHub = new AgentHub({ appVersion: '1.10.3', discoveryPath: discPath, enableRemoteApproval: true });
+    await activeHub.start();
+
+    const runBridge = (sessionId, decision, reason) => new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [bridgePath], {
+        env: { ...process.env, USERPROFILE: tmpHome, HOME: tmpHome },
+        stdio: ['pipe', 'pipe', 'pipe']
+      });
+      let out = '';
+      child.stdout.on('data', (c) => { out += c.toString('utf8'); });
+      child.on('error', reject);
+      child.on('close', (code) => resolve({ code, stdout: out.trim() }));
+
+      child.stdin.write(JSON.stringify({
+        hook_event_name: 'PermissionRequest',
+        session_id: sessionId,
+        tool_name: 'Bash',
+        command: 'git ls-remote origin'
+      }));
+      child.stdin.end();
+
+      const poll = setInterval(() => {
+        const snap = activeHub.getSnapshot();
+        const found = snap.tasks.find((t) => t.sessionId === sessionId && t.pendingApproval);
+        if (found) {
+          clearInterval(poll);
+          activeHub.resolveApproval(found.pendingApproval.approvalId, decision, reason);
+        }
+      }, 25);
+    });
+
+    try {
+      const allowRes = await runBridge('cdx-allow-1', 'allow', '');
+      assert.equal(allowRes.code, 0);
+      assert.deepEqual(JSON.parse(allowRes.stdout), {
+        hookSpecificOutput: {
+          hookEventName: 'PermissionRequest',
+          decision: { behavior: 'allow' }
+        }
+      });
+
+      const denyRes = await runBridge('cdx-deny-1', 'deny', 'Not allowed');
+      assert.equal(denyRes.code, 0);
+      assert.deepEqual(JSON.parse(denyRes.stdout), {
+        hookSpecificOutput: {
+          hookEventName: 'PermissionRequest',
+          decision: { behavior: 'deny', message: 'Not allowed' }
+        }
+      });
+    } finally {
+      await activeHub.stop();
+      activeHub = null;
+      fs.rmSync(tmpHome, { recursive: true, force: true });
+    }
+  });
 });
