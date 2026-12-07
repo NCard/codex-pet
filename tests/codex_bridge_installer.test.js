@@ -279,5 +279,44 @@ test('Codex Bridge One-Click Installer & Runtime Detection Tests', async (t) => 
         fs.rmSync(codexDir, { recursive: true, force: true });
       }
     }
+
+    // Scenario F: 新版 Codex 已原生啟用 [hooks.state.*] trusted_hash 且內含 NODE_REPL_NODE_PATH
+    {
+      const codexDir = makeTempDir('wiki-toml-f-');
+      try {
+        const fakeCodexNode = path.join(codexDir, 'codex-node.exe');
+        fs.writeFileSync(fakeCodexNode, 'mock', 'utf8');
+        const tomlPath = path.join(codexDir, 'config.toml');
+        const modernToml = [
+          'model = "gpt-6.2-sol"',
+          '[mcp_servers.node_repl.env]',
+          `NODE_REPL_NODE_PATH = '${fakeCodexNode}'`,
+          '[hooks.state.\'C:\\Users\\demo\\.codex\\hooks.json:pre_tool_use:0:0\']',
+          'trusted_hash = "sha256:0947d9f5cb0aa6ce9cfcc8f84b0f140d9e7206f26304503495c4063e23e8a729"',
+          ''
+        ].join('\n');
+        fs.writeFileSync(tomlPath, modernToml, 'utf8');
+
+        const status = installer.getCodexBridgeStatus({
+          codexDir, integrationsDir, platform: 'win32',
+          whichNodeFn: () => null
+        });
+        assert.equal(status.hasTrustedHooksState, true);
+        assert.equal(status.hooksEffectivelyEnabled, true);
+        assert.equal(status.runtime.source, 'bundled');
+        assert.equal(status.runtime.nodePath, fakeCodexNode);
+
+        // 安裝時不需多餘寫入舊版 codex_hooks = true
+        const res = installer.installCodexBridge({
+          codexDir, integrationsDir, platform: 'win32', enableConfigToml: true,
+          whichNodeFn: () => null
+        });
+        assert.equal(res.ok, true);
+        assert.equal(res.configTomlModified, false);
+        assert.equal(fs.readFileSync(tomlPath, 'utf8'), modernToml);
+      } finally {
+        fs.rmSync(codexDir, { recursive: true, force: true });
+      }
+    }
   });
 });

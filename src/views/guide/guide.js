@@ -415,12 +415,16 @@ function renderCodexInstallerStatus(status, { syncInput = false } = {}) {
   }
 
   if (tomlEl) {
-    if (status.codexHooksEnabled) {
+    const tomlCheck = document.getElementById('guide-codex-enable-toml');
+    if (status.hasTrustedHooksState && !status.codexHooksEnabled) {
+      tomlEl.textContent = '✅ 新版 Codex 已原生啟用並信任掛鉤（無需額外設定 codex_hooks）';
+      if (syncInput && tomlCheck) tomlCheck.checked = false;
+    } else if (status.codexHooksEnabled) {
       tomlEl.textContent = status.configTomlModifiedByWiki
         ? '✅ 已啟用 codex_hooks = true（由 Wiki Wiki 協助開啟，移除時可還原）'
         : '✅ 已啟用 codex_hooks = true';
     } else if (status.hasConfigToml) {
-      tomlEl.textContent = '⚠️ 尚未開啟 codex_hooks = true（安裝時可一併啟用）';
+      tomlEl.textContent = 'ℹ️ 未設定舊版 codex_hooks（新版 Codex Desktop 已內建；舊版 CLI 可勾選下方啟用）';
     } else {
       tomlEl.textContent = '○ 尚未建立 config.toml（安裝時可自動建立）';
     }

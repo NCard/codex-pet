@@ -60,8 +60,23 @@ function defaultWhichNode(platform = process.platform) {
   return null;
 }
 
-function scanBundledNodeCandidates({ platform = process.platform, env = process.env, homedir = os.homedir() } = {}) {
+function extractCodexBundledNodePath(tomlContent) {
+  const match = String(tomlContent || '').match(/^\s*NODE_REPL_NODE_PATH\s*=\s*(['"])(.+?)\1/m);
+  return match && match[2] ? match[2].trim() : null;
+}
+
+function scanBundledNodeCandidates({ platform = process.platform, env = process.env, homedir = os.homedir(), codexDir = '' } = {}) {
   const candidates = [];
+
+  // 優先檢查 Codex Desktop App 在 config.toml 內記錄的隨附 node.exe（NODE_REPL_NODE_PATH）
+  const resolvedCodexDir = codexDir || path.join(homedir, '.codex');
+  try {
+    const tomlPath = path.join(resolvedCodexDir, 'config.toml');
+    if (fs.existsSync(tomlPath)) {
+      const codexNode = extractCodexBundledNodePath(fs.readFileSync(tomlPath, 'utf8'));
+      if (codexNode) candidates.push(codexNode);
+    }
+  } catch (_) {}
 
   if (platform === 'win32') {
     const pf = env.ProgramFiles || 'C:\\Program Files';
@@ -142,6 +157,7 @@ function detectNodeRuntime({
   platform = process.platform,
   env = process.env,
   homedir = os.homedir(),
+  codexDir = '',
   electronExecPath = process.execPath,
   whichNodeFn = defaultWhichNode,
   bundledScannerFn = scanBundledNodeCandidates
@@ -179,7 +195,7 @@ function detectNodeRuntime({
   }
 
   const bundledNode = typeof bundledScannerFn === 'function'
-    ? bundledScannerFn({ platform, env, homedir })
+    ? bundledScannerFn({ platform, env, homedir, codexDir })
     : null;
   if (bundledNode && isFileSafe(bundledNode)) {
     return {
@@ -287,7 +303,7 @@ function buildLauncherContent({ bridgePath, nodePath = '', electronExecPath = ''
 }
 
 /**
- * 檢查 TOML 內容中是否有未註解的 codex_hooks = true
+ * 檢查 TOML 內容中是否有未註解的 [features] codex_hooks = true（舊版 Codex CLI 旗標）
  */
 function hasCodexHooksEnabled(tomlContent) {
   const lines = String(tomlContent || '').split(/\r?\n/);
@@ -305,6 +321,14 @@ function hasCodexHooksEnabled(tomlContent) {
     }
   }
   return false;
+}
+
+/**
+ * 檢查是否為新版 Codex（Desktop App 26.x / 新版 CLI）已原生啟用並寫入 [hooks.state.*] trusted_hash
+ */
+function hasTrustedHooksState(tomlContent) {
+  const text = String(tomlContent || '');
+  return /^\s*\[hooks\.state\./m.test(text) && /^\s*trusted_hash\s*=\s*["']sha256:/m.test(text);
 }
 
 /**
@@ -451,6 +475,7 @@ function getCodexBridgeStatus(options = {}) {
     platform,
     env: options.env,
     homedir: options.homedir,
+    codexDir: paths.codexDir,
     electronExecPath: options.electronExecPath || process.execPath,
     whichNodeFn: options.whichNodeFn,
     bundledScannerFn: options.bundledScannerFn
@@ -478,9 +503,9 @@ function getCodexBridgeStatus(options = {}) {
   }
 
   const hasConfigToml = fs.existsSync(paths.configTomlPath);
-  const codexHooksEnabled = hasConfigToml
-    ? hasCodexHooksEnabled(fs.readFileSync(paths.configTomlPath, 'utf8'))
-    : false;
+  const rawConfigToml = hasConfigToml ? fs.readFileSync(paths.configTomlPath, 'utf8') : '';
+  const codexHooksEnabled = hasConfigToml ? hasCodexHooksEnabled(rawConfigToml) : false;
+  const trustedHooksState = hasConfigToml ? hasTrustedHooksState(rawConfigToml) : false;
 
   return {
     installed: hooksCount > 0,
@@ -491,6 +516,8 @@ function getCodexBridgeStatus(options = {}) {
     hasLauncher: fs.existsSync(paths.launcherPath),
     hasConfigToml,
     codexHooksEnabled,
+    hasTrustedHooksState: trustedHooksState,
+    hooksEffectivelyEnabled: codexHooksEnabled || trustedHooksState,
     configTomlModifiedByWiki: Boolean(meta?.configTomlModified),
     configTomlAction: meta?.configTomlAction || 'unchanged',
     customNodePath: meta?.customNodePath || '',
@@ -528,6 +555,7 @@ function installCodexBridge(options = {}) {
     platform,
     env: options.env,
     homedir: options.homedir,
+    codexDir: paths.codexDir,
     electronExecPath: options.electronExecPath || process.execPath,
     whichNodeFn: options.whichNodeFn,
     bundledScannerFn: options.bundledScannerFn
@@ -601,18 +629,21 @@ function installCodexBridge(options = {}) {
       configTomlExistedBefore = existsNow;
     }
     const rawToml = existsNow ? fs.readFileSync(paths.configTomlPath, 'utf8') : null;
-    const patched = patchCodexConfigToml(rawToml);
-    if (patched.modified) {
-      if (existsNow && !fs.existsSync(paths.configTomlBackupPath)) {
-        fs.writeFileSync(paths.configTomlBackupPath, rawToml, 'utf8');
-      }
-      if (existsNow) {
-        fs.writeFileSync(`${paths.configTomlPath}.bak`, rawToml, 'utf8');
-      }
-      fs.writeFileSync(paths.configTomlPath, patched.content, 'utf8');
-      if (!configTomlModified) {
-        configTomlModified = true;
-        configTomlAction = patched.action;
+    // 若新版 Codex 已原生寫入 [hooks.state.*] trusted_hash，則無需多餘改動 config.toml
+    if (!existsNow || !hasTrustedHooksState(rawToml)) {
+      const patched = patchCodexConfigToml(rawToml);
+      if (patched.modified) {
+        if (existsNow && !fs.existsSync(paths.configTomlBackupPath)) {
+          fs.writeFileSync(paths.configTomlBackupPath, rawToml, 'utf8');
+        }
+        if (existsNow) {
+          fs.writeFileSync(`${paths.configTomlPath}.bak`, rawToml, 'utf8');
+        }
+        fs.writeFileSync(paths.configTomlPath, patched.content, 'utf8');
+        if (!configTomlModified) {
+          configTomlModified = true;
+          configTomlAction = patched.action;
+        }
       }
     }
   }
@@ -718,8 +749,10 @@ module.exports = {
   LAUNCHER_BASENAME_POSIX,
   detectNodeRuntime,
   scanBundledNodeCandidates,
+  extractCodexBundledNodePath,
   buildLauncherContent,
   hasCodexHooksEnabled,
+  hasTrustedHooksState,
   patchCodexConfigToml,
   revertCodexConfigToml,
   isWikiBridgeEntry,
