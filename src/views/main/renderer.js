@@ -932,7 +932,7 @@ document.getElementById('menu-guide')?.addEventListener('click', () => {
 ipcRenderer.on('onboarding-completed', () => {
   loadPetState();
   initAI();
-  showTempBubble('🎉 歡迎來到桌面！雙擊我隨時聊天，右鍵可開啟工具與導覽喔～🥝', 6000);
+  showTempBubble('🎉 歡迎來到桌面！點我隨時聊天，右鍵可開啟工具與導覽喔～🥝', 6000);
 });
 
 ipcRenderer.on('display-metrics-changed', () => {

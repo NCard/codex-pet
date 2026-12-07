@@ -103,7 +103,7 @@ function init({
       if (resolved === 'focus') {
         const msg = validMins > 0
           ? `🎯 專注陪伴啟動（${validMins} 分鐘）！我會安靜待在原地陪你專心，時間到再叫你喔～⏳`
-          : '🎯 已切到「專注陪伴」模式！我會乖乖待在原地少開口，有事隨時雙擊找我～';
+          : '🎯 已切到「專注陪伴」模式！我會乖乖待在原地少開口，有事隨時點我找我～';
         showTempBubble(msg, 4500);
       } else {
         showTempBubble('☀️ 已切回「日常陪伴」模式！又可以自由散步跟聊天啦～🥝', 4000);
