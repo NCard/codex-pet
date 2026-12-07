@@ -402,28 +402,66 @@
         <div class="bridge-method-card recommended">
           <div class="bridge-method-head">
             <span class="bridge-method-badge">推薦</span>
-            <h3>方式一：標準匯入（執行安全合併安裝腳本）</h3>
+            <h3>方式一：由 Wiki Wiki 一鍵安裝（免裝 Node 也能跑）</h3>
           </div>
           <p class="bridge-method-desc">
-            在終端機執行隨附的零依賴安裝腳本，會自動備份 <code>~/.codex/hooks.json.bak</code> 並無損合併 Wiki Wiki hooks（完整保留您原本的其他 hooks）：
+            直接由 Wiki Wiki 安全合併寫入 <code>~/.codex/hooks.json</code>（自動備份原檔並保留其他 hooks），並產生三層啟動器：優先使用系統或工具附帶的 Node，若環境未安裝 Node 則自動改用 <b>Wiki Wiki 內建執行引擎</b>。
           </p>
-          <pre id="guide-codex-std-cmd" class="bridge-code"></pre>
-          <div class="bridge-method-actions">
-            <button type="button" id="guide-btn-copy-codex-std" class="btn-primary">📋 複製安裝指令</button>
-            <button type="button" id="guide-btn-copy-codex-uninst" class="btn-secondary">🗑️ 複製移除指令</button>
-            <button type="button" id="guide-btn-open-codex-dir" class="btn-secondary">📂 開啟 Codex 橋接資料夾</button>
+
+          <div id="guide-codex-status-box" class="codex-installer-status">
+            <div class="codex-status-row">
+              <span class="codex-status-label">橋接狀態</span>
+              <span id="guide-codex-status-hooks" class="codex-status-val">偵測中...</span>
+            </div>
+            <div class="codex-status-row">
+              <span class="codex-status-label">config.toml</span>
+              <span id="guide-codex-status-toml" class="codex-status-val">偵測中...</span>
+            </div>
+            <div class="codex-status-row">
+              <span class="codex-status-label">執行環境</span>
+              <span id="guide-codex-status-runtime" class="codex-status-val">偵測中...</span>
+            </div>
           </div>
-          <div class="bridge-tip">🔐 <b>最後兩步（必做）：</b><br>1. 確認 <code>~/.codex/config.toml</code> 已啟用 <code>[features]</code> 下的 <code>codex_hooks = true</code>。<br>2. <b>Codex Desktop App</b> 請至 <b>Settings → Hooks</b>（或點輸入框的 Review hooks）啟用並信任；<b>Codex CLI</b> 請執行 <code>/hooks</code> 標記為 <b>Trusted</b>。</div>
+
+          <label class="codex-installer-check">
+            <input type="checkbox" id="guide-codex-enable-toml" checked>
+            <span>同時於 <code>~/.codex/config.toml</code> 啟用 <code>[features] codex_hooks = true</code>（自動備份原檔，移除時會精準還原）</span>
+          </label>
+
+          <div class="codex-node-picker">
+            <label for="guide-codex-custom-node" class="codex-node-label">自訂 <code>node.exe</code> 路徑（選填，留空則自動偵測或使用內建引擎）：</label>
+            <div class="codex-node-input-row">
+              <input type="text" id="guide-codex-custom-node" class="codex-node-input" placeholder="留空即可自動偵測（或點擊瀏覽指定特定工具內的 node.exe）">
+              <button type="button" id="guide-btn-codex-pick-node" class="btn-secondary btn-sm">瀏覽...</button>
+              <button type="button" id="guide-btn-codex-clear-node" class="btn-ghost btn-sm">清除</button>
+            </div>
+          </div>
+
+          <div class="bridge-method-actions">
+            <button type="button" id="guide-btn-codex-install" class="btn-primary">⚡ 一鍵安裝 / 更新 Codex 橋接</button>
+            <button type="button" id="guide-btn-codex-uninstall" class="btn-secondary">🗑️ 一鍵移除並還原</button>
+            <button type="button" id="guide-btn-codex-refresh" class="btn-ghost btn-sm">🔄 重新偵測</button>
+            <button type="button" id="guide-btn-open-codex-dir" class="btn-ghost btn-sm">📂 開啟橋接資料夾</button>
+          </div>
+
+          <div id="guide-codex-install-feedback" class="codex-install-feedback" style="display: none;"></div>
+
+          <div class="bridge-tip">🔐 <b>安裝後最後一步（必做）：</b><br><b>Codex Desktop App</b> 請至 <b>Settings → Hooks</b>（或點輸入框的 Review hooks）將橋接腳本設為 <b>Trusted / Enabled</b>；<b>Codex CLI</b> 請執行 <code>/hooks</code> 標記為 <b>Trusted</b>。</div>
         </div>
 
         <div class="bridge-method-card">
           <div class="bridge-method-head">
-            <span class="bridge-method-badge manual">手動</span>
-            <h3>方式二：手動貼入 <code>hooks.json</code> 設定範本</h3>
+            <span class="bridge-method-badge manual">手動 / CLI</span>
+            <h3>方式二：透過終端機腳本或手動貼入 <code>hooks.json</code></h3>
           </div>
           <p class="bridge-method-desc">
-            開啟或建立 <code id="guide-codex-target-file">~/.codex/hooks.json</code>，貼入以下已自動帶入本機路徑的設定（若已有其他 hooks 請合併至 <code>hooks</code> 物件內），接著於 Codex 執行 <code>/hooks</code> 信任：
+            若您的環境已安裝全域 Node，也可改在終端機執行隨附腳本，或手動將設定合併至 <code id="guide-codex-target-file">~/.codex/hooks.json</code>：
           </p>
+          <pre id="guide-codex-std-cmd" class="bridge-code"></pre>
+          <div class="bridge-method-actions">
+            <button type="button" id="guide-btn-copy-codex-std" class="btn-secondary">📋 複製 CLI 安裝指令</button>
+            <button type="button" id="guide-btn-copy-codex-uninst" class="btn-secondary">🗑️ 複製 CLI 移除指令</button>
+          </div>
           <pre id="guide-codex-manual-json" class="bridge-code bridge-code-scroll"></pre>
           <div class="bridge-method-actions">
             <button type="button" id="guide-btn-copy-codex-manual" class="btn-secondary">📋 複製 hooks.json 範本</button>

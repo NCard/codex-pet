@@ -382,6 +382,73 @@ function renderGuideHubStatus(snapshot) {
   }
 }
 
+function renderCodexInstallerStatus(status, { syncInput = false } = {}) {
+  if (!status) return;
+  const hooksEl = document.getElementById('guide-codex-status-hooks');
+  const tomlEl = document.getElementById('guide-codex-status-toml');
+  const runtimeEl = document.getElementById('guide-codex-status-runtime');
+  const customInput = document.getElementById('guide-codex-custom-node');
+  const uninstallBtn = document.getElementById('guide-btn-codex-uninstall');
+
+  if (syncInput && customInput && status.customNodePath !== undefined && !customInput.value) {
+    customInput.value = status.customNodePath || '';
+  }
+
+  if (hooksEl) {
+    if (!status.hooksJsonValid) {
+      hooksEl.textContent = '⚠️ hooks.json 格式異常，請先檢查 JSON';
+    } else if (status.installed) {
+      const legacyHint = status.usesLegacyDirectNode ? '（舊版直連，可一鍵升級為免 Node 啟動器）' : '（免 Node 啟動器）';
+      hooksEl.textContent = `✅ 已安裝（${status.hooksCount}/${status.totalEvents} 事件）${legacyHint}`;
+    } else {
+      hooksEl.textContent = '○ 尚未安裝';
+    }
+  }
+
+  if (tomlEl) {
+    if (status.codexHooksEnabled) {
+      tomlEl.textContent = status.configTomlModifiedByWiki
+        ? '✅ 已啟用 codex_hooks = true（由 Wiki Wiki 協助開啟，移除時可還原）'
+        : '✅ 已啟用 codex_hooks = true';
+    } else if (status.hasConfigToml) {
+      tomlEl.textContent = '⚠️ 尚未開啟 codex_hooks = true（安裝時可一併啟用）';
+    } else {
+      tomlEl.textContent = '○ 尚未建立 config.toml（安裝時可自動建立）';
+    }
+  }
+
+  if (runtimeEl) {
+    if (status.runtime && !status.runtime.ok) {
+      runtimeEl.textContent = `❌ ${status.runtime.error || '執行環境無效'}`;
+    } else if (status.runtime) {
+      runtimeEl.textContent = status.runtime.label;
+    }
+  }
+
+  if (uninstallBtn) {
+    uninstallBtn.disabled = !status.installed && !status.hasLauncher && !status.configTomlModifiedByWiki;
+  }
+}
+
+function showCodexInstallFeedback(message, isError = false) {
+  const el = document.getElementById('guide-codex-install-feedback');
+  if (!el) return;
+  el.style.display = 'block';
+  el.classList.toggle('ok', !isError);
+  el.classList.toggle('err', isError);
+  el.textContent = message;
+}
+
+function loadCodexInstallerStatus({ syncInput = false } = {}) {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  const customNodePath = (document.getElementById('guide-codex-custom-node')?.value || '').trim();
+  ipcRenderer.invoke('codex-bridge-status', { customNodePath })
+    .then((status) => {
+      if (status) renderCodexInstallerStatus(status, { syncInput });
+    })
+    .catch(() => {});
+}
+
 function loadBridgeGuideInfo() {
   if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
   ipcRenderer.invoke('agent-hub-get-snapshot')
@@ -403,6 +470,7 @@ function loadBridgeGuideInfo() {
       }
     })
     .catch(() => {});
+  loadCodexInstallerStatus({ syncInput: true });
 }
 
 function copyBridgeSnippet(btn, text, fallbackLabel) {
@@ -440,13 +508,100 @@ document.getElementById('guide-btn-copy-agy-manual')?.addEventListener('click', 
   copyBridgeSnippet(e.currentTarget, cachedBridgeSnippets?.antigravity?.copyCommandWin, '📋 複製手動複製指令');
 });
 document.getElementById('guide-btn-copy-codex-std')?.addEventListener('click', (e) => {
-  copyBridgeSnippet(e.currentTarget, cachedBridgeSnippets?.codex?.standardInstallCommand, '📋 複製安裝指令');
+  copyBridgeSnippet(e.currentTarget, cachedBridgeSnippets?.codex?.standardInstallCommand, '📋 複製 CLI 安裝指令');
 });
 document.getElementById('guide-btn-copy-codex-uninst')?.addEventListener('click', (e) => {
-  copyBridgeSnippet(e.currentTarget, cachedBridgeSnippets?.codex?.standardUninstallCommand, '🗑️ 複製移除指令');
+  copyBridgeSnippet(e.currentTarget, cachedBridgeSnippets?.codex?.standardUninstallCommand, '🗑️ 複製 CLI 移除指令');
 });
 document.getElementById('guide-btn-copy-codex-manual')?.addEventListener('click', (e) => {
   copyBridgeSnippet(e.currentTarget, cachedBridgeSnippets?.codex?.hooksJsonSnippet, '📋 複製 hooks.json 範本');
+});
+
+document.getElementById('guide-btn-codex-pick-node')?.addEventListener('click', async () => {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  try {
+    const picked = await ipcRenderer.invoke('codex-bridge-pick-node');
+    const input = document.getElementById('guide-codex-custom-node');
+    if (picked && input) {
+      input.value = picked;
+      loadCodexInstallerStatus();
+    }
+  } catch (_) {}
+});
+
+document.getElementById('guide-btn-codex-clear-node')?.addEventListener('click', () => {
+  const input = document.getElementById('guide-codex-custom-node');
+  if (input) input.value = '';
+  loadCodexInstallerStatus();
+});
+
+document.getElementById('guide-codex-custom-node')?.addEventListener('change', () => {
+  loadCodexInstallerStatus();
+});
+
+document.getElementById('guide-btn-codex-refresh')?.addEventListener('click', () => {
+  loadCodexInstallerStatus();
+});
+
+document.getElementById('guide-btn-codex-install')?.addEventListener('click', async (e) => {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  const btn = e.currentTarget;
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '安裝中...';
+  try {
+    const enableConfigToml = Boolean(document.getElementById('guide-codex-enable-toml')?.checked);
+    const customNodePath = (document.getElementById('guide-codex-custom-node')?.value || '').trim();
+    const res = await ipcRenderer.invoke('codex-bridge-install', {
+      enableConfigToml,
+      customNodePath
+    });
+    if (res && res.ok) {
+      renderCodexInstallerStatus(res.status);
+      const tomlMsg = res.configTomlModified
+        ? '\n• 已同步於 ~/.codex/config.toml 啟用 codex_hooks = true（原檔已備份，移除時可還原）'
+        : '';
+      showCodexInstallFeedback(
+        `✅ 安裝完成！執行環境：${res.runtime?.label || '已就緒'}${tomlMsg}\n👉 請在 Codex Desktop App「Settings → Hooks」或 CLI 輸入 /hooks 信任橋接腳本。`,
+        false
+      );
+    } else {
+      showCodexInstallFeedback(`❌ 安裝失敗：${res?.error || '未知錯誤'}`, true);
+    }
+  } catch (err) {
+    showCodexInstallFeedback(`❌ 安裝發生例外：${err?.message || String(err)}`, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+});
+
+document.getElementById('guide-btn-codex-uninstall')?.addEventListener('click', async (e) => {
+  if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  const btn = e.currentTarget;
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '移除中...';
+  try {
+    const res = await ipcRenderer.invoke('codex-bridge-uninstall', { restoreConfigToml: true });
+    if (res && res.ok) {
+      renderCodexInstallerStatus(res.status);
+      const restoreMsg = res.configTomlRestored
+        ? '\n• 已精準還原 Wiki Wiki 對 ~/.codex/config.toml 所做的修改（保留您其他設定）'
+        : '';
+      showCodexInstallFeedback(
+        `✅ 已乾淨移除 Wiki Wiki Codex 橋接與啟動器（保留您原有的其他 hooks）。${restoreMsg}`,
+        false
+      );
+    } else {
+      showCodexInstallFeedback(`❌ 移除失敗：${res?.error || '未知錯誤'}`, true);
+    }
+  } catch (err) {
+    showCodexInstallFeedback(`❌ 移除發生例外：${err?.message || String(err)}`, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
 });
 
 document.getElementById('btn-bridges-open-settings')?.addEventListener('click', () => {

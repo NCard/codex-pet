@@ -684,6 +684,113 @@ body {
   line-height: 1.5;
 }
 
+/* ── Codex 一鍵安裝狀態與控制項 ── */
+.codex-installer-status {
+  background: var(--theme-surface-alt, #f8fafc);
+  border: 1px solid var(--theme-border, #e2e8f0);
+  border-radius: 10px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.codex-status-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.codex-status-label {
+  width: 78px;
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--theme-text-muted, #64748b);
+}
+
+.codex-status-val {
+  color: var(--theme-text, #1e293b);
+  word-break: break-all;
+}
+
+.codex-installer-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--theme-text, #334155);
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.codex-installer-check input[type="checkbox"] {
+  margin-top: 2px;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.codex-node-picker {
+  margin-bottom: 11px;
+}
+
+.codex-node-label {
+  display: block;
+  font-size: 11.5px;
+  color: var(--theme-text-muted, #475569);
+  margin-bottom: 5px;
+}
+
+.codex-node-input-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.codex-node-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  font-family: Consolas, 'Courier New', monospace;
+  border-radius: 8px;
+  border: 1px solid var(--theme-border, #cbd5e1);
+  background: var(--theme-input-bg, #ffffff);
+  color: var(--theme-text, #1e293b);
+}
+
+.btn-sm {
+  padding: 6px 10px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+
+.codex-install-feedback {
+  margin: 0 0 10px 0;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.codex-install-feedback.ok {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.codex-install-feedback.err {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
 /* ── 底部按鈕列 ── */
 .wizard-footer,
 .features-footer {
