@@ -4,10 +4,11 @@ const { petStatePath } = require('../../utils/paths');
 const { AIProviderFactory } = require('../../services/ai_provider');
 const { getScenarioPreset } = require('../../utils/scenarios');
 const { formatShortcutSpaced } = require('../../utils/default_settings');
-const { getAntigravityIconSvg, getCodexIconSvg, getHubIconSvg } = require('../../utils/agent_icons');
+const { getAntigravityIconSvg, getCodexIconSvg, getHubIconSvg, hydrateUiIcons } = require('../../utils/ui_icons');
 const modelCache = require('../../utils/model_cache');
 
-// 套用自訂向量圖示至多代理橋接頁籤
+// 套用統一雙色向量圖示至導覽頁與多代理橋接頁籤
+hydrateUiIcons(document);
 const guideIconHub = document.getElementById('guide-icon-hub');
 if (guideIconHub) guideIconHub.innerHTML = getHubIconSvg({ size: 16 });
 const guideIconAgy = document.getElementById('guide-icon-agy');

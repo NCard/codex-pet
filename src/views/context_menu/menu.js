@@ -1,6 +1,8 @@
 const { ipcRenderer } = require('electron');
+const { hydrateUiIcons, getUiIconSvg } = require('../../utils/ui_icons');
 
 window.addEventListener('DOMContentLoaded', () => {
+  hydrateUiIcons(document);
   const wrapper = document.getElementById('app-wrapper');
   const trigger = document.getElementById('submenu-trigger');
   const sidePanel = document.getElementById('side-panel');
@@ -53,10 +55,10 @@ window.addEventListener('DOMContentLoaded', () => {
   ipcRenderer.on('companion-mode-sync', (_event, mode) => {
     if (!companionItem) return;
     if (mode === 'focus') {
-      companionItem.textContent = '☀️ 切回日常陪伴';
+      companionItem.innerHTML = `<span data-ui-icon="daily">${getUiIconSvg('daily', { size: 15 })}</span>切回日常陪伴`;
       companionItem.classList.add('active');
     } else {
-      companionItem.textContent = '🎯 進入專注陪伴';
+      companionItem.innerHTML = `<span data-ui-icon="focus">${getUiIconSvg('focus', { size: 15 })}</span>進入專注陪伴`;
       companionItem.classList.remove('active');
     }
   });

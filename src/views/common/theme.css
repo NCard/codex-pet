@@ -6,6 +6,22 @@
   font-style: normal;
 }
 
+.ui-svg-icon,
+.agent-svg-icon {
+  display: inline-block;
+  vertical-align: -2.5px;
+  flex-shrink: 0;
+}
+
+[data-ui-icon] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  margin-right: 4px;
+  line-height: 1;
+}
+
 :root,
 :root[data-theme="kiwi"] {
   --theme-bg-color: #f7faf3;

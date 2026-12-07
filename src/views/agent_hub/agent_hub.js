@@ -1,7 +1,8 @@
 const { ipcRenderer } = require('electron');
 const { STATUS_LABELS } = require('../../utils/agent_hub_protocol');
-const { getAgentIconSvg, getHubIconSvg } = require('../../utils/agent_icons');
+const { getAgentIconSvg, getHubIconSvg, hydrateUiIcons } = require('../../utils/ui_icons');
 
+hydrateUiIcons(document);
 const titleIconEl = document.getElementById('hub-title-icon');
 if (titleIconEl) {
   titleIconEl.innerHTML = getHubIconSvg({ size: 18 });

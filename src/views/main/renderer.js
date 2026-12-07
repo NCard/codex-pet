@@ -850,6 +850,8 @@ const companionModeController = companionModeModule.init({
 window.__companionModeController = companionModeController;
 
 const agentHubBadgeModule = require('./modules/agent_hub_badge');
+const { hydrateUiIcons } = require('../../utils/ui_icons');
+hydrateUiIcons(document);
 const agentHubBadgeController = agentHubBadgeModule.init({
   drawerEl: document.getElementById('agent-hub-drawer'),
   drawerListEl: document.getElementById('agent-hub-drawer-list'),

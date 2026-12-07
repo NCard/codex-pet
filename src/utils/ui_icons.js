@@ -1,0 +1,213 @@
+/**
+ * Wiki Wiki 統一雙色向量圖示庫 (ui_icons.js)
+ *
+ * 設計語言：
+ * - 統一 24x24 viewBox、圓潤端點 (stroke-linecap="round" stroke-linejoin="round")
+ * - 雙色質感（柔和半透明填色 + 清晰輪廓線），在淺色與深色主題下皆銳利耐看
+ * - 與 agent_icons.js 共享 Antigravity / Codex / 多代理中樞圖示
+ */
+
+const {
+  getAntigravityIconSvg,
+  getCodexIconSvg,
+  getHubIconSvg,
+  getAgentIconSvg
+} = require('./agent_icons');
+
+function normalizeSize(size) {
+  const n = Number(size);
+  return Number.isFinite(n) && n >= 10 && n <= 48 ? Math.round(n) : 15;
+}
+
+function escapeAttr(val) {
+  return String(val || '').replace(/"/g, '&quot;');
+}
+
+function wrapSvg(inner, { size = 15, className = '', label = '' } = {}) {
+  const s = normalizeSize(size);
+  const cls = escapeAttr(['ui-svg-icon', className].filter(Boolean).join(' '));
+  const aria = label ? `role="img" aria-label="${escapeAttr(label)}"` : 'aria-hidden="true"';
+  return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" ${aria}>${inner}</svg>`;
+}
+
+const ICON_PATHS = {
+  // ── 效率工具與右鍵選單 ──
+  todo: [
+    '<rect x="5" y="4" width="14" height="17" rx="3" fill="rgba(56, 189, 248, 0.16)" stroke="#0284c7" stroke-width="1.8"/>',
+    '<path d="M9 4.5V3.5C9 2.9 9.4 2.5 10 2.5H14C14.6 2.5 15 2.9 15 3.5V4.5" stroke="#0284c7" stroke-width="1.8" stroke-linecap="round"/>',
+    '<path d="M8.5 11.2L10.6 13.3L15.5 8.8" stroke="#0ea5e9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<path d="M9 16.5H15" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/>'
+  ].join(''),
+
+  alarm: [
+    '<circle cx="12" cy="13" r="7.5" fill="rgba(251, 146, 60, 0.16)" stroke="#ea580c" stroke-width="1.8"/>',
+    '<path d="M5.2 5.4L8 3.6M18.8 5.4L16 3.6" stroke="#f97316" stroke-width="1.8" stroke-linecap="round"/>',
+    '<path d="M12 9.2V13.2L14.8 14.8" stroke="#ea580c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  history: [
+    '<path d="M6 5.5C6 4.4 6.9 3.5 8 3.5H16C17.1 3.5 18 4.4 18 5.5V19.5L15 17.6L12 19.5L9 17.6L6 19.5V5.5Z" fill="rgba(167, 139, 250, 0.16)" stroke="#7c3aed" stroke-width="1.8" stroke-linejoin="round"/>',
+    '<path d="M9 8.5H15M9 12.2H13.5" stroke="#8b5cf6" stroke-width="1.8" stroke-linecap="round"/>'
+  ].join(''),
+
+  focus: [
+    '<circle cx="12" cy="12" r="8" fill="rgba(99, 102, 241, 0.14)" stroke="#4f46e5" stroke-width="1.8"/>',
+    '<circle cx="12" cy="12" r="4.2" stroke="#6366f1" stroke-width="1.7"/>',
+    '<circle cx="12" cy="12" r="1.6" fill="#4f46e5"/>'
+  ].join(''),
+
+  daily: [
+    '<circle cx="12" cy="12" r="4.3" fill="rgba(251, 191, 36, 0.35)" stroke="#d97706" stroke-width="1.8"/>',
+    '<path d="M12 3.2V5.2M12 18.8V20.8M3.2 12H5.2M18.8 12H20.8M5.8 5.8L7.2 7.2M16.8 16.8L18.2 18.2M18.2 5.8L16.8 7.2M7.2 16.8L5.8 18.2" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round"/>'
+  ].join(''),
+
+  play: [
+    '<path d="M12 3.5L13.9 8.8L19.2 10.7L13.9 12.6L12 17.9L10.1 12.6L4.8 10.7L10.1 8.8L12 3.5Z" fill="rgba(250, 204, 21, 0.25)" stroke="#eab308" stroke-width="1.7" stroke-linejoin="round"/>',
+    '<circle cx="18.2" cy="17.8" r="1.5" fill="#f59e0b"/>'
+  ].join(''),
+
+  feed: [
+    '<circle cx="12" cy="13.2" r="6.8" fill="rgba(132, 204, 22, 0.22)" stroke="#65a30d" stroke-width="1.8"/>',
+    '<circle cx="12" cy="13.2" r="2.2" fill="#fef08a" stroke="#84cc16" stroke-width="1.2"/>',
+    '<path d="M12 6.4C12.3 4.4 13.8 3.2 15.6 3.2" stroke="#4d7c0f" stroke-width="1.8" stroke-linecap="round"/>'
+  ].join(''),
+
+  pet: [
+    '<path d="M12 19.6C12 19.6 4.8 15.1 4.8 9.8C4.8 7.4 6.6 5.6 8.9 5.6C10.3 5.6 11.4 6.3 12 7.4C12.6 6.3 13.7 5.6 15.1 5.6C17.4 5.6 19.2 7.4 19.2 9.8C19.2 15.1 12 19.6 12 19.6Z" fill="rgba(244, 114, 182, 0.24)" stroke="#db2777" stroke-width="1.8" stroke-linejoin="round"/>'
+  ].join(''),
+
+  sleep: [
+    '<path d="M18.2 14.6A6.8 6.8 0 0 1 9.4 5.8A7.2 7.2 0 1 0 18.2 14.6Z" fill="rgba(129, 140, 248, 0.22)" stroke="#4f46e5" stroke-width="1.8" stroke-linejoin="round"/>',
+    '<path d="M14.5 5.2H18.2L14.5 9H18.2" stroke="#818cf8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  laser: [
+    '<circle cx="12" cy="12" r="7.5" fill="rgba(239, 68, 68, 0.14)" stroke="#ef4444" stroke-width="1.6" stroke-dasharray="2.5 2.5"/>',
+    '<circle cx="12" cy="12" r="3.4" fill="#ef4444"/>',
+    '<circle cx="11" cy="11" r="1" fill="#fecaca"/>'
+  ].join(''),
+
+  outfit: [
+    '<path d="M5 17.2H19" stroke="#92400e" stroke-width="1.9" stroke-linecap="round"/>',
+    '<path d="M7.5 17.2L8.8 7.4C9 6.3 9.9 5.5 11 5.5H13C14.1 5.5 15 6.3 15.2 7.4L16.5 17.2" fill="rgba(245, 158, 11, 0.2)" stroke="#b45309" stroke-width="1.8" stroke-linejoin="round"/>',
+    '<path d="M8.1 13.6H15.9" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>'
+  ].join(''),
+
+  guide: [
+    '<path d="M4.5 6.2C4.5 5.3 5.3 4.6 6.2 4.6H10.5C11.3 4.6 12 5.3 12 6.1V18.8C12 18.8 10.6 17.8 9 17.8H6.2C5.3 17.8 4.5 17.1 4.5 16.2V6.2Z" fill="rgba(34, 197, 94, 0.16)" stroke="#16a34a" stroke-width="1.7" stroke-linejoin="round"/>',
+    '<path d="M19.5 6.2C19.5 5.3 18.7 4.6 17.8 4.6H13.5C12.7 4.6 12 5.3 12 6.1V18.8C12 18.8 13.4 17.8 15 17.8H17.8C18.7 17.8 19.5 17.1 19.5 16.2V6.2Z" fill="rgba(34, 197, 94, 0.1)" stroke="#16a34a" stroke-width="1.7" stroke-linejoin="round"/>'
+  ].join(''),
+
+  settings: [
+    '<circle cx="12" cy="12" r="3.2" fill="rgba(100, 116, 139, 0.2)" stroke="#475569" stroke-width="1.8"/>',
+    '<path d="M12 3.8V5.6M12 18.4V20.2M3.8 12H5.6M18.4 12H20.2M6.2 6.2L7.5 7.5M16.5 16.5L17.8 17.8M17.8 6.2L16.5 7.5M7.5 16.5L6.2 17.8" stroke="#64748b" stroke-width="1.9" stroke-linecap="round"/>'
+  ].join(''),
+
+  // ── 對話框與動作 ──
+  kiwi: [
+    '<ellipse cx="10.8" cy="13" rx="6.4" ry="5.6" fill="rgba(180, 120, 70, 0.25)" stroke="#8d5524" stroke-width="1.8"/>',
+    '<path d="M16.6 12.2L21 13.6L16.4 14.5" stroke="#d97706" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<circle cx="13.4" cy="11.2" r="1.15" fill="#4a2f1d"/>',
+    '<path d="M9.4 18.6V20.4M12.6 18.6V20.4" stroke="#b45309" stroke-width="1.7" stroke-linecap="round"/>'
+  ].join(''),
+
+  expand: [
+    '<path d="M14.5 4.5H19.5V9.5M9.5 19.5H4.5V14.5" stroke="#0284c7" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<path d="M19.2 4.8L13.8 10.2M4.8 19.2L10.2 13.8" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/>'
+  ].join(''),
+
+  clear: [
+    '<path d="M15.8 4.4L19.6 8.2L11.2 16.6C10.5 17.3 9.5 17.7 8.5 17.7H5.5V14.7C5.5 13.7 5.9 12.7 6.6 12L15.8 4.4Z" fill="rgba(249, 115, 22, 0.16)" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round"/>',
+    '<path d="M4.5 19.8H19.5" stroke="#94a3b8" stroke-width="1.7" stroke-linecap="round"/>'
+  ].join(''),
+
+  chat: [
+    '<path d="M5 6.5C5 5.1 6.1 4 7.5 4H16.5C17.9 4 19 5.1 19 6.5V13.5C19 14.9 17.9 16 16.5 16H10.2L6.2 19.2V16H7.5" fill="rgba(56, 189, 248, 0.16)" stroke="#0284c7" stroke-width="1.8" stroke-linejoin="round"/>',
+    '<circle cx="9.2" cy="10" r="1" fill="#0284c7"/><circle cx="12" cy="10" r="1" fill="#0284c7"/><circle cx="14.8" cy="10" r="1" fill="#0284c7"/>'
+  ].join(''),
+
+  folder: [
+    '<path d="M3.8 7.5C3.8 6.4 4.7 5.5 5.8 5.5H9.6L11.4 7.5H18.2C19.3 7.5 20.2 8.4 20.2 9.5V17C20.2 18.1 19.3 19 18.2 19H5.8C4.7 19 3.8 18.1 3.8 17V7.5Z" fill="rgba(251, 191, 36, 0.22)" stroke="#d97706" stroke-width="1.7" stroke-linejoin="round"/>'
+  ].join(''),
+
+  // ── 設定與導覽分頁 ──
+  ai: [
+    '<path d="M12 3.6L14.2 9.4L20 11.6L14.2 13.8L12 19.6L9.8 13.8L4 11.6L9.8 9.4L12 3.6Z" fill="rgba(99, 102, 241, 0.2)" stroke="#6366f1" stroke-width="1.7" stroke-linejoin="round"/>',
+    '<circle cx="18.4" cy="6.2" r="1.4" fill="#38bdf8"/>'
+  ].join(''),
+
+  palette: [
+    '<path d="M12 4C7.5 4 4 7.4 4 11.8C4 16.2 7.4 19.5 11.6 19.5H13.4C14.7 19.5 15.5 18.6 15.5 17.5C15.5 16.8 15.1 16.2 15.1 15.6C15.1 14.9 15.7 14.4 16.4 14.4H17.6C19.2 14.4 20.2 13.1 20.2 11.4C20.2 7.2 16.6 4 12 4Z" fill="rgba(244, 114, 182, 0.16)" stroke="#db2777" stroke-width="1.7" stroke-linejoin="round"/>',
+    '<circle cx="8.4" cy="10.2" r="1.1" fill="#f59e0b"/><circle cx="12" cy="8.2" r="1.1" fill="#10b981"/><circle cx="15.6" cy="9.8" r="1.1" fill="#3b82f6"/>'
+  ].join(''),
+
+  audio: [
+    '<path d="M5 10V14H8.6L13.5 18V6L8.6 10H5Z" fill="rgba(16, 185, 129, 0.18)" stroke="#059669" stroke-width="1.7" stroke-linejoin="round"/>',
+    '<path d="M16.5 9.2C17.8 10.6 17.8 13.4 16.5 14.8M19 7C21.4 9.6 21.4 14.4 19 17" stroke="#10b981" stroke-width="1.7" stroke-linecap="round"/>'
+  ].join(''),
+
+  shield: [
+    '<path d="M12 3.5L18.8 6.4V11.6C18.8 15.8 15.8 19.1 12 20.5C8.2 19.1 5.2 15.8 5.2 11.6V6.4L12 3.5Z" fill="rgba(34, 197, 94, 0.16)" stroke="#16a34a" stroke-width="1.8" stroke-linejoin="round"/>',
+    '<path d="M9.3 12L11.2 13.9L15 10.1" stroke="#15803d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  info: [
+    '<circle cx="12" cy="12" r="8.2" fill="rgba(59, 130, 246, 0.14)" stroke="#2563eb" stroke-width="1.8"/>',
+    '<path d="M12 11V16" stroke="#2563eb" stroke-width="1.9" stroke-linecap="round"/>',
+    '<circle cx="12" cy="8" r="1.1" fill="#2563eb"/>'
+  ].join(''),
+
+  rocket: [
+    '<path d="M14.8 4.4C17.8 4.4 19.6 6.2 19.6 9.2C17.2 11.6 14.6 13.8 11.8 15.2L8.8 12.2C10.2 9.4 12.4 6.8 14.8 4.4Z" fill="rgba(249, 115, 22, 0.2)" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round"/>',
+    '<circle cx="14.6" cy="9.4" r="1.3" fill="#f97316"/>',
+    '<path d="M8.8 12.2L5.6 13.4L7.2 16.8L10.6 18.4L11.8 15.2" stroke="#f59e0b" stroke-width="1.6" stroke-linejoin="round"/>'
+  ].join(''),
+
+  quota: [
+    '<path d="M5 19H19" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/>',
+    '<rect x="6.5" y="12.5" width="2.8" height="6.5" rx="1" fill="rgba(56, 189, 248, 0.3)" stroke="#0284c7" stroke-width="1.5"/>',
+    '<rect x="10.8" y="8.5" width="2.8" height="10.5" rx="1" fill="rgba(99, 102, 241, 0.3)" stroke="#4f46e5" stroke-width="1.5"/>',
+    '<rect x="15.1" y="5.5" width="2.8" height="13.5" rx="1" fill="rgba(16, 185, 129, 0.3)" stroke="#059669" stroke-width="1.5"/>'
+  ].join(''),
+
+  test: [
+    '<path d="M9.5 4.5H14.5M10.5 4.5V9.2L6.2 16.8C5.6 17.8 6.3 19 7.5 19H16.5C17.7 19 18.4 17.8 17.8 16.8L13.5 9.2V4.5" fill="rgba(16, 185, 129, 0.16)" stroke="#059669" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<path d="M8.4 14.5H15.6" stroke="#10b981" stroke-width="1.6" stroke-linecap="round"/>'
+  ].join('')
+};
+
+function getUiIconSvg(name, opts = {}) {
+  const key = String(name || '').toLowerCase();
+  if (key === 'antigravity') return getAntigravityIconSvg(opts);
+  if (key === 'codex') return getCodexIconSvg(opts);
+  if (key === 'hub') return getHubIconSvg(opts);
+  const inner = ICON_PATHS[key] || ICON_PATHS.ai;
+  return wrapSvg(inner, { ...opts, className: `ui-icon-${key} ${opts.className || ''}`.trim() });
+}
+
+/**
+ * 自動將指定容器內所有 [data-ui-icon] 佔位元素替換為向量 SVG 圖示
+ */
+function hydrateUiIcons(root = (typeof document !== 'undefined' ? document : null)) {
+  if (!root || typeof root.querySelectorAll !== 'function') return 0;
+  const nodes = root.querySelectorAll('[data-ui-icon]');
+  let count = 0;
+  nodes.forEach((el) => {
+    const iconName = el.getAttribute('data-ui-icon');
+    if (!iconName) return;
+    const size = el.getAttribute('data-ui-size') || 15;
+    el.innerHTML = getUiIconSvg(iconName, { size });
+    count += 1;
+  });
+  return count;
+}
+
+module.exports = {
+  ICON_PATHS,
+  getUiIconSvg,
+  hydrateUiIcons,
+  getAgentIconSvg,
+  getAntigravityIconSvg,
+  getCodexIconSvg,
+  getHubIconSvg
+};
