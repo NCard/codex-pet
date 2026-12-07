@@ -18,65 +18,127 @@ body {
   gap: 14px;
 }
 
-/* ── 頂部 Header ── */
+/* ── 頂部 Hero Header（水彩繪本標題橫幅） ── */
 .guide-header {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--theme-card-bg);
+  background-image:
+    radial-gradient(circle at 86% 24%, rgba(174, 213, 129, 0.24) 0%, transparent 52%),
+    radial-gradient(circle at 12% 18%, rgba(255, 224, 178, 0.24) 0%, transparent 48%);
+  border: var(--theme-card-border);
+  border-radius: 22px;
+  padding: 16px 20px 14px;
+  box-shadow: var(--theme-shadow-card);
+  overflow: hidden;
+}
+
+.guide-hero-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  background: var(--theme-card-bg);
-  border: var(--theme-card-border);
-  border-radius: 20px;
-  padding: 14px 18px;
-  box-shadow: var(--theme-shadow-card);
+  gap: 14px;
 }
 
-.brand-row {
+.brand-lockup {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  z-index: 1;
 }
 
-.brand-avatar {
-  width: 46px;
-  height: 46px;
-  object-fit: contain;
-  filter: drop-shadow(0 3px 6px rgba(46, 125, 50, 0.2));
+.brand-eyebrow-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.brand-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+  color: var(--theme-primary-hover, #2e7d32);
+  background: rgba(139, 195, 74, 0.16);
+  border: 1px solid rgba(139, 195, 74, 0.35);
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.brand-version-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--theme-text-sub, #64748b);
+  background: rgba(148, 163, 184, 0.14);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
 }
 
 .brand-title {
   margin: 0;
-  font-size: 18px;
+  font-size: 24px;
+  line-height: 1.22;
+  letter-spacing: 0.6px;
   color: var(--theme-text-title);
+  text-shadow: 0 2px 10px rgba(76, 175, 80, 0.12);
 }
 
 .brand-sub {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--theme-text-sub);
-  margin-top: 2px;
+  margin-top: 1px;
+}
+
+.brand-art-wrap {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin: -6px -4px -8px 0;
+}
+
+.brand-hero-art {
+  width: 215px;
+  height: auto;
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 12px rgba(74, 47, 29, 0.16));
+  user-select: none;
+  -webkit-user-drag: none;
+  transition: transform 0.25s ease;
+}
+
+.brand-hero-art:hover {
+  transform: translateY(-2px) scale(1.02);
 }
 
 .mode-tabs {
-  display: inline-flex;
-  background: #edf5e4;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 100%;
+  background: rgba(139, 195, 74, 0.12);
   padding: 4px;
-  border-radius: 16px;
-  gap: 4px;
-  border: 1px solid #dcedc8;
+  border-radius: 15px;
+  gap: 5px;
+  border: 1px solid rgba(174, 213, 129, 0.35);
 }
 
 .mode-tab-btn {
   border: none;
   background: transparent;
-  padding: 7px 14px;
-  border-radius: 12px;
+  padding: 8px 12px;
+  border-radius: 11px;
   font-size: 12.5px;
   font-weight: 700;
   color: var(--theme-text-sub);
   cursor: pointer;
   font-family: inherit;
   transition: all 0.2s ease;
+  text-align: center;
 }
 
 .mode-tab-btn:hover {

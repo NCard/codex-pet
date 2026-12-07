@@ -24,9 +24,13 @@ let petState = { settings: {} };
 // 讀取版本號
 try {
   const pkg = require('../../../package.json');
+  const pillEl = document.getElementById('guide-version-pill');
   const subEl = document.getElementById('guide-version-sub');
+  if (pillEl && pkg?.version) {
+    pillEl.innerText = `v${pkg.version}`;
+  }
   if (subEl && pkg?.version) {
-    subEl.innerText = `v${pkg.version} • 你的桌面 AI 效率與療癒夥伴 🥝`;
+    subEl.innerText = '你的桌面 AI 效率與療癒夥伴 🥝';
   }
 } catch (_) {}
 
