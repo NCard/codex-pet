@@ -155,6 +155,7 @@ applySettings(petState.settings);
 // 初始化待辦事項 UI
 // (已經移至獨立視窗)
 const outfitContainer = document.getElementById('outfit-container');
+const outfitBackContainer = document.getElementById('outfit-back-container');
 // 初始化裝扮
 
 // 番茄鐘狀態
@@ -380,6 +381,7 @@ function resetIdle() {
     document.getElementById('kiwi-img').src = '../../../assets/images/kiwi.png';
     document.getElementById('kiwi-bed').style.display = 'none';
     if (typeof outfitContainer !== 'undefined' && outfitContainer) outfitContainer.style.display = 'block';
+    if (typeof outfitBackContainer !== 'undefined' && outfitBackContainer) outfitBackContainer.style.display = 'block';
   }
 }
 window.addEventListener('mousemove', resetIdle);
@@ -401,6 +403,7 @@ petScheduler.register(
       if (zzz) zzz.style.display = 'block';
       document.getElementById('kiwi-img').src = '../../../assets/images/kiwi_sleep.png';
       if (typeof outfitContainer !== 'undefined' && outfitContainer) outfitContainer.style.display = 'none';
+      if (typeof outfitBackContainer !== 'undefined' && outfitBackContainer) outfitBackContainer.style.display = 'none';
       if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
     }
   },
@@ -413,7 +416,7 @@ const wandering = require('./modules/wandering');
 const outfit = require('./modules/outfit');
 
 const outfitController = outfit.init({
-  outfitContainer, kiwi,
+  outfitContainer, outfitBackContainer, kiwi,
   petState, savePetState, loadPetState,
   ipcRenderer
 });

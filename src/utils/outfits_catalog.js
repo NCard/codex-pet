@@ -127,8 +127,10 @@ const OUTFIT_ITEMS = [
     name: '復古耳機',
     slot: 'head',
     asset: 'headphones.png',
+    frontAsset: 'headphones_front.png',
+    backAsset: 'headphones_back.png',
     featured: true,
-    defaultConfig: { x: 54, y: 1, scale: 50, rotate: -8, coordVersion: COORD_VERSION }
+    defaultConfig: { x: 52, y: 34, scale: 54, rotate: -4, coordVersion: COORD_VERSION, dualLayer: true }
   },
   {
     id: '🕶️',
@@ -233,9 +235,13 @@ function getDefaultOutfitConfig(id) {
 }
 
 function resolveOutfitConfig(id, savedConfigs) {
+  const item = getOutfitItem(id);
   const def = getDefaultOutfitConfig(id);
   const saved = savedConfigs && savedConfigs[id];
   if (!saved || saved.coordVersion !== COORD_VERSION) {
+    return def;
+  }
+  if (item && item.backAsset && saved.dualLayer !== true) {
     return def;
   }
   return {
@@ -243,7 +249,8 @@ function resolveOutfitConfig(id, savedConfigs) {
     y: typeof saved.y === 'number' ? saved.y : def.y,
     scale: typeof saved.scale === 'number' ? saved.scale : def.scale,
     rotate: typeof saved.rotate === 'number' ? saved.rotate : def.rotate,
-    coordVersion: COORD_VERSION
+    coordVersion: COORD_VERSION,
+    ...(item && item.backAsset ? { dualLayer: true } : {})
   };
 }
 
@@ -256,6 +263,19 @@ function getOutfitAssetUrl(id, baseDir = '../../../assets/images/outfits/') {
   const item = getOutfitItem(id);
   if (!item || !item.asset) return null;
   return `${baseDir}${item.asset}`;
+}
+
+function getOutfitFrontAssetUrl(id, baseDir = '../../../assets/images/outfits/') {
+  const item = getOutfitItem(id);
+  if (!item) return null;
+  const file = item.frontAsset || item.asset;
+  return file ? `${baseDir}${file}` : null;
+}
+
+function getOutfitBackAssetUrl(id, baseDir = '../../../assets/images/outfits/') {
+  const item = getOutfitItem(id);
+  if (!item || !item.backAsset) return null;
+  return `${baseDir}${item.backAsset}`;
 }
 
 /**
@@ -295,5 +315,7 @@ module.exports = {
   getSniffBehavior,
   SNIFF_DROP_TARGETS,
   getOutfitAssetUrl,
+  getOutfitFrontAssetUrl,
+  getOutfitBackAssetUrl,
   applyOutfitSelection
 };
