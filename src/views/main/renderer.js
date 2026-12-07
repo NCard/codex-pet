@@ -245,6 +245,7 @@ ipcRenderer.on('update-settings', (event, newSettings) => {
   if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
   if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
   if (typeof companionModeController !== 'undefined' && companionModeController && typeof companionModeController.refreshFromSettings === 'function') companionModeController.refreshFromSettings();
+  if (typeof agentHubBadgeController !== 'undefined' && agentHubBadgeController && typeof agentHubBadgeController.refreshSettings === 'function') agentHubBadgeController.refreshSettings();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 
@@ -258,6 +259,7 @@ ipcRenderer.on('preview-settings', (event, newSettings) => {
   if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
   if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
   if (typeof companionModeController !== 'undefined' && companionModeController && typeof companionModeController.refreshFromSettings === 'function') companionModeController.refreshFromSettings();
+  if (typeof agentHubBadgeController !== 'undefined' && agentHubBadgeController && typeof agentHubBadgeController.refreshSettings === 'function') agentHubBadgeController.refreshSettings();
   if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 

@@ -107,7 +107,8 @@ const els = {
   enableHourlyChime: document.getElementById('setting-enableHourlyChime'),
   enableHourlyChimeSound: document.getElementById('setting-enableHourlyChimeSound'),
   enableAgentHub: document.getElementById('setting-enableAgentHub'),
-  enableAgentHubApproval: document.getElementById('setting-enableAgentHubApproval')
+  enableAgentHubApproval: document.getElementById('setting-enableAgentHubApproval'),
+  agentHubCompletedHideMode: document.getElementById('setting-agentHubCompletedHideMode')
 };
 
 const vals = {
@@ -486,6 +487,9 @@ function initUI() {
   }
   if (els.enableAgentHubApproval) {
     els.enableAgentHubApproval.checked = s.enableAgentHubApproval !== undefined ? Boolean(s.enableAgentHubApproval) : defaultSettings.enableAgentHubApproval;
+  }
+  if (els.agentHubCompletedHideMode) {
+    els.agentHubCompletedHideMode.value = s.agentHubCompletedHideMode === 'manual' ? 'manual' : 'auto';
   }
   updateAlarmStalkingOptionsUI();
   updateSoundOptionsUI();
@@ -1558,7 +1562,8 @@ function checkDirty() {
     current.enableHourlyChime !== (s.enableHourlyChime ?? defaultSettings.enableHourlyChime) ||
     current.enableHourlyChimeSound !== (s.enableHourlyChimeSound ?? defaultSettings.enableHourlyChimeSound) ||
     current.enableAgentHub !== (s.enableAgentHub ?? defaultSettings.enableAgentHub) ||
-    current.enableAgentHubApproval !== (s.enableAgentHubApproval ?? defaultSettings.enableAgentHubApproval)
+    current.enableAgentHubApproval !== (s.enableAgentHubApproval ?? defaultSettings.enableAgentHubApproval) ||
+    current.agentHubCompletedHideMode !== (s.agentHubCompletedHideMode || defaultSettings.agentHubCompletedHideMode)
   );
   setDirty(hasChanged);
 }
@@ -1628,7 +1633,8 @@ function getFormValues() {
     enableHourlyChime: els.enableHourlyChime ? Boolean(els.enableHourlyChime.checked) : defaultSettings.enableHourlyChime,
     enableHourlyChimeSound: els.enableHourlyChimeSound ? Boolean(els.enableHourlyChimeSound.checked) : defaultSettings.enableHourlyChimeSound,
     enableAgentHub: els.enableAgentHub ? Boolean(els.enableAgentHub.checked) : defaultSettings.enableAgentHub,
-    enableAgentHubApproval: els.enableAgentHubApproval ? Boolean(els.enableAgentHubApproval.checked) : defaultSettings.enableAgentHubApproval
+    enableAgentHubApproval: els.enableAgentHubApproval ? Boolean(els.enableAgentHubApproval.checked) : defaultSettings.enableAgentHubApproval,
+    agentHubCompletedHideMode: (els.agentHubCompletedHideMode && els.agentHubCompletedHideMode.value === 'manual') ? 'manual' : 'auto'
   };
 }
 
@@ -2402,6 +2408,9 @@ els.enableAgentHub?.addEventListener('change', () => {
   checkDirty();
 });
 els.enableAgentHubApproval?.addEventListener('change', () => {
+  checkDirty();
+});
+els.agentHubCompletedHideMode?.addEventListener('change', () => {
   checkDirty();
 });
 

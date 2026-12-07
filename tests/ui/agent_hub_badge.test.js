@@ -197,4 +197,62 @@ describe('AgentHub Floating Card Stack & Approval UI Tests', () => {
 
     c.destroy();
   });
+
+  test('in manual completed hide mode, completed tasks stay visible until user clicks confirm and still remain in board snapshot', () => {
+    jest.useFakeTimers();
+    const now = Date.now();
+    const manualCtrl = agentHubBadge.init({
+      drawerEl,
+      drawerListEl,
+      kiwi,
+      getCurrentAction: () => 'idle',
+      getPetState: () => ({ settings: { enableAlarmSound: false, agentHubCompletedHideMode: 'manual' } }),
+      onOpenBoard,
+      onResolveApproval,
+      onPauseWander,
+      onActiveTasksChange
+    });
+
+    manualCtrl.handleStateUpdate({
+      counts: { total: 1, waiting: 0, running: 0, error: 0 },
+      tasks: [{
+        key: 'codex:s1',
+        agent: 'codex',
+        agentLabel: 'Codex',
+        title: '完成部署',
+        status: 'completed',
+        summary: '本輪對話已完成',
+        updatedAt: now
+      }]
+    }, { newlyCompleted: true, event: { key: 'codex:s1' } });
+
+    // Stays visible well beyond auto-hide TTL
+    jest.advanceTimersByTime(agentHubBadge.COMPLETED_HEAD_TTL_MS * 5);
+    expect(drawerEl.style.display).toBe('flex');
+    const ackBtn = drawerListEl.querySelector('.agent-ack-btn.is-manual');
+    expect(ackBtn).not.toBeNull();
+
+    // Clicking confirm hides from desktop head but keeps snapshot intact for board
+    ackBtn.click();
+    expect(drawerEl.style.display).toBe('none');
+    expect(manualCtrl.getSnapshot().tasks.length).toBe(1);
+
+    // Newer completion on the same session key reappears cleanly
+    manualCtrl.handleStateUpdate({
+      counts: { total: 1, waiting: 0, running: 0, error: 0 },
+      tasks: [{
+        key: 'codex:s1',
+        agent: 'codex',
+        agentLabel: 'Codex',
+        title: '完成第二輪',
+        status: 'completed',
+        summary: '第二輪已完成',
+        updatedAt: now + 90000
+      }]
+    });
+    expect(drawerEl.style.display).toBe('flex');
+
+    manualCtrl.destroy();
+    jest.useRealTimers();
+  });
 });

@@ -43,6 +43,12 @@ function init({
   let overlayLeaveTimer = null;
   let bubbleObserver = null;
   const justCompletedMap = new Map(); // taskKey -> expiresAtMs
+  const dismissedCompletedMap = new Map(); // taskKey -> updatedAtMs（僅隱藏頭上卡片，不刪除任務看板紀錄）
+
+  function getCompletedHideMode() {
+    const settings = (typeof getPetState === 'function' ? getPetState()?.settings : null) || {};
+    return settings.agentHubCompletedHideMode === 'manual' ? 'manual' : 'auto';
+  }
 
   function clearHeadExpireTimer() {
     if (headExpireTimer) {
@@ -76,10 +82,15 @@ function init({
 
   function getHeadVisibleTasks(now = Date.now()) {
     const tasks = Array.isArray(latestSnapshot?.tasks) ? latestSnapshot.tasks : [];
+    const hideMode = getCompletedHideMode();
     return tasks.filter((t) => {
       if (t.status === 'completed' || t.status === 'stale') {
         const updatedAt = Number(t.updatedAt) || 0;
-        if (updatedAt > 0 && now - updatedAt >= COMPLETED_HEAD_TTL_MS) {
+        const dismissedAt = dismissedCompletedMap.get(t.key);
+        if (dismissedAt !== undefined && dismissedAt === updatedAt) {
+          return false;
+        }
+        if (hideMode === 'auto' && updatedAt > 0 && now - updatedAt >= COMPLETED_HEAD_TTL_MS) {
           return false;
         }
       }
@@ -89,6 +100,7 @@ function init({
 
   function scheduleNextHeadExpiry(visibleTasks, now = Date.now()) {
     clearHeadExpireTimer();
+    if (getCompletedHideMode() === 'manual') return;
     let soonestMs = Infinity;
     for (const t of visibleTasks) {
       if (t.status === 'completed' || t.status === 'stale') {
@@ -243,6 +255,24 @@ function init({
         if (typeof onOpenBoard === 'function') onOpenBoard();
       });
 
+      if ((task.status === 'completed' || task.status === 'stale') && !task.pendingApproval) {
+        const isManualMode = getCompletedHideMode() === 'manual';
+        const ackRow = document.createElement('div');
+        ackRow.className = 'agent-drawer-ack-row';
+        const ackBtn = document.createElement('button');
+        ackBtn.type = 'button';
+        ackBtn.className = `agent-ack-btn${isManualMode ? ' is-manual' : ''}`;
+        ackBtn.textContent = isManualMode ? '✓ 確認並隱藏' : '✓ 知道了';
+        ackBtn.title = '隱藏頭上提醒（仍保留於多代理任務看板）';
+        ackBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          dismissedCompletedMap.set(task.key, Number(task.updatedAt) || 0);
+          renderCards();
+        });
+        ackRow.appendChild(ackBtn);
+        item.appendChild(ackRow);
+      }
+
       if (task.pendingApproval && task.pendingApproval.approvalId) {
         const approvalId = task.pendingApproval.approvalId;
         if (task.pendingApproval.commandPreview) {
@@ -372,6 +402,7 @@ function init({
 
   return {
     handleStateUpdate,
+    refreshSettings: () => renderCards(),
     setCompactMode,
     isCompactMode: () => isCompactMode,
     isExpanded: () => isHoverExpanded || isCompactPinned,
