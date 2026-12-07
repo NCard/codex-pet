@@ -22,6 +22,34 @@
   line-height: 1;
 }
 
+/* ── 全站統一按鈕微互動基礎 (Tactile Button Foundation) ── */
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--theme-primary, #4caf50);
+  outline-offset: 2px;
+}
+
+button:active:not(:disabled) {
+  transform: translateY(0) scale(0.975);
+}
+
+button:disabled {
+  opacity: 0.52;
+  cursor: not-allowed !important;
+  transform: none !important;
+  filter: grayscale(0.18);
+}
+
+.tab-btn.active [data-ui-icon] svg,
+.mode-tab-btn.active [data-ui-icon] svg,
+.btn-primary [data-ui-icon] svg,
+.hub-btn.primary [data-ui-icon] svg {
+  filter: brightness(1.18) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.22));
+}
+
 :root,
 :root[data-theme="kiwi"] {
   --theme-bg-color: #f7faf3;
