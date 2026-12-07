@@ -230,6 +230,12 @@ const ICON_PATHS = {
   refresh: [
     '<path d="M18.6 10.2A6.8 6.8 0 0 0 6.8 7.5L5 9.3M5.4 13.8A6.8 6.8 0 0 0 17.2 16.5L19 14.7" stroke="#0284c7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
     '<path d="M5 5.5V9.3H8.8M19 18.5V14.7H15.2" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  hourglass: [
+    '<path d="M6.5 3.5H17.5M6.5 20.5H17.5" stroke="#d97706" stroke-width="1.9" stroke-linecap="round"/>',
+    '<path d="M8 3.5V7.2C8 9.2 10.2 11 12 12C13.8 11 16 9.2 16 7.2V3.5" fill="rgba(251, 191, 36, 0.24)" stroke="#d97706" stroke-width="1.7" stroke-linejoin="round"/>',
+    '<path d="M8 20.5V16.8C8 14.8 10.2 13 12 12C13.8 13 16 14.8 16 16.8V20.5" fill="rgba(251, 191, 36, 0.34)" stroke="#d97706" stroke-width="1.7" stroke-linejoin="round"/>'
   ].join('')
 };
 

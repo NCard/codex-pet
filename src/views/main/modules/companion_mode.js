@@ -6,6 +6,7 @@
  */
 
 const { playHourlyChime } = require('../../../utils/audio');
+const { getUiIconSvg } = require('../../../utils/ui_icons');
 
 const VALID_MODES = new Set(['daily', 'focus']);
 
@@ -49,9 +50,13 @@ function init({
       const alarmActive = typeof getIsAlarmActive === 'function' && getIsAlarmActive();
       if (!alarmActive) {
         if (isFocus) {
-          kiwiAccessory.innerText = durationMins > 0 ? '⏳' : '🎯';
+          const iconKey = durationMins > 0 ? 'hourglass' : 'focus';
+          kiwiAccessory.dataset.companionIcon = iconKey;
+          kiwiAccessory.innerHTML = getUiIconSvg(iconKey, { size: 30 });
           kiwiAccessory.style.display = 'block';
-        } else if (kiwiAccessory.innerText === '🎯' || kiwiAccessory.innerText === '⏳') {
+        } else if (kiwiAccessory.dataset.companionIcon === 'focus' || kiwiAccessory.dataset.companionIcon === 'hourglass') {
+          delete kiwiAccessory.dataset.companionIcon;
+          kiwiAccessory.innerHTML = '';
           kiwiAccessory.style.display = 'none';
         }
       }
