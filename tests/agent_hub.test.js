@@ -313,4 +313,57 @@ describe('AgentHub Local Event Bus & Multi-Agent State Tests', () => {
       fs.rmSync(tmpHome, { recursive: true, force: true });
     }
   });
+
+  it('debounces deferred waiting_input for Guardian Review auto-approvals and promotes only if still blocked', async () => {
+    const waitingCalls = [];
+    activeHub = new AgentHub({
+      appVersion: '1.10.3',
+      discoveryPath: null,
+      onStateChange: (_snap, meta) => {
+        if (meta && meta.newlyWaiting) waitingCalls.push(meta.event.key);
+      }
+    });
+
+    // 1. Guardian Review auto-approves within 150ms -> cancelled, zero waiting alerts
+    activeHub.ingestEvent({
+      protocolVersion: PROTOCOL_VERSION,
+      agent: 'codex',
+      sessionId: 'cdx-auto',
+      status: AGENT_STATUS.WAITING_INPUT,
+      toolName: 'Bash',
+      summary: '等待核准：git status',
+      deferWaitingMs: 180
+    });
+    assert.equal(activeHub.getSnapshot().tasks[0].status, AGENT_STATUS.RUNNING);
+    await new Promise((r) => setTimeout(r, 60));
+    activeHub.ingestEvent({
+      protocolVersion: PROTOCOL_VERSION,
+      agent: 'codex',
+      sessionId: 'cdx-auto',
+      status: AGENT_STATUS.RUNNING,
+      toolName: 'Bash',
+      summary: '執行中'
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(waitingCalls.length, 0);
+    assert.equal(activeHub.getSnapshot().tasks[0].status, AGENT_STATUS.RUNNING);
+
+    // 2. Real human approval prompt (no follow-up within deferWaitingMs) -> promotes to waiting_input
+    activeHub.ingestEvent({
+      protocolVersion: PROTOCOL_VERSION,
+      agent: 'codex',
+      sessionId: 'cdx-real',
+      status: AGENT_STATUS.WAITING_INPUT,
+      toolName: 'Bash',
+      summary: '等待核准：git push',
+      deferWaitingMs: 120
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(waitingCalls.length, 1);
+    const realTask = activeHub.getSnapshot().tasks.find((t) => t.sessionId === 'cdx-real');
+    assert.equal(realTask.status, AGENT_STATUS.WAITING_INPUT);
+
+    await activeHub.stop();
+    activeHub = null;
+  });
 });

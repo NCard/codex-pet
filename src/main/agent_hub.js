@@ -40,6 +40,7 @@ class AgentHub {
     this.tasks = new Map();
     this.bridges = new Map(); // agent -> { agent, bridgeVersion, protocolVersion, compatible, lastSeenAt }
     this.pendingApprovals = new Map(); // approvalId -> { approvalId, taskKey, nonce, resolve, timer, expiresAt }
+    this.deferredWaitingTimers = new Map(); // taskKey -> Timeout（Guardian Review 自動審核防抖）
     this.recentRequestTimestamps = [];
     this.demoTimers = [];
   }
@@ -258,8 +259,24 @@ class AgentHub {
     });
   }
 
+  _cancelDeferredWaiting(taskKey) {
+    const timer = this.deferredWaitingTimers.get(taskKey);
+    if (timer) {
+      clearTimeout(timer);
+      this.deferredWaitingTimers.delete(taskKey);
+    }
+  }
+
+  _clearAllDeferredWaiting() {
+    for (const timer of this.deferredWaitingTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.deferredWaitingTimers.clear();
+  }
+
   stop() {
     this._clearDemoTimers();
+    this._clearAllDeferredWaiting();
     for (const [approvalId] of this.pendingApprovals.entries()) {
       this.resolveApproval(approvalId, 'ask', 'Wiki Wiki 正在關閉，退回原視窗確認');
     }
@@ -307,6 +324,8 @@ class AgentHub {
       });
     }
 
+    this._cancelDeferredWaiting(ev.key);
+
     if (ev.status === AGENT_STATUS.ENDED) {
       this._cancelPendingApprovalsForTask(ev.key);
       const removed = this.tasks.delete(ev.key);
@@ -322,6 +341,55 @@ class AgentHub {
 
     const existing = this.tasks.get(ev.key);
     const prevStatus = existing ? existing.status : null;
+
+    // 針對 Codex Guardian Review 等自動審核場景：唯讀 PermissionRequest 延遲防抖，
+    // 若在 deferWaitingMs 內收到後續動作事件即自動取消，避免誤報橘色等待確認。
+    const rawDeferMs = Number(raw.deferWaitingMs) || 0;
+    const deferMs = (!raw.isDemo && ev.status === AGENT_STATUS.WAITING_INPUT && rawDeferMs > 0)
+      ? Math.max(100, Math.min(5000, Math.round(rawDeferMs)))
+      : 0;
+    if (deferMs > 0 && prevStatus !== AGENT_STATUS.WAITING_INPUT) {
+      const meta = getAgentMeta(ev.agent);
+      const reviewingTask = {
+        key: ev.key,
+        agent: ev.agent,
+        agentLabel: meta.label,
+        agentIcon: meta.icon,
+        sessionId: ev.sessionId,
+        taskId: ev.taskId,
+        title: ev.title || (existing && existing.title) || '',
+        status: AGENT_STATUS.RUNNING,
+        eventName: ev.eventName,
+        toolName: ev.toolName,
+        summary: ev.toolName ? `正在審核 ${ev.toolName}...` : '正在審核權限...',
+        cwd: ev.cwd || (existing && existing.cwd) || '',
+        projectName: ev.projectName || (existing && existing.projectName) || '',
+        protocolCompatible,
+        bridgeVersion: ev.bridgeVersion || (existing && existing.bridgeVersion) || '',
+        pendingApproval: null,
+        startedAt: existing ? existing.startedAt : now,
+        updatedAt: now
+      };
+      this.tasks.set(ev.key, reviewingTask);
+      this._emitChange({ event: reviewingTask, newlyWaiting: false, newlyCompleted: false });
+
+      const deferredTimer = setTimeout(() => {
+        this.deferredWaitingTimers.delete(ev.key);
+        const cur = this.tasks.get(ev.key);
+        if (!cur || cur.status !== AGENT_STATUS.RUNNING) return;
+        const promoted = {
+          ...cur,
+          status: AGENT_STATUS.WAITING_INPUT,
+          summary: ev.summary,
+          updatedAt: Date.now()
+        };
+        this.tasks.set(ev.key, promoted);
+        this._emitChange({ event: promoted, newlyWaiting: true, newlyCompleted: false });
+      }, deferMs);
+      this.deferredWaitingTimers.set(ev.key, deferredTimer);
+      return { ok: true, protocolCompatible, task: reviewingTask, newlyWaiting: false, deferred: true };
+    }
+
     const newlyWaiting = ev.status === AGENT_STATUS.WAITING_INPUT && prevStatus !== AGENT_STATUS.WAITING_INPUT;
     const newlyCompleted = ev.status === AGENT_STATUS.COMPLETED && prevStatus !== AGENT_STATUS.COMPLETED;
 
@@ -495,6 +563,7 @@ class AgentHub {
   }
 
   clearTask(key) {
+    this._cancelDeferredWaiting(key);
     if (!this.tasks.has(key)) return false;
     this.tasks.delete(key);
     this._emitChange({ reason: 'clear-task', newlyWaiting: false });
@@ -516,6 +585,7 @@ class AgentHub {
   }
 
   clearAll() {
+    this._clearAllDeferredWaiting();
     if (this.tasks.size === 0) return 0;
     const count = this.tasks.size;
     this.tasks.clear();

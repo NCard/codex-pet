@@ -22,9 +22,19 @@ const BRIDGE_VERSION = (() => {
 })();
 const DISCOVERY_PATH = path.join(os.homedir(), '.wiki-wiki', 'agent-hub.json');
 
+const READ_ONLY_INTERNAL_TOOLS = new Set([
+  'list_tools',
+  'list_resources',
+  'list_prompts',
+  'tool_search',
+  'search_tools',
+  'get_tool_schema'
+]);
+
 function mapCodexPayload(input) {
   const eventName = String(input.hook_event_name || input.event || '');
   const toolName = String(input.tool_name || input.tool?.name || '');
+  const normalizedTool = toolName.toLowerCase();
   const sessionId = String(input.session_id || input.thread_id || 'codex-default');
   const cwd = String(input.cwd || '');
   const rawPrompt = String(input.prompt || input.user_prompt || '').replace(/\s+/g, ' ').trim();
@@ -35,12 +45,19 @@ function mapCodexPayload(input) {
 
   let status = 'running';
   let summary = '正在處理任務';
+  let deferWaitingMs = 0;
 
   if (eventName === 'PermissionRequest') {
-    status = 'waiting_input';
-    summary = commandPreview
-      ? `等待核准：${commandPreview.slice(0, 65)}`
-      : (toolName ? `等待你核准 ${toolName}` : '等待你核准操作');
+    if (READ_ONLY_INTERNAL_TOOLS.has(normalizedTool)) {
+      status = 'running';
+      summary = `正在檢視可用工具（${toolName}）`;
+    } else {
+      status = 'waiting_input';
+      deferWaitingMs = 2500;
+      summary = commandPreview
+        ? `等待核准：${commandPreview.slice(0, 65)}`
+        : (toolName ? `等待你核准 ${toolName}` : '等待你核准操作');
+    }
   } else if (eventName === 'PreToolUse' && toolName === 'request_permissions') {
     status = 'waiting_input';
     summary = '請至 Codex 視窗確認權限請求';
@@ -78,6 +95,7 @@ function mapCodexPayload(input) {
     commandPreview,
     summary,
     cwd,
+    ...(deferWaitingMs > 0 ? { deferWaitingMs } : {}),
     timestamp: Date.now()
   };
 }
