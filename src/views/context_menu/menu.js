@@ -4,15 +4,22 @@ const { hydrateUiIcons, getUiIconSvg } = require('../../utils/ui_icons');
 window.addEventListener('DOMContentLoaded', () => {
   hydrateUiIcons(document);
   const wrapper = document.getElementById('app-wrapper');
+  const menuRoot = document.getElementById('menu-root');
   const trigger = document.getElementById('submenu-trigger');
   const sidePanel = document.getElementById('side-panel');
   let hideTimer = null;
 
-  // 顯示側邊子選單
+  // 顯示側邊子選單，並動態對齊「互動玩耍」觸發列（同時確保不超出主選單底部）
   const showPanel = () => {
     clearTimeout(hideTimer);
     trigger.classList.add('active');
     sidePanel.classList.add('visible');
+    const triggerTop = trigger.offsetTop;
+    const rootHeight = menuRoot ? menuRoot.offsetHeight : 0;
+    const panelHeight = sidePanel.offsetHeight || 0;
+    const maxOffset = rootHeight > panelHeight ? rootHeight - panelHeight : triggerTop;
+    const alignedTop = Math.max(0, Math.min(triggerTop - 8, maxOffset));
+    sidePanel.style.marginTop = `${alignedTop}px`;
   };
 
   // 隱藏側邊子選單（帶延遲，讓滑鼠移到子選單時不閃爍）
