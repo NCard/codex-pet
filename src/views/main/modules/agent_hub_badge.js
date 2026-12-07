@@ -42,6 +42,7 @@ function init({
   let headExpireTimer = null;
   let overlayLeaveTimer = null;
   let bubbleObserver = null;
+  const justCompletedMap = new Map(); // taskKey -> expiresAtMs
 
   function clearHeadExpireTimer() {
     if (headExpireTimer) {
@@ -134,6 +135,8 @@ function init({
 
     const waitingCount = tasks.filter((t) => t.status === 'waiting_input').length;
     const errorCount = tasks.filter((t) => t.status === 'error').length;
+    const runningCount = tasks.filter((t) => t.status === 'running').length;
+    const completedCount = tasks.filter((t) => t.status === 'completed').length;
     const agentCounts = new Map();
     for (const t of tasks) {
       const key = t.agent || 'internal';
@@ -143,6 +146,8 @@ function init({
     const parts = [];
     if (waitingCount > 0) {
       parts.push(`<span class="compact-wait-dot">🔔${waitingCount}</span>`);
+    } else if (runningCount === 0 && errorCount === 0 && completedCount > 0) {
+      parts.push('<span class="compact-done-dot">✓</span>');
     }
     for (const [agentId, count] of agentCounts.entries()) {
       parts.push(
@@ -153,6 +158,7 @@ function init({
     compactPillEl.innerHTML = parts.join('');
     compactPillEl.classList.toggle('is-waiting', waitingCount > 0);
     compactPillEl.classList.toggle('is-error', waitingCount === 0 && errorCount > 0);
+    compactPillEl.classList.toggle('is-completed', waitingCount === 0 && errorCount === 0 && runningCount === 0 && completedCount > 0);
     compactPillEl.classList.toggle('is-open', isHoverExpanded || isCompactPinned);
     compactWrapEl.style.display = 'inline-flex';
   }
@@ -200,8 +206,11 @@ function init({
 
     visibleTasks.forEach((task, idx) => {
       const item = document.createElement('div');
-      item.className = `agent-drawer-item status-${task.status}`;
-      const statusLabel = STATUS_LABELS[task.status] || task.status;
+      const isJustCompleted = task.status === 'completed'
+        && (justCompletedMap.get(task.key) || 0) > now;
+      item.className = `agent-drawer-item status-${task.status}${isJustCompleted ? ' is-just-completed' : ''}`;
+      const rawStatusLabel = STATUS_LABELS[task.status] || task.status;
+      const statusLabel = task.status === 'completed' ? `✓ ${rawStatusLabel}` : rawStatusLabel;
       const projHtml = task.projectName
         ? `<span class="agent-drawer-proj">${escapeHtml(task.projectName)}</span>`
         : '';
@@ -220,7 +229,7 @@ function init({
         <div class="agent-drawer-top">
           <span class="agent-drawer-agent-meta">${agentIconHtml}<span>${escapeHtml(task.agentLabel || task.agent)}</span>${projHtml}</span>
           <div class="agent-drawer-top-right">
-            <span>${escapeHtml(statusLabel)}</span>
+            <span class="agent-drawer-status-pill status-${escapeHtml(task.status)}">${escapeHtml(statusLabel)}</span>
             ${moreHtml}
             ${boardBtnHtml}
           </div>
@@ -303,12 +312,15 @@ function init({
     if (chatBubbleEl) {
       isCompactMode = detectChatBubbleVisible();
     }
+    if (meta && meta.newlyCompleted && meta.event && meta.event.key) {
+      justCompletedMap.set(meta.event.key, Date.now() + 3600);
+    }
     renderCards();
 
-    if (meta && meta.newlyWaiting && meta.event) {
-      const action = typeof getCurrentAction === 'function' ? getCurrentAction() : 'idle';
-      if (action === 'sleeping') return;
+    const action = typeof getCurrentAction === 'function' ? getCurrentAction() : 'idle';
+    if (action === 'sleeping') return;
 
+    if (meta && meta.newlyWaiting && meta.event) {
       if (kiwi && kiwi.classList) {
         kiwi.classList.add('jumping');
         setTimeout(() => kiwi.classList.remove('jumping'), 520);
@@ -320,6 +332,12 @@ function init({
         } catch (_) {
           // 忽略測試環境音效錯誤
         }
+      }
+    } else if (meta && meta.newlyCompleted && meta.event) {
+      // 任務完成瞬間開心輕跳一下，讓使用者餘光就能注意到完成
+      if (kiwi && kiwi.classList) {
+        kiwi.classList.add('jumping');
+        setTimeout(() => kiwi.classList.remove('jumping'), 520);
       }
     }
   }

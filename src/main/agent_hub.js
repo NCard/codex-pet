@@ -323,6 +323,7 @@ class AgentHub {
     const existing = this.tasks.get(ev.key);
     const prevStatus = existing ? existing.status : null;
     const newlyWaiting = ev.status === AGENT_STATUS.WAITING_INPUT && prevStatus !== AGENT_STATUS.WAITING_INPUT;
+    const newlyCompleted = ev.status === AGENT_STATUS.COMPLETED && prevStatus !== AGENT_STATUS.COMPLETED;
 
     const meta = getAgentMeta(ev.agent);
     const nextTask = {
@@ -347,8 +348,8 @@ class AgentHub {
     };
 
     this.tasks.set(ev.key, nextTask);
-    this._emitChange({ event: nextTask, newlyWaiting });
-    return { ok: true, protocolCompatible, task: nextTask, newlyWaiting };
+    this._emitChange({ event: nextTask, newlyWaiting, newlyCompleted });
+    return { ok: true, protocolCompatible, task: nextTask, newlyWaiting, newlyCompleted };
   }
 
   /**
