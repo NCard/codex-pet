@@ -29,6 +29,10 @@
       </div>
       <div class="chat-top-hints">
         <span id="chat-esc-hint" class="chat-esc-hint" style="display: none;">按 ESC 退出對話</span>
+        <!-- 對話框展開時，多代理自動縮合為緊湊圖示膠囊，移入向下浮動展開不切邊 -->
+        <div id="agent-hub-compact-wrap" class="agent-hub-compact-wrap" style="display: none;">
+          <button type="button" id="agent-hub-compact-pill" class="agent-hub-compact-pill" title="滑鼠移入向下展開多代理狀態，點擊切換釘選"></button>
+        </div>
         <div id="chat-mode-bar" class="chat-mode-bar" style="display: none;">
           <div id="chat-workdir-wrap" class="chat-workdir-wrap" style="display: none;">
             <button id="chat-workdir-btn" type="button" class="chat-workdir-btn" title="切換深度思考工作目錄">📁 暫存</button>
@@ -41,11 +45,11 @@
         <div id="chat-resize-handle" class="chat-resize-handle" title="按住拖曳手動調整對話框寬高">⤢</div>
         <div class="chat-bubble-header" style="padding-left: 16px;">
           <div class="chat-bubble-title">
-            <span>🐦</span> <span>Wiki Wiki</span>
+            <span data-ui-icon="kiwi" data-ui-size="15"></span><span>Wiki Wiki</span>
           </div>
           <div class="chat-bubble-actions">
-            <button id="chat-expand-btn" class="chat-action-btn" title="在新視窗展開完整檢閱 (方便閱讀與複製代碼)">🔍 展開</button>
-            <button id="chat-clear" class="chat-action-btn" title="開啟新話題 (清除上下文)">🧹 清除</button>
+            <button id="chat-expand-btn" class="chat-action-btn" title="在新視窗展開完整檢閱 (方便閱讀與複製代碼)"><span data-ui-icon="expand" data-ui-size="13"></span>展開</button>
+            <button id="chat-clear" class="chat-action-btn" title="開啟新話題 (清除上下文)"><span data-ui-icon="clear" data-ui-size="13"></span>清除</button>
             <button id="chat-close" class="chat-action-btn danger" title="關閉氣泡">✕</button>
           </div>
         </div>

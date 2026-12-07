@@ -16,8 +16,11 @@ const { getAdaptiveChatSize, resolveChatSize } = require('../../utils/chat_sizin
 const { playAlarmChirp, playHourlyChime } = require('../../utils/audio');
 const { resolveThemeId } = require('../../utils/themes');
 const { createDefaultSettings, normalizeShortcutDisplay } = require('../../utils/default_settings');
+const { hydrateUiIcons } = require('../../utils/ui_icons');
 require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 const { AIProviderFactory } = require('../../services/ai_provider');
+
+hydrateUiIcons(document);
 
 // 預設設定（引用單一真相來源 src/utils/default_settings.js）
 const defaultSettings = createDefaultSettings();

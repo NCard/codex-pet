@@ -515,7 +515,7 @@ window.addEventListener('mousemove', (event) => {
     return;
   }
 
-  const isInteractive = !!event.target.closest('.chat-bubble, #chat-input, #chat-attachments-bar, .chat-attachment-remove, #chat-mode-bar, #chat-pro-toggle, .chat-pro-toggle, #chat-workdir-wrap, #chat-workdir-btn, #chat-workdir-popover, .chat-workdir-item, #custom-menu, #kiwi-sprite-wrapper, #kiwi-bed, #chat-close, #chat-expand-btn, .chat-action-btn, #clipboard-badge, .clipboard-badge, #monologue-bubble, .monologue-bubble, #agent-hub-badge, .agent-hub-badge, #agent-hub-drawer, .agent-hub-drawer');
+  const isInteractive = !!event.target.closest('.chat-bubble, #chat-input, #chat-attachments-bar, .chat-attachment-remove, #chat-mode-bar, #chat-pro-toggle, .chat-pro-toggle, #chat-workdir-wrap, #chat-workdir-btn, #chat-workdir-popover, .chat-workdir-item, #custom-menu, #kiwi-sprite-wrapper, #kiwi-bed, #chat-close, #chat-expand-btn, .chat-action-btn, #clipboard-badge, .clipboard-badge, #monologue-bubble, .monologue-bubble, #agent-hub-badge, .agent-hub-badge, #agent-hub-drawer, .agent-hub-drawer, #agent-hub-compact-wrap, .agent-hub-compact-wrap, #agent-hub-compact-pill, .agent-hub-compact-pill');
   const ignore = !isInteractive;
 
   if (lastIgnoreState !== ignore) {
@@ -850,9 +850,14 @@ const companionModeController = companionModeModule.init({
 window.__companionModeController = companionModeController;
 
 const agentHubBadgeModule = require('./modules/agent_hub_badge');
+const { hydrateUiIcons } = require('../../utils/ui_icons');
+hydrateUiIcons(document);
 const agentHubBadgeController = agentHubBadgeModule.init({
   drawerEl: document.getElementById('agent-hub-drawer'),
   drawerListEl: document.getElementById('agent-hub-drawer-list'),
+  compactWrapEl: document.getElementById('agent-hub-compact-wrap'),
+  compactPillEl: document.getElementById('agent-hub-compact-pill'),
+  chatBubbleEl: chatBubble,
   kiwi,
   getCurrentAction: () => currentAction,
   getPetState: () => petState,

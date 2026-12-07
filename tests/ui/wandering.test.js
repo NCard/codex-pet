@@ -249,4 +249,66 @@ describe('Wandering Toggle & Settings UI Tests', () => {
     jest.advanceTimersByTime(3000);
     expect(currentAction).toBe('moving');
   });
+
+  test('pickBalancedWanderTarget distributes walks evenly across screen without over-clustering in center', () => {
+    // Deterministic PRNG (Mulberry32) so test is 100% reproducible
+    let seed = 0x12345678;
+    const rng = () => {
+      seed |= 0;
+      seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+
+    const bounds = { minX: 0, maxX: 1600, minY: -310, maxY: 520 };
+    let curX = 800;
+    let curY = 100;
+    let centerHits = 0;
+    let leftHits = 0;
+    const totalSteps = 4000;
+
+    for (let i = 0; i < totalSteps; i += 1) {
+      const next = wandering.pickBalancedWanderTarget({
+        x: curX,
+        y: curY,
+        ...bounds,
+        rangeX: 900,
+        rangeY: 320,
+        horizontalOnly: false,
+        scale: 1,
+        randomFn: rng
+      });
+      curX = next.targetX;
+      curY = next.targetY;
+      if (wandering.getZoneWeight(curX, curY, bounds) < 1) {
+        centerHits += 1;
+      }
+      if (curX < (bounds.minX + bounds.maxX) / 2) {
+        leftHits += 1;
+      }
+    }
+
+    const centerRatio = centerHits / totalSteps;
+    const leftRatio = leftHits / totalSteps;
+    // Center zone (~25.5% of area) should be visited naturally (> 4%) but NOT over-clustered (< 20%)
+    expect(centerRatio).toBeGreaterThan(0.04);
+    expect(centerRatio).toBeLessThan(0.20);
+    // Left vs Right should stay balanced
+    expect(leftRatio).toBeGreaterThan(0.40);
+    expect(leftRatio).toBeLessThan(0.60);
+
+    // horizontalOnly preserves Y strictly
+    const hNext = wandering.pickBalancedWanderTarget({
+      x: 500,
+      y: 320,
+      ...bounds,
+      rangeX: 420,
+      rangeY: 0,
+      horizontalOnly: true,
+      scale: 1,
+      randomFn: rng
+    });
+    expect(hNext.targetY).toBe(320);
+  });
 });

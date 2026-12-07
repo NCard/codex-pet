@@ -28,7 +28,12 @@ const EVENT_SPECS = [
 function isWikiBridgeEntry(entry) {
   if (!entry || typeof entry !== 'object') return false;
   const hooks = Array.isArray(entry.hooks) ? entry.hooks : [];
-  return hooks.some((h) => typeof h?.command === 'string' && h.command.includes('codex-bridge/bridge.js'));
+  return hooks.some((h) => {
+    const cmd = typeof h?.command === 'string' ? h.command.replace(/\\/g, '/') : '';
+    return cmd.includes('codex-bridge/bridge.js')
+      || cmd.includes('wiki-wiki-bridge.cmd')
+      || cmd.includes('wiki-wiki-bridge.sh');
+  });
 }
 
 function main() {

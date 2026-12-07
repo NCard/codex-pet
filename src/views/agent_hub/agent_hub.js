@@ -1,5 +1,12 @@
 const { ipcRenderer } = require('electron');
 const { STATUS_LABELS } = require('../../utils/agent_hub_protocol');
+const { getAgentIconSvg, getHubIconSvg, hydrateUiIcons } = require('../../utils/ui_icons');
+
+hydrateUiIcons(document);
+const titleIconEl = document.getElementById('hub-title-icon');
+if (titleIconEl) {
+  titleIconEl.innerHTML = getHubIconSvg({ size: 18 });
+}
 
 const statusPillEl = document.getElementById('hub-status-pill');
 const mismatchBannerEl = document.getElementById('hub-mismatch-banner');
@@ -63,7 +70,7 @@ function renderSnapshot(snapshot) {
       card.innerHTML = `
         <div class="hub-card-top">
           <div class="hub-card-agent">
-            <span>${escapeHtml(task.agentIcon || '🤖')}</span>
+            ${getAgentIconSvg(task.agent, { size: 15 })}
             <span>${escapeHtml(task.agentLabel || task.agent)}</span>
             ${projectHtml}
           </div>
@@ -117,7 +124,7 @@ function renderSnapshot(snapshot) {
         const badge = !b.protocolCompatible
           ? '⚠️ 協議不符'
           : (b.versionMatched ? '✅ 已配對' : '🔄 可更新');
-        return `<span class="hub-bridge-chip">${escapeHtml(b.agent)} (${escapeHtml(b.bridgeVersion)}) ${badge}</span>`;
+        return `<span class="hub-bridge-chip">${getAgentIconSvg(b.agent, { size: 12 })} ${escapeHtml(b.agent)} (${escapeHtml(b.bridgeVersion)}) ${badge}</span>`;
       }).join('');
     }
   }

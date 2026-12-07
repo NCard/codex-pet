@@ -566,6 +566,52 @@ app.whenReady().then(() => {
     }
   });
 
+  const codexBridgeInstaller = require('../utils/codex_bridge_installer');
+
+  ipcMain.handle('codex-bridge-status', (_event, opts = {}) => {
+    return codexBridgeInstaller.getCodexBridgeStatus({
+      integrationsDir: getIntegrationsDir(),
+      electronExecPath: process.execPath,
+      customNodePath: opts && opts.customNodePath ? opts.customNodePath : ''
+    });
+  });
+
+  ipcMain.handle('codex-bridge-install', (_event, opts = {}) => {
+    return codexBridgeInstaller.installCodexBridge({
+      integrationsDir: getIntegrationsDir(),
+      electronExecPath: process.execPath,
+      enableConfigToml: opts?.enableConfigToml !== false,
+      customNodePath: opts?.customNodePath || ''
+    });
+  });
+
+  ipcMain.handle('codex-bridge-uninstall', (_event, opts = {}) => {
+    return codexBridgeInstaller.uninstallCodexBridge({
+      integrationsDir: getIntegrationsDir(),
+      electronExecPath: process.execPath,
+      restoreConfigToml: opts?.restoreConfigToml !== false
+    });
+  });
+
+  ipcMain.handle('codex-bridge-pick-node', async (event) => {
+    const parentWin = BrowserWindow.fromWebContents(event.sender);
+    const filters = process.platform === 'win32'
+      ? [
+          { name: 'Node 執行檔 (node.exe)', extensions: ['exe'] },
+          { name: '所有檔案', extensions: ['*'] }
+        ]
+      : [{ name: '所有檔案', extensions: ['*'] }];
+    const res = await dialog.showOpenDialog(parentWin || undefined, {
+      title: '選擇自訂 Node.js 執行檔（選填，留空則自動偵測或使用 Wiki Wiki 內建引擎）',
+      properties: ['openFile'],
+      filters
+    });
+    if (res.canceled || !res.filePaths || res.filePaths.length === 0) {
+      return null;
+    }
+    return res.filePaths[0];
+  });
+
   ipcMain.on('companion-mode-updated', (_event, mode) => {
     currentCompanionMode = mode === 'focus' ? 'focus' : 'daily';
     if (contextMenuWin && !contextMenuWin.isDestroyed()) {

@@ -127,4 +127,74 @@ describe('AgentHub Floating Card Stack & Approval UI Tests', () => {
     ctrl.destroy();
     jest.useRealTimers();
   });
+
+  test('switches to compact SVG pill when chat bubble opens and expands downward overlay on hover/click (Scheme A)', () => {
+    document.body.innerHTML = `
+      <div id="agent-hub-drawer" style="display: none;">
+        <div id="agent-hub-drawer-list"></div>
+      </div>
+      <div id="agent-hub-compact-wrap" style="display: none;">
+        <button id="agent-hub-compact-pill"></button>
+      </div>
+      <div id="chat-bubble" style="display: none;"></div>
+      <div id="kiwi"></div>
+    `;
+    const dEl = document.getElementById('agent-hub-drawer');
+    const dlEl = document.getElementById('agent-hub-drawer-list');
+    const cwEl = document.getElementById('agent-hub-compact-wrap');
+    const cpEl = document.getElementById('agent-hub-compact-pill');
+    const cbEl = document.getElementById('chat-bubble');
+
+    const c = agentHubBadge.init({
+      drawerEl: dEl,
+      drawerListEl: dlEl,
+      compactWrapEl: cwEl,
+      compactPillEl: cpEl,
+      chatBubbleEl: cbEl,
+      kiwi: document.getElementById('kiwi'),
+      getCurrentAction: () => 'idle',
+      getPetState: () => ({ settings: { enableAlarmSound: false } }),
+      onOpenBoard,
+      onResolveApproval,
+      onPauseWander,
+      onActiveTasksChange
+    });
+
+    c.handleStateUpdate({
+      counts: { total: 2, waiting: 1, running: 1, error: 0 },
+      tasks: [
+        { agent: 'antigravity', agentLabel: 'Antigravity', title: '任務 A', status: 'running', summary: '執行中' },
+        { agent: 'codex', agentLabel: 'Codex', title: '任務 B', status: 'waiting_input', summary: '待核准' }
+      ]
+    });
+
+    // Chat closed -> normal head card with custom SVG icon, compact pill hidden
+    expect(dEl.style.display).toBe('flex');
+    expect(dEl.classList.contains('is-overlay')).toBe(false);
+    expect(cwEl.style.display).toBe('none');
+    expect(dlEl.querySelector('svg.agent-icon-antigravity')).not.toBeNull();
+
+    // Chat opens -> compact pill appears with both SVG icons & waiting class; top drawer hides until hover
+    c.setCompactMode(true);
+    expect(cwEl.style.display).toBe('inline-flex');
+    expect(cpEl.classList.contains('is-waiting')).toBe(true);
+    expect(cpEl.querySelector('svg.agent-icon-antigravity')).not.toBeNull();
+    expect(cpEl.querySelector('svg.agent-icon-codex')).not.toBeNull();
+    expect(dEl.style.display).toBe('none');
+    expect(dEl.classList.contains('is-overlay')).toBe(true);
+
+    // Hovering compact pill expands downward overlay with all cards
+    cwEl.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(dEl.style.display).toBe('flex');
+    expect(dEl.classList.contains('is-overlay')).toBe(true);
+    expect(dlEl.querySelectorAll('.agent-drawer-item').length).toBe(2);
+
+    // Chat closes -> restores normal head card mode
+    c.setCompactMode(false);
+    expect(cwEl.style.display).toBe('none');
+    expect(dEl.classList.contains('is-overlay')).toBe(false);
+    expect(dEl.style.display).toBe('flex');
+
+    c.destroy();
+  });
 });

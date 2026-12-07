@@ -7,9 +7,11 @@
 
 const { playHourlyChime } = require('../../../utils/audio');
 const { STATUS_LABELS } = require('../../../utils/agent_hub_protocol');
+const { getAgentIconSvg } = require('../../../utils/agent_icons');
 
 // 已完成任務在桌寵頭上短暫顯示 12 秒後自動隱藏（多代理任務看板視窗仍會保留）
 const COMPLETED_HEAD_TTL_MS = 12000;
+const OVERLAY_LEAVE_GRACE_MS = 150;
 
 function escapeHtml(str) {
   return String(str || '')
@@ -22,6 +24,9 @@ function escapeHtml(str) {
 function init({
   drawerEl,
   drawerListEl,
+  compactWrapEl,
+  compactPillEl,
+  chatBubbleEl,
   kiwi,
   getCurrentAction,
   getPetState,
@@ -32,13 +37,40 @@ function init({
 }) {
   let latestSnapshot = null;
   let isHoverExpanded = false;
+  let isCompactMode = false;
+  let isCompactPinned = false;
   let headExpireTimer = null;
+  let overlayLeaveTimer = null;
+  let bubbleObserver = null;
 
   function clearHeadExpireTimer() {
     if (headExpireTimer) {
       clearTimeout(headExpireTimer);
       headExpireTimer = null;
     }
+  }
+
+  function clearOverlayLeaveTimer() {
+    if (overlayLeaveTimer) {
+      clearTimeout(overlayLeaveTimer);
+      overlayLeaveTimer = null;
+    }
+  }
+
+  function detectChatBubbleVisible() {
+    if (!chatBubbleEl) return false;
+    return chatBubbleEl.style.display !== 'none' && chatBubbleEl.style.display !== '';
+  }
+
+  function setCompactMode(enabled) {
+    const next = Boolean(enabled);
+    if (next === isCompactMode) return;
+    isCompactMode = next;
+    isCompactPinned = false;
+    if (!isCompactMode) {
+      clearOverlayLeaveTimer();
+    }
+    renderCards();
   }
 
   function getHeadVisibleTasks(now = Date.now()) {
@@ -84,11 +116,45 @@ function init({
     const hasActiveWork = counts.running > 0 || counts.waiting > 0;
 
     if (typeof onPauseWander === 'function') {
-      onPauseWander(Boolean(hasVisibleTasks && (isHoverExpanded || hasPendingApproval(visibleTasks))));
+      onPauseWander(Boolean(hasVisibleTasks && (isHoverExpanded || isCompactPinned || hasPendingApproval(visibleTasks))));
     }
     if (typeof onActiveTasksChange === 'function') {
       onActiveTasksChange(Boolean(hasActiveWork));
     }
+  }
+
+  function renderCompactPill(tasks) {
+    if (!compactWrapEl || !compactPillEl) return;
+    if (!isCompactMode || tasks.length === 0) {
+      compactWrapEl.style.display = 'none';
+      compactPillEl.innerHTML = '';
+      compactPillEl.classList.remove('is-waiting', 'is-error', 'is-open');
+      return;
+    }
+
+    const waitingCount = tasks.filter((t) => t.status === 'waiting_input').length;
+    const errorCount = tasks.filter((t) => t.status === 'error').length;
+    const agentCounts = new Map();
+    for (const t of tasks) {
+      const key = t.agent || 'internal';
+      agentCounts.set(key, (agentCounts.get(key) || 0) + 1);
+    }
+
+    const parts = [];
+    if (waitingCount > 0) {
+      parts.push(`<span class="compact-wait-dot">🔔${waitingCount}</span>`);
+    }
+    for (const [agentId, count] of agentCounts.entries()) {
+      parts.push(
+        `<span class="compact-agent-chip">${getAgentIconSvg(agentId, { size: 13 })}<span class="compact-agent-num">${count}</span></span>`
+      );
+    }
+
+    compactPillEl.innerHTML = parts.join('');
+    compactPillEl.classList.toggle('is-waiting', waitingCount > 0);
+    compactPillEl.classList.toggle('is-error', waitingCount === 0 && errorCount > 0);
+    compactPillEl.classList.toggle('is-open', isHoverExpanded || isCompactPinned);
+    compactWrapEl.style.display = 'inline-flex';
   }
 
   function renderCards() {
@@ -98,16 +164,37 @@ function init({
 
     if (tasks.length === 0) {
       clearHeadExpireTimer();
+      clearOverlayLeaveTimer();
       drawerEl.style.display = 'none';
+      drawerEl.classList.remove('is-overlay');
       drawerListEl.innerHTML = '';
       isHoverExpanded = false;
+      isCompactPinned = false;
+      renderCompactPill([]);
       syncSideEffects([]);
       return;
     }
 
     scheduleNextHeadExpiry(tasks, now);
+    renderCompactPill(tasks);
+
+    // 對話框展開時的方案 A：平常只顯示頂部小圖示膠囊，移入／釘選時向下浮動覆蓋顯示全部卡片
+    if (isCompactMode) {
+      drawerEl.classList.add('is-overlay');
+      const showOverlay = isHoverExpanded || isCompactPinned;
+      if (!showOverlay) {
+        drawerEl.style.display = 'none';
+        drawerListEl.innerHTML = '';
+        syncSideEffects(tasks);
+        return;
+      }
+    } else {
+      drawerEl.classList.remove('is-overlay');
+    }
+
     drawerEl.style.display = 'flex';
-    const visibleTasks = isHoverExpanded ? tasks : [tasks[0]];
+    const showAll = isCompactMode || isHoverExpanded;
+    const visibleTasks = showAll ? tasks : [tasks[0]];
     const hiddenCount = Math.max(0, tasks.length - visibleTasks.length);
     drawerListEl.innerHTML = '';
 
@@ -127,10 +214,11 @@ function init({
       const titleHtml = task.title
         ? `<div class="agent-drawer-title">${escapeHtml(task.title)}</div>`
         : '';
+      const agentIconHtml = getAgentIconSvg(task.agent, { size: 14 });
 
       item.innerHTML = `
         <div class="agent-drawer-top">
-          <span>${escapeHtml(task.agentIcon || '🤖')} ${escapeHtml(task.agentLabel || task.agent)} ${projHtml}</span>
+          <span class="agent-drawer-agent-meta">${agentIconHtml}<span>${escapeHtml(task.agentLabel || task.agent)}</span>${projHtml}</span>
           <div class="agent-drawer-top-right">
             <span>${escapeHtml(statusLabel)}</span>
             ${moreHtml}
@@ -190,8 +278,31 @@ function init({
     syncSideEffects(tasks);
   }
 
+  function handleHoverEnter() {
+    clearOverlayLeaveTimer();
+    isHoverExpanded = true;
+    renderCards();
+  }
+
+  function handleHoverLeave() {
+    clearOverlayLeaveTimer();
+    if (isCompactMode) {
+      overlayLeaveTimer = setTimeout(() => {
+        overlayLeaveTimer = null;
+        isHoverExpanded = false;
+        renderCards();
+      }, OVERLAY_LEAVE_GRACE_MS);
+    } else {
+      isHoverExpanded = false;
+      renderCards();
+    }
+  }
+
   function handleStateUpdate(snapshot, meta = {}) {
     latestSnapshot = snapshot;
+    if (chatBubbleEl) {
+      isCompactMode = detectChatBubbleVisible();
+    }
     renderCards();
 
     if (meta && meta.newlyWaiting && meta.event) {
@@ -214,21 +325,47 @@ function init({
   }
 
   if (drawerEl) {
-    drawerEl.addEventListener('mouseenter', () => {
-      isHoverExpanded = true;
-      renderCards();
-    });
-    drawerEl.addEventListener('mouseleave', () => {
-      isHoverExpanded = false;
+    drawerEl.addEventListener('mouseenter', handleHoverEnter);
+    drawerEl.addEventListener('mouseleave', handleHoverLeave);
+  }
+
+  if (compactWrapEl) {
+    compactWrapEl.addEventListener('mouseenter', handleHoverEnter);
+    compactWrapEl.addEventListener('mouseleave', handleHoverLeave);
+  }
+
+  if (compactPillEl) {
+    compactPillEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!isCompactMode) return;
+      isCompactPinned = !isCompactPinned;
+      isHoverExpanded = isCompactPinned;
       renderCards();
     });
   }
 
+  if (chatBubbleEl && typeof MutationObserver !== 'undefined') {
+    isCompactMode = detectChatBubbleVisible();
+    bubbleObserver = new MutationObserver(() => {
+      setCompactMode(detectChatBubbleVisible());
+    });
+    bubbleObserver.observe(chatBubbleEl, { attributes: true, attributeFilter: ['style', 'class'] });
+  }
+
   return {
     handleStateUpdate,
-    isExpanded: () => isHoverExpanded,
+    setCompactMode,
+    isCompactMode: () => isCompactMode,
+    isExpanded: () => isHoverExpanded || isCompactPinned,
     getSnapshot: () => latestSnapshot,
-    destroy: () => clearHeadExpireTimer()
+    destroy: () => {
+      clearHeadExpireTimer();
+      clearOverlayLeaveTimer();
+      if (bubbleObserver) {
+        bubbleObserver.disconnect();
+        bubbleObserver = null;
+      }
+    }
   };
 }
 
