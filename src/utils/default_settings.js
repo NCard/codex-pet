@@ -90,7 +90,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   enableHourlyChime: true,
   enableHourlyChimeSound: true,
   enableAgentHub: true,
-  enableAgentHubApproval: false
+  enableAgentHubApproval: false,
+  agentHubCompletedHideMode: 'auto'
 });
 
 function createDefaultSettings() {

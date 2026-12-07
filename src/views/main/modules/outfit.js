@@ -4,7 +4,8 @@ const {
   getOutfitSlot,
   getPoseSlotOffset,
   getSniffBehavior,
-  getOutfitAssetUrl
+  getOutfitFrontAssetUrl,
+  getOutfitBackAssetUrl
 } = require('../../../utils/outfits_catalog');
 
 let isOutfitEditMode = false;
@@ -24,12 +25,14 @@ function clamp(val, min, max) {
 }
 
 function init({
-  outfitContainer, kiwi,
+  outfitContainer, outfitBackContainer, kiwi,
   petState, savePetState, _loadPetState,
   ipcRenderer
 }) {
+  const backContainer = outfitBackContainer || (typeof document !== 'undefined' ? document.getElementById('outfit-back-container') : null);
   let currentPoseKey = 'idle';
   let isDroppedOnFloor = false;
+  let activeDraggingBackElement = null;
 
   function getConfig(outfit) {
     return resolveOutfitConfig(outfit, petState.outfitConfigs);
@@ -107,15 +110,9 @@ function init({
     el.dataset.rotate = String(cfg.rotate || 0);
   }
 
-  function refreshPoseTransforms(wasDropped = false) {
-    if (!outfitContainer) return;
-    if (currentPoseKey === 'sleep' && !isOutfitEditMode) {
-      outfitContainer.style.display = 'none';
-      return;
-    }
-    outfitContainer.style.display = 'block';
-
-    Array.from(outfitContainer.children).forEach(el => {
+  function refreshContainerTransforms(containerEl, wasDropped) {
+    if (!containerEl) return;
+    Array.from(containerEl.children).forEach(el => {
       const outfit = el.dataset.outfit;
       if (!outfit) return;
       const cfg = getConfig(outfit);
@@ -135,6 +132,20 @@ function init({
     });
   }
 
+  function refreshPoseTransforms(wasDropped = false) {
+    if (!outfitContainer) return;
+    if (currentPoseKey === 'sleep' && !isOutfitEditMode) {
+      outfitContainer.style.display = 'none';
+      if (backContainer) backContainer.style.display = 'none';
+      return;
+    }
+    outfitContainer.style.display = 'block';
+    if (backContainer) backContainer.style.display = 'block';
+
+    refreshContainerTransforms(outfitContainer, wasDropped);
+    refreshContainerTransforms(backContainer, wasDropped);
+  }
+
   function setActivePose(spriteKey) {
     const nextKey = spriteKey || 'idle';
     if (nextKey === currentPoseKey) return;
@@ -151,14 +162,46 @@ function init({
     refreshPoseTransforms(prevDropped);
   }
 
+  function buildOutfitImage(url, altText) {
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = altText;
+    img.draggable = false;
+    img.style.width = '100%';
+    img.style.height = 'auto';
+    img.style.display = 'block';
+    img.style.pointerEvents = 'none';
+    img.style.userSelect = 'none';
+    img.style.filter = 'drop-shadow(0 1px 2px rgba(74, 48, 28, 0.22))';
+    return img;
+  }
+
   function applyOutfitPos() {
     if (!outfitContainer) return;
     outfitContainer.innerHTML = '';
+    if (backContainer) backContainer.innerHTML = '';
     if (!petState.outfits) petState.outfits = [];
 
     petState.outfits.forEach(outfit => {
       const config = getConfig(outfit);
-      const assetUrl = getOutfitAssetUrl(outfit, '../../../assets/images/outfits/');
+      const frontAssetUrl = getOutfitFrontAssetUrl(outfit, '../../../assets/images/outfits/');
+      const backAssetUrl = getOutfitBackAssetUrl(outfit, '../../../assets/images/outfits/');
+
+      // 若飾品具有後景圖層（如耳機遠側耳罩），同步建立於奇異鳥身後之背板容器
+      let backDiv = null;
+      if (backContainer && backAssetUrl) {
+        backDiv = document.createElement('div');
+        backDiv.className = 'outfit-layer-item outfit-back-layer';
+        backDiv.dataset.outfit = outfit;
+        backDiv.style.position = 'absolute';
+        backDiv.style.transformOrigin = 'center center';
+        backDiv.style.pointerEvents = 'none';
+        backDiv.style.zIndex = '1';
+        backDiv.style.userSelect = 'none';
+        backDiv.appendChild(buildOutfitImage(backAssetUrl, `${outfit} back`));
+        applyElementTransform(backDiv, config, true, outfit);
+        backContainer.appendChild(backDiv);
+      }
 
       const div = document.createElement('div');
       div.className = 'outfit-layer-item';
@@ -170,31 +213,23 @@ function init({
       div.style.zIndex = '5';
       div.style.userSelect = 'none';
 
-      if (assetUrl) {
-        const img = document.createElement('img');
-        img.src = assetUrl;
-        img.alt = outfit;
-        img.draggable = false;
-        img.style.width = '100%';
-        img.style.height = 'auto';
-        img.style.display = 'block';
-        img.style.pointerEvents = 'none';
-        img.style.userSelect = 'none';
-        img.style.filter = 'drop-shadow(0 1px 2px rgba(74, 48, 28, 0.22))';
-        div.appendChild(img);
+      if (frontAssetUrl) {
+        div.appendChild(buildOutfitImage(frontAssetUrl, outfit));
       } else {
         div.textContent = outfit;
         div.style.lineHeight = '1';
       }
 
-      applyElementTransform(div, config, Boolean(assetUrl), outfit);
+      applyElementTransform(div, config, Boolean(frontAssetUrl), outfit);
 
       div.addEventListener('mousedown', (e) => {
         if (!isOutfitEditMode) return;
         isDraggingOutfit = true;
         activeDraggingOutfit = outfit;
         activeDraggingElement = div;
+        activeDraggingBackElement = backDiv;
         div.style.transition = 'none';
+        if (backDiv) backDiv.style.transition = 'none';
 
         outfitDragStartX = e.clientX;
         outfitDragStartY = e.clientY;
@@ -219,12 +254,14 @@ function init({
         if (e.shiftKey) {
           const nextRotate = clamp(curRotate + (e.deltaY < 0 ? 3 : -3), -45, 45);
           const updated = persistConfig(outfit, { rotate: nextRotate });
-          applyElementTransform(div, updated, Boolean(assetUrl), outfit);
+          applyElementTransform(div, updated, Boolean(frontAssetUrl), outfit);
+          if (backDiv) applyElementTransform(backDiv, updated, true, outfit);
           ipcRenderer.send('outfit-pos-updated', { outfit, rotate: nextRotate });
         } else {
           const nextScale = clamp(curScale + (e.deltaY < 0 ? 2 : -2), 10, 90);
           const updated = persistConfig(outfit, { scale: nextScale });
-          applyElementTransform(div, updated, Boolean(assetUrl), outfit);
+          applyElementTransform(div, updated, Boolean(frontAssetUrl), outfit);
+          if (backDiv) applyElementTransform(backDiv, updated, true, outfit);
           ipcRenderer.send('outfit-pos-updated', { outfit, scale: nextScale });
         }
       });
@@ -248,6 +285,12 @@ function init({
       activeDraggingElement.style.top = `${newY}%`;
       activeDraggingElement.dataset.x = String(newX);
       activeDraggingElement.dataset.y = String(newY);
+      if (activeDraggingBackElement) {
+        activeDraggingBackElement.style.left = `${newX}%`;
+        activeDraggingBackElement.style.top = `${newY}%`;
+        activeDraggingBackElement.dataset.x = String(newX);
+        activeDraggingBackElement.dataset.y = String(newY);
+      }
       ipcRenderer.send('outfit-pos-updated', { outfit: activeDraggingOutfit, x: newX, y: newY });
     }
   });
@@ -270,6 +313,7 @@ function init({
       });
 
       activeDraggingElement = null;
+      activeDraggingBackElement = null;
       activeDraggingOutfit = null;
     }
   });

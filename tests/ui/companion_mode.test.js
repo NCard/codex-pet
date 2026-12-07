@@ -59,7 +59,8 @@ describe('Companion Mode (Daily / Focus) UI Tests', () => {
     expect(ctrl.isFocusMode()).toBe(true);
     expect(wandering.setFocusPaused).toHaveBeenLastCalledWith(true);
     expect(monologue.setFocusPaused).toHaveBeenLastCalledWith(true);
-    expect(kiwiAccessory.innerText).toBe('🎯');
+    expect(kiwiAccessory.dataset.companionIcon).toBe('focus');
+    expect(kiwiAccessory.querySelector('svg.ui-icon-focus')).not.toBeNull();
     expect(kiwiAccessory.style.display).toBe('block');
     expect(petState.settings.enableWandering).toBe(true);
     expect(petState.settings.enableMonologue).toBe(true);
@@ -77,7 +78,8 @@ describe('Companion Mode (Daily / Focus) UI Tests', () => {
   test('timed focus mode displays hourglass and auto-returns to daily mode with reminder when done', () => {
     ctrl.setMode('focus', { durationMins: 25 });
     expect(ctrl.isFocusMode()).toBe(true);
-    expect(kiwiAccessory.innerText).toBe('⏳');
+    expect(kiwiAccessory.dataset.companionIcon).toBe('hourglass');
+    expect(kiwiAccessory.querySelector('svg.ui-icon-hourglass')).not.toBeNull();
     expect(ctrl.getFocusRemainingMs()).toBeGreaterThan(0);
 
     // Advance 25 minutes

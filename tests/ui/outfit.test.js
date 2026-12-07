@@ -232,4 +232,51 @@ describe('Outfit Module & Japanese Picture-Book Wardrobe Tests', () => {
     expect(feedState.hunger).toBe(100);
     expect(savePetState).toHaveBeenCalledTimes(1);
   });
+
+  test('dual-layer headphones renders synchronized front and back layers and auto-migrates legacy single-layer coords', () => {
+    const mockBackContainer = document.createElement('div');
+    const localState = {
+      outfits: ['🎧'],
+      // Legacy single-layer config without dualLayer: true
+      outfitConfigs: {
+        '🎧': { x: 54, y: 1, scale: 50, rotate: -8, coordVersion: catalog.COORD_VERSION }
+      }
+    };
+
+    const ctrl = outfitModule.init({
+      outfitContainer: mockOutfitContainer,
+      outfitBackContainer: mockBackContainer,
+      kiwi: mockKiwi,
+      petState: localState,
+      savePetState: jest.fn(),
+      _loadPetState: jest.fn(),
+      ipcRenderer: mockIpcRenderer
+    });
+
+    const frontItem = mockOutfitContainer.querySelector('[data-outfit="🎧"]');
+    const backItem = mockBackContainer.querySelector('[data-outfit="🎧"]');
+    expect(frontItem).not.toBeNull();
+    expect(backItem).not.toBeNull();
+    expect(frontItem.querySelector('img')?.src).toContain('headphones_front.png');
+    expect(backItem.querySelector('img')?.src).toContain('headphones_back.png');
+
+    // Auto-migrated to new dual-layer default fit (x: 52, y: 34, scale: 54, rotate: -4)
+    expect(frontItem.style.left).toBe('52%');
+    expect(frontItem.style.top).toBe('34%');
+    expect(backItem.style.left).toBe('52%');
+    expect(backItem.style.top).toBe('34%');
+    expect(frontItem.style.width).toBe('54%');
+    expect(backItem.style.width).toBe('54%');
+
+    // Pose transform keeps front and back 100% in sync
+    ctrl.setActivePose('eating1');
+    expect(backItem.style.left).toBe(frontItem.style.left);
+    expect(backItem.style.top).toBe(frontItem.style.top);
+    expect(backItem.style.transform).toBe(frontItem.style.transform);
+
+    // Sleep hides both front and back layers
+    ctrl.setActivePose('sleep');
+    expect(mockOutfitContainer.style.display).toBe('none');
+    expect(mockBackContainer.style.display).toBe('none');
+  });
 });

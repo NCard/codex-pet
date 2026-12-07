@@ -173,6 +173,69 @@ const ICON_PATHS = {
   test: [
     '<path d="M9.5 4.5H14.5M10.5 4.5V9.2L6.2 16.8C5.6 17.8 6.3 19 7.5 19H16.5C17.7 19 18.4 17.8 17.8 16.8L13.5 9.2V4.5" fill="rgba(16, 185, 129, 0.16)" stroke="#059669" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
     '<path d="M8.4 14.5H15.6" stroke="#10b981" stroke-width="1.6" stroke-linecap="round"/>'
+  ].join(''),
+
+  // ── 導覽中心專屬互動與功能圖示 ──
+  mouse: [
+    '<rect x="6.5" y="3.5" width="11" height="17" rx="5.5" fill="rgba(56, 189, 248, 0.16)" stroke="#0284c7" stroke-width="1.8"/>',
+    '<path d="M12 7V10.5" stroke="#0ea5e9" stroke-width="2" stroke-linecap="round"/>'
+  ].join(''),
+
+  keyboard: [
+    '<rect x="3.5" y="6" width="17" height="12" rx="2.8" fill="rgba(129, 140, 248, 0.16)" stroke="#4f46e5" stroke-width="1.8"/>',
+    '<path d="M7 10H8.5M11.2 10H12.8M15.5 10H17M7.5 14H16.5" stroke="#6366f1" stroke-width="1.8" stroke-linecap="round"/>'
+  ].join(''),
+
+  drag: [
+    '<path d="M12 3.8V20.2M3.8 12H20.2" stroke="#16a34a" stroke-width="1.8" stroke-linecap="round"/>',
+    '<path d="M9.5 6.3L12 3.8L14.5 6.3M9.5 17.7L12 20.2L14.5 17.7M6.3 9.5L3.8 12L6.3 14.5M17.7 9.5L20.2 12L17.7 14.5" stroke="#22c55e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  key: [
+    '<circle cx="8.5" cy="12" r="4.2" fill="rgba(251, 191, 36, 0.22)" stroke="#d97706" stroke-width="1.8"/>',
+    '<path d="M12.7 12H20.2M17.4 12V15M20 12V14.4" stroke="#f59e0b" stroke-width="1.9" stroke-linecap="round"/>'
+  ].join(''),
+
+  code: [
+    '<rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="rgba(16, 185, 129, 0.14)" stroke="#059669" stroke-width="1.7"/>',
+    '<path d="M9.2 9.4L6.8 12L9.2 14.6M14.8 9.4L17.2 12L14.8 14.6M12.8 8.8L11.2 15.2" stroke="#10b981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  pen: [
+    '<path d="M15.8 4.6L19.4 8.2L9.6 18H6V14.4L15.8 4.6Z" fill="rgba(244, 114, 182, 0.18)" stroke="#db2777" stroke-width="1.7" stroke-linejoin="round"/>',
+    '<path d="M13.6 6.8L17.2 10.4" stroke="#ec4899" stroke-width="1.7" stroke-linecap="round"/>'
+  ].join(''),
+
+  bulb: [
+    '<path d="M12 4C8.7 4 6.2 6.5 6.2 9.6C6.2 11.7 7.4 13.5 9 14.5V16.4C9 17.2 9.6 17.8 10.4 17.8H13.6C14.4 17.8 15 17.2 15 16.4V14.5C16.6 13.5 17.8 11.7 17.8 9.6C17.8 6.5 15.3 4 12 4Z" fill="rgba(250, 204, 21, 0.24)" stroke="#d97706" stroke-width="1.7" stroke-linejoin="round"/>',
+    '<path d="M10 20.2H14" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round"/>'
+  ].join(''),
+
+  database: [
+    '<ellipse cx="12" cy="6.5" rx="7" ry="2.8" fill="rgba(99, 102, 241, 0.2)" stroke="#4f46e5" stroke-width="1.7"/>',
+    '<path d="M5 6.5V17.5C5 19 8.1 20.3 12 20.3C15.9 20.3 19 19 19 17.5V6.5" stroke="#4f46e5" stroke-width="1.7"/>',
+    '<path d="M5 12C5 13.5 8.1 14.8 12 14.8C15.9 14.8 19 13.5 19 12" stroke="#818cf8" stroke-width="1.6"/>'
+  ].join(''),
+
+  copy: [
+    '<rect x="8.5" y="8.5" width="11" height="11.5" rx="2.2" fill="rgba(56, 189, 248, 0.16)" stroke="#0284c7" stroke-width="1.7"/>',
+    '<path d="M15.5 8.5V6.2C15.5 5.1 14.6 4.2 13.5 4.2H6.5C5.4 4.2 4.5 5.1 4.5 6.2V13.8C4.5 14.9 5.4 15.8 6.5 15.8H8.5" stroke="#38bdf8" stroke-width="1.7" stroke-linecap="round"/>'
+  ].join(''),
+
+  trash: [
+    '<path d="M5.5 7H18.5M9.5 7V5.2C9.5 4.5 10 4 10.7 4H13.3C14 4 14.5 4.5 14.5 5.2V7" stroke="#dc2626" stroke-width="1.7" stroke-linecap="round"/>',
+    '<path d="M7.2 7L8 18.6C8.1 19.4 8.7 20 9.5 20H14.5C15.3 20 15.9 19.4 16 18.6L16.8 7" fill="rgba(239, 68, 68, 0.14)" stroke="#dc2626" stroke-width="1.7" stroke-linejoin="round"/>'
+  ].join(''),
+
+  refresh: [
+    '<path d="M18.6 10.2A6.8 6.8 0 0 0 6.8 7.5L5 9.3M5.4 13.8A6.8 6.8 0 0 0 17.2 16.5L19 14.7" stroke="#0284c7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<path d="M5 5.5V9.3H8.8M19 18.5V14.7H15.2" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  hourglass: [
+    '<path d="M6.5 3.5H17.5M6.5 20.5H17.5" stroke="#d97706" stroke-width="1.9" stroke-linecap="round"/>',
+    '<path d="M8 3.5V7.2C8 9.2 10.2 11 12 12C13.8 11 16 9.2 16 7.2V3.5" fill="rgba(251, 191, 36, 0.24)" stroke="#d97706" stroke-width="1.7" stroke-linejoin="round"/>',
+    '<path d="M8 20.5V16.8C8 14.8 10.2 13 12 12C13.8 13 16 14.8 16 16.8V20.5" fill="rgba(251, 191, 36, 0.34)" stroke="#d97706" stroke-width="1.7" stroke-linejoin="round"/>'
   ].join('')
 };
 

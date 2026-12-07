@@ -144,8 +144,9 @@ body {
 }
 
 .hub-task-card.status-completed {
-  border-left-color: #22c55e;
-  opacity: 0.88;
+  border-left-color: #14b8a6;
+  background: linear-gradient(135deg, var(--theme-surface, #ffffff) 0%, rgba(20, 184, 166, 0.08) 100%);
+  border-color: rgba(20, 184, 166, 0.35);
 }
 
 .hub-task-card.status-stale {

@@ -381,6 +381,20 @@ body, html {
   color: #fef2f2;
 }
 
+.agent-hub-compact-pill.is-completed {
+  background: linear-gradient(135deg, rgba(6, 95, 70, 0.94) 0%, rgba(15, 118, 110, 0.94) 100%);
+  border-color: #5eead4;
+  color: #ccfbf1;
+  box-shadow: 0 2px 10px rgba(20, 184, 166, 0.42);
+}
+
+.compact-done-dot {
+  font-size: 11px;
+  font-weight: 800;
+  color: #5eead4;
+  margin-right: 1px;
+}
+
 .compact-agent-chip {
   display: inline-flex;
   align-items: center;
@@ -467,9 +481,83 @@ body, html {
 }
 
 .agent-drawer-item.status-completed {
-  background: rgba(22, 46, 36, 0.84);
-  border-color: rgba(134, 239, 172, 0.4);
-  opacity: 0.92;
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.94) 0%, rgba(15, 118, 110, 0.92) 100%);
+  border-color: #5eead4;
+  color: #ecfeff;
+  box-shadow: 0 3px 10px rgba(20, 184, 166, 0.36);
+  opacity: 1;
+}
+
+.agent-drawer-item.status-completed.is-just-completed {
+  animation: agentHubCompletedCelebrate 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+@keyframes agentHubCompletedCelebrate {
+  0% {
+    transform: scale(0.96);
+    border-color: #99f6e4;
+    box-shadow: 0 0 0 0 rgba(94, 234, 212, 0.65);
+  }
+  45% {
+    transform: scale(1.025);
+    border-color: #ccfbf1;
+    box-shadow: 0 3px 12px rgba(45, 212, 191, 0.72);
+  }
+  100% {
+    transform: scale(1);
+    border-color: #5eead4;
+    box-shadow: 0 3px 10px rgba(20, 184, 166, 0.36);
+  }
+}
+
+.agent-drawer-status-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.agent-drawer-status-pill.status-completed {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(94, 234, 212, 0.22);
+  border: 1px solid rgba(94, 234, 212, 0.55);
+  color: #99f6e4;
+}
+
+.agent-drawer-ack-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.agent-ack-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(94, 234, 212, 0.45);
+  background: rgba(20, 184, 166, 0.22);
+  color: #ccfbf1;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.agent-ack-btn.is-manual {
+  width: 100%;
+  padding: 5px 10px;
+  background: linear-gradient(135deg, rgba(45, 212, 191, 0.34) 0%, rgba(16, 185, 129, 0.36) 100%);
+  border-color: #5eead4;
+  color: #f0fdfa;
+}
+
+.agent-ack-btn:hover {
+  background: rgba(45, 212, 191, 0.42);
+  border-color: #99f6e4;
+  transform: translateY(-1px);
 }
 
 .agent-drawer-item.status-stale {

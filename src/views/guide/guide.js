@@ -294,8 +294,9 @@ btnQuickTest?.addEventListener('click', async () => {
     return;
   }
 
+  const origHtml = btnQuickTest.innerHTML;
   btnQuickTest.disabled = true;
-  btnQuickTest.innerText = '測試中...';
+  btnQuickTest.textContent = '測試中...';
   if (testResultEl) {
     testResultEl.style.display = 'block';
     testResultEl.style.background = '#f1f5f9';
@@ -330,7 +331,7 @@ btnQuickTest?.addEventListener('click', async () => {
     }
   } finally {
     btnQuickTest.disabled = false;
-    btnQuickTest.innerText = '🧪 快速測試';
+    btnQuickTest.innerHTML = origHtml;
   }
 });
 
@@ -491,14 +492,19 @@ function loadBridgeGuideInfo() {
   loadCodexInstallerStatus({ syncInput: true });
 }
 
-function copyBridgeSnippet(btn, text, fallbackLabel) {
+function copyBridgeSnippet(btn, text) {
   if (!text) return;
   if (clipboard && typeof clipboard.writeText === 'function') {
     clipboard.writeText(text);
   }
   if (btn) {
+    if (!btn.dataset.origHtml) {
+      btn.dataset.origHtml = btn.innerHTML;
+    }
     btn.textContent = '✅ 已複製！';
-    setTimeout(() => { btn.textContent = fallbackLabel; }, 1600);
+    setTimeout(() => {
+      if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+    }, 1600);
   }
 }
 
@@ -564,7 +570,7 @@ document.getElementById('guide-btn-codex-refresh')?.addEventListener('click', ()
 document.getElementById('guide-btn-codex-install')?.addEventListener('click', async (e) => {
   if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
   const btn = e.currentTarget;
-  const origText = btn.textContent;
+  const origHtml = btn.innerHTML;
   btn.disabled = true;
   btn.textContent = '安裝中...';
   try {
@@ -590,14 +596,14 @@ document.getElementById('guide-btn-codex-install')?.addEventListener('click', as
     showCodexInstallFeedback(`❌ 安裝發生例外：${err?.message || String(err)}`, true);
   } finally {
     btn.disabled = false;
-    btn.textContent = origText;
+    btn.innerHTML = origHtml;
   }
 });
 
 document.getElementById('guide-btn-codex-uninstall')?.addEventListener('click', async (e) => {
   if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
   const btn = e.currentTarget;
-  const origText = btn.textContent;
+  const origHtml = btn.innerHTML;
   btn.disabled = true;
   btn.textContent = '移除中...';
   try {
@@ -618,7 +624,7 @@ document.getElementById('guide-btn-codex-uninstall')?.addEventListener('click', 
     showCodexInstallFeedback(`❌ 移除發生例外：${err?.message || String(err)}`, true);
   } finally {
     btn.disabled = false;
-    btn.textContent = origText;
+    btn.innerHTML = origHtml;
   }
 });
 

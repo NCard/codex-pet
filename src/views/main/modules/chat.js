@@ -397,10 +397,43 @@ function init({
     chatHoverPollTimer = null;
   }
 
+  const DEFAULT_BLUR_AUTO_HIDE_MS = 60 * 1000;
+  const DEFAULT_IDLE_AUTO_HIDE_MS = 180 * 1000;
+  const MIN_DRAFT_AUTO_HIDE_MS = 45 * 1000;
+
+  let isWindowFocused = (typeof document !== 'undefined' && typeof document.hasFocus === 'function')
+    ? document.hasFocus()
+    : true;
+  let isInputFocused = false;
+
+  function hasDraftText() {
+    return Boolean(chatInput && typeof chatInput.value === 'string' && chatInput.value.trim().length > 0);
+  }
+
   function getChatAutoHideMs() {
     const raw = Number(petState.settings?.chatAutoHideSeconds);
     if (!Number.isFinite(raw) || raw <= 0) return 0;
     return Math.round(raw * 1000);
+  }
+
+  /**
+   * 計算本次自動隱藏延遲時間：
+   * - 有設定 chatAutoHideSeconds (>0)：依設定值；若有輸入中草稿文字，至少給予 MIN_DRAFT_AUTO_HIDE_MS 緩衝
+   * - 未設定 (0)：失焦過久 60s 自動收起；焦點在內但長時間無輸入 180s 自動收起
+   */
+  function getEffectiveAutoHideMs() {
+    const configuredMs = getChatAutoHideMs();
+    const draft = hasDraftText();
+    const unfocused = !isWindowFocused || !isInputFocused;
+
+    if (configuredMs > 0) {
+      if (draft) {
+        return Math.max(configuredMs * 2, MIN_DRAFT_AUTO_HIDE_MS);
+      }
+      return configuredMs;
+    }
+
+    return unfocused ? DEFAULT_BLUR_AUTO_HIDE_MS : DEFAULT_IDLE_AUTO_HIDE_MS;
   }
 
   function shouldPauseOnHover() {
@@ -452,7 +485,7 @@ function init({
   function startHoverWatch() {
     if (chatHoverPollTimer) return;
     chatHoverPollTimer = setInterval(() => {
-      if (isAlarmActive || isAIThinking || bubbleKind !== 'chat' || getChatAutoHideMs() <= 0) {
+      if (isAlarmActive || isAIThinking || bubbleKind !== 'chat' || getEffectiveAutoHideMs() <= 0) {
         stopHoverWatch();
         return;
       }
@@ -467,7 +500,7 @@ function init({
 
   function executeChatAutoHide() {
     chatAutoHideTimer = null;
-    // 嚴格防護：絕不隱藏鬧鐘、番茄鐘提醒、系統進度、思考中、滑鼠停留中或正在輸入中的對話框
+    // 嚴格防護：絕不隱藏鬧鐘、番茄鐘提醒、系統進度、思考中或滑鼠停留閱讀中的對話框
     if (isAlarmActive || isAIThinking || bubbleKind !== 'chat') return;
     const probed = probeCursorOverChat();
     if (probed !== null) {
@@ -477,8 +510,8 @@ function init({
       startHoverWatch();
       return;
     }
-    if (chatInput && typeof chatInput.value === 'string' && chatInput.value.trim().length > 0) return;
 
+    // 僅收起對話框與輸入框視覺顯示，完整保留 chatInput.value 草稿文字供下次開啟續寫
     chatInput.style.display = 'none';
     if (typeof chatEscHint !== 'undefined' && chatEscHint) chatEscHint.style.display = 'none';
     syncChatModeBar();
@@ -490,9 +523,8 @@ function init({
   function scheduleChatAutoHide() {
     cancelChatAutoHide();
     if (isAlarmActive || isAIThinking || bubbleKind !== 'chat') return;
-    const hideMs = getChatAutoHideMs();
+    const hideMs = getEffectiveAutoHideMs();
     if (hideMs <= 0) return;
-    if (chatInput && typeof chatInput.value === 'string' && chatInput.value.trim().length > 0) return;
 
     const probed = probeCursorOverChat();
     if (probed !== null) {
@@ -539,7 +571,7 @@ function init({
     if (bubbleKind !== 'chat') return;
     if (overNow && shouldPauseOnHover()) {
       cancelChatAutoHide();
-      if (getChatAutoHideMs() > 0) {
+      if (getEffectiveAutoHideMs() > 0) {
         startHoverWatch();
       }
     } else {
@@ -570,10 +602,20 @@ function init({
     handleChatHoverChange(false);
   });
 
+  window.addEventListener('focus', () => {
+    isWindowFocused = true;
+    if (bubbleKind === 'chat') {
+      scheduleChatAutoHide();
+    }
+  });
+
   window.addEventListener('blur', () => {
+    isWindowFocused = false;
+    isInputFocused = false;
     if (bubbleKind !== 'chat') return;
     const probed = probeCursorOverChat();
     handleChatHoverChange(probed === true);
+    scheduleChatAutoHide();
   });
 
   chatContent.addEventListener('scroll', () => {
@@ -582,13 +624,24 @@ function init({
     }
   });
 
-  chatInput.addEventListener('input', () => {
-    if (bubbleKind !== 'chat') return;
-    if (chatInput.value && chatInput.value.trim().length > 0) {
-      cancelChatAutoHide();
-    } else {
+  chatInput.addEventListener('focus', () => {
+    isInputFocused = true;
+    isWindowFocused = true;
+    if (bubbleKind === 'chat') {
       scheduleChatAutoHide();
     }
+  });
+
+  chatInput.addEventListener('blur', () => {
+    isInputFocused = false;
+    if (bubbleKind === 'chat') {
+      scheduleChatAutoHide();
+    }
+  });
+
+  chatInput.addEventListener('input', () => {
+    if (bubbleKind !== 'chat') return;
+    scheduleChatAutoHide();
   });
   
   // 點擊關閉按鈕隱藏泡泡
@@ -1760,6 +1813,12 @@ ${scenarioText}
     chatInput.disabled = false;
     chatInput.placeholder = '對話... (Shift+Enter 換行)';
     chatInput.focus();
+    isInputFocused = true;
+    isWindowFocused = true;
+    if (typeof chatInput.setSelectionRange === 'function' && typeof chatInput.value === 'string') {
+      const len = chatInput.value.length;
+      chatInput.setSelectionRange(len, len);
+    }
     scheduleChatAutoHide();
   }
 
