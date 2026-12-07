@@ -144,6 +144,86 @@ function getCurrentDisplayInfo(ipcRenderer) {
   };
 }
 
+const CENTER_ZONE = {
+  minNx: 0.28,
+  maxNx: 0.72,
+  minNy: 0.18,
+  maxNy: 0.76,
+  weight: 0.42
+};
+
+/**
+ * 計算候選點在可用工作區內的空間權重：
+ * - 四周外圍（左緣、右緣、頂緣、工作列上方）權重 1.0，維持左右上下均衡
+ * - 正中央核心干擾區權重 0.42（仍會自然路過，但不會過度聚集在視線中心）
+ */
+function getZoneWeight(tx, ty, bounds) {
+  const spanX = Math.max(1, bounds.maxX - bounds.minX);
+  const spanY = Math.max(1, bounds.maxY - bounds.minY);
+  const nx = Math.max(0, Math.min(1, (tx - bounds.minX) / spanX));
+  const ny = Math.max(0, Math.min(1, (ty - bounds.minY) / spanY));
+  const inCenterX = nx >= CENTER_ZONE.minNx && nx <= CENTER_ZONE.maxNx;
+  const inCenterY = ny >= CENTER_ZONE.minNy && ny <= CENTER_ZONE.maxNy;
+  return (inCenterX && inCenterY) ? CENTER_ZONE.weight : 1.0;
+}
+
+/**
+ * 均衡空間加權隨機漫步目標選擇器：
+ * 1. 透過多候選點加權抽選，讓外圍各區分佈更均衡並降低正中央過度聚集機率
+ * 2. 消除舊版「貼邊即強踢 150px 回中心」造成的向心偏誤，改為柔和防原地停滯
+ */
+function pickBalancedWanderTarget({
+  x,
+  y,
+  minX,
+  maxX,
+  minY,
+  maxY,
+  rangeX,
+  rangeY,
+  horizontalOnly = false,
+  scale = 1,
+  randomFn = Math.random
+}) {
+  const bounds = { minX, maxX, minY, maxY };
+  const candidateCount = 6;
+  const candidates = [];
+  let totalWeight = 0;
+
+  for (let i = 0; i < candidateCount; i += 1) {
+    const moveX = (randomFn() - 0.5) * rangeX;
+    const moveY = horizontalOnly ? 0 : (randomFn() - 0.5) * rangeY;
+    let tx = Math.max(minX, Math.min(x + moveX, maxX));
+    let ty = horizontalOnly ? Math.max(minY, Math.min(y, maxY)) : Math.max(minY, Math.min(y + moveY, maxY));
+
+    // 若貼近邊界導致本次位移過小，僅給柔和的短距防停滯步距，不猛踢回中心
+    const dist = Math.hypot(tx - x, ty - y);
+    if (dist < 24 * scale) {
+      const nudgeX = (45 + randomFn() * 50) * scale;
+      tx = (x - minX > maxX - x) ? x - nudgeX : x + nudgeX;
+      tx = Math.max(minX, Math.min(tx, maxX));
+      if (!horizontalOnly && rangeY > 0) {
+        const nudgeY = (randomFn() - 0.5) * Math.min(rangeY, 70 * scale);
+        ty = Math.max(minY, Math.min(y + nudgeY, maxY));
+      }
+    }
+
+    const weight = getZoneWeight(tx, ty, bounds);
+    candidates.push({ targetX: tx, targetY: ty, weight });
+    totalWeight += weight;
+  }
+
+  let pick = randomFn() * totalWeight;
+  for (const c of candidates) {
+    pick -= c.weight;
+    if (pick <= 0) {
+      return { targetX: c.targetX, targetY: c.targetY };
+    }
+  }
+  const last = candidates[candidates.length - 1];
+  return { targetX: last.targetX, targetY: last.targetY };
+}
+
 function getWanderBounds(displayInfo, stayInCurrentDisplay) {
   const wa = displayInfo.workArea;
   const winWidth = (displayInfo.windowBounds && displayInfo.windowBounds.width) || 320;
@@ -187,7 +267,7 @@ function performWalk(options = {}) {
     // 非強制走動時，若關閉自由散步或正在說話／輸入／右鍵選單開啟／專注陪伴／稍後提醒待命中則暫緩
     if (!options.force) {
       if (!config.enableWandering) return false;
-      if (isPausedByMenu || isPausedByFocus) return false;
+      if (isPausedByMenu || isPausedByFocus || isPausedByOutfit || isPausedByAgentHub) return false;
       if (isSnoozing) return false;
       if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return false;
       if (chatBubble && chatBubble.style.display === 'block') return false;
@@ -212,39 +292,44 @@ function performWalk(options = {}) {
     const { minX, maxX, minY, maxY } = getWanderBounds(displayInfo, stayInCurrentDisplay);
 
     if (options.targetX !== undefined && options.targetY !== undefined) {
-      targetX = options.targetX;
-      targetY = options.targetY;
+      targetX = Math.max(minX, Math.min(options.targetX, maxX));
+      targetY = Math.max(minY, Math.min(options.targetY, maxY));
     } else {
       const rp = config.rangePreset;
       let rangeX = (options.rangeX !== undefined ? options.rangeX : rp.rangeX) * scale;
       let rangeY = (options.rangeY !== undefined ? options.rangeY : rp.rangeY) * scale;
 
-      let moveX, moveY;
       if (options.guaranteedDistance) {
         // 保證有一段清晰明顯的走動位移 (至少 120px ~ 270px)
         const signX = Math.random() < 0.5 ? -1 : 1;
-        moveX = signX * (120 + Math.random() * 150) * scale;
-        moveY = rp.horizontalOnly ? 0 : (Math.random() - 0.5) * 60 * scale;
+        const moveX = signX * (120 + Math.random() * 150) * scale;
+        const moveY = rp.horizontalOnly ? 0 : (Math.random() - 0.5) * 60 * scale;
+        targetX = Math.max(minX, Math.min(x + moveX, maxX));
+        targetY = Math.max(minY, Math.min(y + moveY, maxY));
+        if (Math.abs(targetX - x) < 30 * scale) {
+          targetX = (x - minX > maxX - x) ? x - 120 * scale : x + 120 * scale;
+          targetX = Math.max(minX, Math.min(targetX, maxX));
+        }
       } else {
         if (rp.longRoamChance > 0 && Math.random() < rp.longRoamChance) {
           rangeX = 1500 * scale;
           rangeY = rp.horizontalOnly ? 0 : 500 * scale;
         }
-        moveX = (Math.random() - 0.5) * rangeX;
-        moveY = rp.horizontalOnly ? 0 : (Math.random() - 0.5) * rangeY;
+        const picked = pickBalancedWanderTarget({
+          x,
+          y,
+          minX,
+          maxX,
+          minY,
+          maxY,
+          rangeX,
+          rangeY,
+          horizontalOnly: Boolean(rp.horizontalOnly),
+          scale
+        });
+        targetX = picked.targetX;
+        targetY = picked.targetY;
       }
-
-      targetX = x + moveX;
-      targetY = y + moveY;
-    }
-
-    targetX = Math.max(minX, Math.min(targetX, maxX));
-    targetY = Math.max(minY, Math.min(targetY, maxY));
-
-    // 如果貼在邊界導致目標距離過小且不是特定指定座標，往另一側走
-    if (options.targetX === undefined && Math.abs(targetX - x) < 30 * scale) {
-      targetX = (x - minX > maxX - x) ? x - 150 * scale : x + 150 * scale;
-      targetX = Math.max(minX, Math.min(targetX, maxX));
     }
 
     const direction = (targetX < x) ? -1 : 1;
@@ -400,6 +485,9 @@ module.exports = {
   setAgentHubPaused,
   resolveWanderConfig,
   getWanderBounds,
+  getZoneWeight,
+  pickBalancedWanderTarget,
+  CENTER_ZONE,
   DEFAULT_WANDER_SETTINGS,
   WANDER_FREQUENCY_PRESETS,
   WANDER_RANGE_PRESETS
