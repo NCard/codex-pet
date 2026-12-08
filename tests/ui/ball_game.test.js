@@ -72,13 +72,14 @@ describe('Fetch Ball Mini-Game UI Tests', () => {
     jest.advanceTimersByTime(600);
 
     expect(ctrl.getScore()).toBe(1);
-    expect(petState.mood).toBe(72); // 60 + 12
+    expect(petState.mood).toBeGreaterThanOrEqual(69); // 60 + (9..15)
+    expect(petState.mood).toBeLessThanOrEqual(75);
     expect(savePetState).toHaveBeenCalled();
     expect(ipcSend).toHaveBeenCalledWith('ball-overlay-command', expect.objectContaining({
       type: 'ball-picked-up',
       score: 1
     }));
-    expect(showTempBubble).toHaveBeenCalledWith(expect.stringContaining('+12'), expect.any(Number));
+    expect(showTempBubble).toHaveBeenCalledWith(expect.stringMatching(/心情 \+\d+/), expect.any(Number));
 
     // After celebration delay, ball respawns near Kiwi
     jest.advanceTimersByTime(900);

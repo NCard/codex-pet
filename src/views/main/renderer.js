@@ -292,16 +292,17 @@ ipcRenderer.on('todo-start-focus', (_event, payload = {}) => {
 ipcRenderer.on('todo-completed-reward', (_event, payload = {}) => {
   const rawText = String(payload.text || '').trim();
   const shortText = rawText.length > 18 ? `${rawText.slice(0, 18)}…` : rawText;
+  const mpGain = statusHudModule.rollStatRecoveryAmount(3, 1);
   const prevMood = typeof petState.mood === 'number' ? petState.mood : 100;
-  petState.mood = Math.min(100, prevMood + 2);
+  petState.mood = Math.min(100, prevMood + mpGain);
   savePetState();
   if (kiwi) {
     kiwi.classList.add('jumping');
     setTimeout(() => { kiwi.classList.remove('jumping'); }, 520);
   }
   const msg = shortText
-    ? `🎉 完成「${shortText}」太棒了！心情 +2 🥝✨`
-    : '🎉 又完成一項待辦了！你好棒，心情 +2 🥝✨';
+    ? `🎉 完成「${shortText}」太棒了！心情 +${mpGain} 🥝✨`
+    : `🎉 又完成一項待辦了！你好棒，心情 +${mpGain} 🥝✨`;
   showTempBubble(msg, 4200);
 });
 
@@ -685,7 +686,8 @@ const SELF_FEED_LINES = [
 ];
 
 function triggerAutoSelfFeed() {
-  petState.hunger = Math.min(100, Math.max(1, petState.hunger) + statusHudModule.AUTO_SELF_FEED_RESTORE);
+  const hpGain = statusHudModule.rollStatRecoveryAmount(statusHudModule.AUTO_SELF_FEED_RESTORE, 4);
+  petState.hunger = Math.min(100, Math.max(1, petState.hunger) + hpGain);
   savePetState();
   currentAction = 'eating';
   const character = document.getElementById('kiwi-character');

@@ -20,6 +20,21 @@ function rollStatDecayAmount(rng = Math.random) {
   return 2;
 }
 
+/**
+ * 隨機擲出單次 HP / MP 回復量（以 base 為中心、±spread 均勻分佈，最少回復 1）：
+ * 讓餵食、摸摸、追球、完成待辦等互動的回升數值更有生命感，同時維持期望值不變。
+ */
+function rollStatRecoveryAmount(base, spread = Math.max(1, Math.round(base * 0.2)), rng = Math.random) {
+  const cleanBase = Math.max(1, Math.round(Number(base) || 1));
+  const cleanSpread = Math.max(0, Math.round(Number(spread) || 0));
+  if (cleanSpread === 0) return cleanBase;
+  const minVal = Math.max(1, cleanBase - cleanSpread);
+  const maxVal = cleanBase + cleanSpread;
+  const span = maxVal - minVal + 1;
+  const r = Math.min(0.999999, Math.max(0, Number(rng())));
+  return minVal + Math.floor(r * span);
+}
+
 function clampPercent(value, fallback = 0, min = 0) {
   const num = Number(value);
   if (!Number.isFinite(num)) return fallback;
@@ -178,6 +193,7 @@ module.exports = {
   clampPercent,
   shouldAutoSelfFeed,
   rollStatDecayAmount,
+  rollStatRecoveryAmount,
   AUTO_SELF_FEED_CHANCE,
   AUTO_SELF_FEED_RESTORE
 };

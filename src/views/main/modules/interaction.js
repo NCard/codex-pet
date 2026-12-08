@@ -1,4 +1,5 @@
 const { getDialogue } = require('../../../utils/dialogues');
+const { rollStatRecoveryAmount } = require('./status_hud');
 
 let petScore = 0;
 let lastPetTime = 0;
@@ -46,8 +47,9 @@ function init({ kiwi, getCurrentAction, setCurrentAction, physics, getIsDragging
       heart.offsetHeight; // trigger reflow
       heart.style.animation = 'floatHeart 1s ease-out forwards';
       
-      // 每摸一下都即時回復 15 點心情（MP），讓狀態條立刻有感回升
-      petState.mood = Math.min(100, (typeof petState.mood === 'number' ? petState.mood : 100) + 15);
+      // 每摸一下即時回復 12~18 點隨機心情（MP），讓狀態條自然有感回升
+      const mpGain = rollStatRecoveryAmount(15, 3);
+      petState.mood = Math.min(100, (typeof petState.mood === 'number' ? petState.mood : 100) + mpGain);
       if (savePetState) savePetState();
 
       // 每次摸摸都跳一下

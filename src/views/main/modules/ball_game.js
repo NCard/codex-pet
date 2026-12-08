@@ -7,14 +7,17 @@
  * 4. 抵達球的位置後，Wiki Wiki 興奮跳躍、冒愛心、恢復 MP (+12) 並說出開心台詞，接著重新把球放在身邊繼續玩！
  */
 
+const { rollStatRecoveryAmount } = require('./status_hud');
+
 const FETCH_MP_REWARD = 12;
+const FETCH_MP_SPREAD = 3; // 每次撿球回復 9~15 點 MP
 const IDLE_TIMEOUT_MS = 60000;
 
 const EXCITED_LINES = [
-  (n) => `🎾 撿到了！好耶！（第 ${n} 次）再丟一次嘛～心情 +${FETCH_MP_REWARD} ✨`,
-  (n) => `🏃‍♂️ 咻一下就追到了！你丟得超準（第 ${n} 次），心情 +${FETCH_MP_REWARD} 🥝💛`,
-  (n) => `🎉 耶呼！球球回來了（第 ${n} 次）！超好玩的，心情 +${FETCH_MP_REWARD} 🌟`,
-  (n) => `✨ 完美接殺！我跑得很快吧（第 ${n} 次）？心情 +${FETCH_MP_REWARD} 🐾`
+  (n, gain) => `🎾 撿到了！好耶！（第 ${n} 次）再丟一次嘛～心情 +${gain} ✨`,
+  (n, gain) => `🏃‍♂️ 咻一下就追到了！你丟得超準（第 ${n} 次），心情 +${gain} 🥝💛`,
+  (n, gain) => `🎉 耶呼！球球回來了（第 ${n} 次）！超好玩的，心情 +${gain} 🌟`,
+  (n, gain) => `✨ 完美接殺！我跑得很快吧（第 ${n} 次）？心情 +${gain} 🐾`
 ];
 
 function init({
@@ -91,8 +94,9 @@ function init({
 
   function triggerExcitedCelebration() {
     score += 1;
+    const mpGain = rollStatRecoveryAmount(FETCH_MP_REWARD, FETCH_MP_SPREAD);
     const prevMood = typeof petState.mood === 'number' ? petState.mood : 100;
-    petState.mood = Math.min(100, prevMood + FETCH_MP_REWARD);
+    petState.mood = Math.min(100, prevMood + mpGain);
     if (typeof savePetState === 'function') savePetState();
 
     kiwi.classList.remove('kiwi-chasing', 'walking');
@@ -120,12 +124,12 @@ function init({
     ipcRenderer.send('ball-overlay-command', {
       type: 'ball-picked-up',
       score,
-      burstText: `✨ +${FETCH_MP_REWARD} MP`
+      burstText: `✨ +${mpGain} MP`
     });
 
     const lineFn = EXCITED_LINES[(score - 1) % EXCITED_LINES.length];
     if (typeof showTempBubble === 'function') {
-      showTempBubble(lineFn(score), 4000);
+      showTempBubble(lineFn(score, mpGain), 4000);
     }
 
     setTimeout(() => {
