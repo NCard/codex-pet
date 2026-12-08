@@ -47,7 +47,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   wanderSpeed: 2.5,
   wanderRange: 'medium',
   showStatusBars: true,
-  showStatusBarNumbers: true,
+  showStatusBarNumbers: false,
   enableHungerSystem: true,
   enableCpuSweat: true,
   animSpeed: 1.0,

@@ -90,10 +90,7 @@ describe('Pet RPG Status HUD Unit Tests (HP / MP / SP)', () => {
     expect(hudEl.style.display).toBe('none');
   });
 
-  test('toggles number visibility via showStatusBarNumbers setting', () => {
-    petState.settings.showStatusBarNumbers = false;
-    hud.update();
-
+  test('hides numbers by default and toggles visibility via showStatusBarNumbers setting', () => {
     expect(hudEl.classList.contains('hide-numbers')).toBe(true);
     expect(document.getElementById('hud-val-hp').style.display).toBe('none');
     expect(document.getElementById('hud-val-mp').style.display).toBe('none');
@@ -104,6 +101,12 @@ describe('Pet RPG Status HUD Unit Tests (HP / MP / SP)', () => {
 
     expect(hudEl.classList.contains('hide-numbers')).toBe(false);
     expect(document.getElementById('hud-val-hp').style.display).toBe('');
+
+    petState.settings.showStatusBarNumbers = false;
+    hud.update();
+
+    expect(hudEl.classList.contains('hide-numbers')).toBe(true);
+    expect(document.getElementById('hud-val-hp').style.display).toBe('none');
   });
 
   test('shouldAutoSelfFeed triggers only when HP <= 1, idle/moving, uninterrupted, and rare roll succeeds', () => {
@@ -166,28 +169,85 @@ describe('Pet RPG Status HUD Unit Tests (HP / MP / SP)', () => {
       kiwi.dispatchEvent(ev);
     };
 
-    // Stroke 1: +15 immediately (40 -> 55), bubble not shown yet
+    // Stroke 1: recovers random 12~18 MP immediately, bubble not shown yet
     triggerStroke();
-    expect(moodState.mood).toBe(55);
+    const after1 = moodState.mood;
+    expect(after1).toBeGreaterThanOrEqual(52);
+    expect(after1).toBeLessThanOrEqual(58);
     expect(savePetState).toHaveBeenCalledTimes(1);
     expect(showTempBubble).not.toHaveBeenCalled();
 
     jest.advanceTimersByTime(850);
 
-    // Stroke 2: +15 immediately (55 -> 70)
+    // Stroke 2: recovers random 12~18 MP immediately
     triggerStroke();
-    expect(moodState.mood).toBe(70);
+    const after2 = moodState.mood;
+    expect(after2 - after1).toBeGreaterThanOrEqual(12);
+    expect(after2 - after1).toBeLessThanOrEqual(18);
     expect(savePetState).toHaveBeenCalledTimes(2);
 
     jest.advanceTimersByTime(850);
 
-    // Stroke 3: +15 immediately (70 -> 85), and completion dialogue fires after cooldown
+    // Stroke 3: recovers random 12~18 MP immediately, and completion dialogue fires after cooldown
     triggerStroke();
-    expect(moodState.mood).toBe(85);
+    const after3 = moodState.mood;
+    expect(after3 - after2).toBeGreaterThanOrEqual(12);
+    expect(after3 - after2).toBeLessThanOrEqual(18);
     expect(savePetState).toHaveBeenCalledTimes(3);
 
     jest.advanceTimersByTime(850);
     expect(showTempBubble).toHaveBeenCalledTimes(1);
     jest.useRealTimers();
+  });
+
+  test('rollStatRecoveryAmount produces natural random spread around base with minimum 1', () => {
+    expect(statusHud.rollStatRecoveryAmount(15, 3, () => 0.0)).toBe(12);
+    expect(statusHud.rollStatRecoveryAmount(15, 3, () => 0.5)).toBe(15);
+    expect(statusHud.rollStatRecoveryAmount(15, 3, () => 0.999)).toBe(18);
+    expect(statusHud.rollStatRecoveryAmount(2, 5, () => 0.0)).toBe(1);
+  });
+
+  test('renders clickable Todo HUD badge with active, today, and overdue states', () => {
+    const { formatLocalDate, addDaysLocal } = require('../../src/utils/todo_store');
+    const today = formatLocalDate();
+    const yesterday = addDaysLocal(new Date(), -1);
+    const tomorrow = addDaysLocal(new Date(), 1);
+
+    const todoBadgeEl = document.createElement('button');
+    todoBadgeEl.id = 'pet-todo-badge';
+    todoBadgeEl.innerHTML = '<span id="pet-todo-badge-text">待辦</span>';
+    document.body.appendChild(todoBadgeEl);
+
+    const onOpenTodo = jest.fn();
+    const state = { settings: {}, hunger: 100, mood: 100, todos: [] };
+    const badgeHud = statusHud.init({
+      hudEl: null,
+      todoBadgeEl,
+      getPetState: () => state,
+      getCpuUsage: () => 0,
+      onOpenTodo
+    });
+
+    expect(todoBadgeEl.classList.contains('is-clear')).toBe(true);
+    expect(todoBadgeEl.style.display).toBe('none');
+
+    state.todos = [{ id: '1', text: '一般待辦', done: false, dueDate: tomorrow }];
+    badgeHud.update();
+    expect(todoBadgeEl.style.display).toBe('inline-flex');
+    expect(todoBadgeEl.classList.contains('is-active')).toBe(true);
+    expect(todoBadgeEl.querySelector('#pet-todo-badge-text').textContent).toBe('待辦 1');
+
+    state.todos.push({ id: '2', text: '今日待辦', done: false, dueDate: today });
+    badgeHud.update();
+    expect(todoBadgeEl.classList.contains('is-today')).toBe(true);
+    expect(todoBadgeEl.querySelector('#pet-todo-badge-text').textContent).toBe('今日 1 · 2');
+
+    state.todos.push({ id: '3', text: '逾期待辦', done: false, dueDate: yesterday });
+    badgeHud.update();
+    expect(todoBadgeEl.classList.contains('is-overdue')).toBe(true);
+    expect(todoBadgeEl.querySelector('#pet-todo-badge-text').textContent).toBe('逾期 1 · 3');
+
+    todoBadgeEl.click();
+    expect(onOpenTodo).toHaveBeenCalledTimes(1);
   });
 });

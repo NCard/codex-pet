@@ -8,55 +8,83 @@
   <link rel="stylesheet" href="history.css">
 </head>
 <body>
-  <div class="header">
+  <header class="header">
     <div class="header-top">
-      <h1><i class="theme-icon icon-book"></i> Wiki Wiki 的回憶錄</h1>
+      <div class="header-title-wrap">
+        <span class="header-icon" data-ui-icon="history" data-ui-size="20"></span>
+        <div>
+          <h1>Wiki Wiki 的回憶錄</h1>
+          <p class="subtitle">依上下文話題與 AI / 深度思考分類整理的專屬聊天紀錄</p>
+        </div>
+      </div>
       <div class="header-btns">
-        <button id="toggle-search-btn" class="icon-btn" title="展開/收合搜尋列">
-          <i class="theme-icon icon-search"></i> <span id="search-active-dot" class="active-dot" style="display: none;">●</span>
+        <button id="toggle-search-btn" class="icon-btn" type="button" title="展開/收合搜尋列">
+          <span data-ui-icon="search" data-ui-size="16"></span>
+          <span id="search-active-dot" class="active-dot" style="display: none;"></span>
         </button>
-        <button id="clear-history-btn" class="icon-btn danger" title="清空對話紀錄">
-          <i class="theme-icon icon-trash"></i>
+        <button id="clear-history-btn" class="icon-btn danger" type="button" title="清空對話紀錄">
+          <span data-ui-icon="trash" data-ui-size="16"></span>
         </button>
       </div>
     </div>
-    <p class="subtitle">依上下文話題與 AI / 非 AI 分類整理的專屬聊天紀錄</p>
 
     <!-- 分類篩選膠囊列：全部 / AI 對話 / 深度思考 / 非 AI・指令 -->
     <div id="category-tabs" class="category-tabs" role="tablist">
-      <button type="button" class="cat-pill active" data-cat="all">全部 <span class="cat-count" id="count-all">0</span></button>
-      <button type="button" class="cat-pill" data-cat="ai">🤖 AI 對話 <span class="cat-count" id="count-ai">0</span></button>
-      <button type="button" class="cat-pill" data-cat="pro">✨ 深度思考 <span class="cat-count" id="count-pro">0</span></button>
-      <button type="button" class="cat-pill" data-cat="non_ai">⚡ 非 AI・指令 <span class="cat-count" id="count-non_ai">0</span></button>
+      <button type="button" class="cat-pill active" data-cat="all" role="tab">
+        <span>全部</span>
+        <span class="cat-count" id="count-all">0</span>
+      </button>
+      <button type="button" class="cat-pill" data-cat="ai" role="tab">
+        <span data-ui-icon="chat" data-ui-size="13"></span>
+        <span>AI 對話</span>
+        <span class="cat-count" id="count-ai">0</span>
+      </button>
+      <button type="button" class="cat-pill" data-cat="pro" role="tab">
+        <span data-ui-icon="ai" data-ui-size="13"></span>
+        <span>深度思考</span>
+        <span class="cat-count" id="count-pro">0</span>
+      </button>
+      <button type="button" class="cat-pill" data-cat="non_ai" role="tab">
+        <span data-ui-icon="hud_sp" data-ui-size="13"></span>
+        <span>非 AI・指令</span>
+        <span class="cat-count" id="count-non_ai">0</span>
+      </button>
     </div>
 
     <!-- 搜尋與日期篩選工具列 (預設收起 collapsed) -->
     <div id="search-box" class="search-box collapsed">
       <div class="search-inputs">
         <div class="input-wrapper keyword-wrapper">
-          <span class="search-icon"><i class="theme-icon icon-search"></i></span>
-          <input type="text" id="keyword-input" placeholder="搜尋話題或對話關鍵字 (模糊查詢)...">
-          <button id="clear-keyword-btn" class="clear-btn" style="display: none;">✕</button>
+          <span class="search-icon" data-ui-icon="search" data-ui-size="14"></span>
+          <input type="text" id="keyword-input" placeholder="搜尋話題或對話關鍵字 (模糊查詢)..." autocomplete="off">
+          <button id="clear-keyword-btn" class="clear-btn" type="button" style="display: none;" title="清除關鍵字">✕</button>
         </div>
         <div class="input-wrapper date-wrapper">
           <select id="date-select" class="date-select" title="選擇有紀錄的日期">
             <option value="">所有日期</option>
           </select>
         </div>
-        <button id="reset-filter-btn" title="重設篩選條件">
-          <i class="theme-icon icon-reset"></i> 重設
+        <button id="reset-filter-btn" type="button" title="重設篩選條件">
+          <span data-ui-icon="refresh" data-ui-size="13"></span>
+          <span>重設</span>
         </button>
       </div>
       <div id="filter-status" class="filter-status"></div>
     </div>
-  </div>
+  </header>
 
   <!-- 雙欄聊天室佈局：左側上下文話題列表 + 右側連續對話內容 -->
   <div class="history-workspace">
     <aside id="session-sidebar" class="session-sidebar">
       <div class="sidebar-top-bar">
-        <span class="sidebar-title">💬 對話話題</span>
-        <button type="button" id="btn-all-timeline" class="timeline-toggle-btn" title="切換顯示全部篩選訊息的時間軸">📜 全部時間軸</button>
+        <span class="sidebar-title">
+          <span data-ui-icon="chat" data-ui-size="14"></span>
+          <span>對話話題</span>
+        </span>
+        <button type="button" id="btn-all-timeline" class="timeline-toggle-btn" title="切換顯示全部篩選訊息的時間軸">
+          <span data-ui-icon="history" data-ui-size="12"></span>
+          <span>時間軸</span>
+        </button>
       </div>
       <div id="session-list" class="session-list">
         <!-- 動態渲染上下文話題卡片 -->
@@ -66,16 +94,19 @@
     <main class="history-main">
       <div id="thread-header" class="thread-header" style="display: none;">
         <div class="thread-header-info">
-          <span id="thread-badge" class="thread-cat-badge">🤖 AI 對話</span>
+          <span id="thread-badge" class="thread-cat-badge">AI 對話</span>
           <span id="thread-title" class="thread-title">對話內容</span>
           <span id="thread-meta" class="thread-meta"></span>
         </div>
-        <button type="button" id="btn-copy-thread" class="copy-thread-btn" title="複製目前檢視的整段對話">📋 複製對話</button>
+        <button type="button" id="btn-copy-thread" class="copy-thread-btn" title="複製目前檢視的整段對話">
+          <span data-ui-icon="copy" data-ui-size="13"></span>
+          <span>複製對話</span>
+        </button>
       </div>
 
-      <!-- LINE 風格滾動浮動日期標籤 -->
+      <!-- 滾動浮動日期標籤 -->
       <div id="floating-date-pill" class="floating-date-pill">
-        <span id="floating-date-text">📅 2026 年 7 月 28 日</span>
+        <span id="floating-date-text">2026 年 12 月 8 日</span>
       </div>
 
       <div id="history-container">
@@ -84,15 +115,17 @@
     </main>
   </div>
 
-  <button id="scroll-bottom-btn" title="回到最下方">
-    <i class="theme-icon icon-scroll-bottom"></i>
+  <button id="scroll-bottom-btn" type="button" title="回到最下方" aria-label="回到最下方">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M6 9L12 15L18 9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
   </button>
 
   <!-- 底部精緻草地葉片裝飾 -->
   <div class="bottom-grass-accent"></div>
 
   <div id="img-lightbox" class="img-lightbox" style="display: none;">
-    <button id="img-lightbox-close" class="img-lightbox-close" title="關閉放大預覽">✕</button>
+    <button id="img-lightbox-close" class="img-lightbox-close" type="button" title="關閉放大預覽">✕</button>
     <img id="img-lightbox-img" class="img-lightbox-img" alt="放大截圖" />
   </div>
 

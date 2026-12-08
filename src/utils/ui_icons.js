@@ -122,8 +122,8 @@ const ICON_PATHS = {
   ].join(''),
 
   chat: [
-    '<path d="M5 6.5C5 5.1 6.1 4 7.5 4H16.5C17.9 4 19 5.1 19 6.5V13.5C19 14.9 17.9 16 16.5 16H10.2L6.2 19.2V16H7.5" fill="rgba(56, 189, 248, 0.16)" stroke="#0284c7" stroke-width="1.8" stroke-linejoin="round"/>',
-    '<circle cx="9.2" cy="10" r="1" fill="#0284c7"/><circle cx="12" cy="10" r="1" fill="#0284c7"/><circle cx="14.8" cy="10" r="1" fill="#0284c7"/>'
+    '<path d="M5 7C5 5.34 6.34 4 8 4H16C17.66 4 19 5.34 19 7V13C19 14.66 17.66 16 16 16H10.4L6.4 19.2V15.7C5.54 15.16 5 14.15 5 13V7Z" fill="rgba(56, 189, 248, 0.16)" stroke="#0284c7" stroke-width="1.8" stroke-linejoin="round"/>',
+    '<circle cx="9" cy="10" r="1.05" fill="#0284c7"/><circle cx="12" cy="10" r="1.05" fill="#0284c7"/><circle cx="15" cy="10" r="1.05" fill="#0284c7"/>'
   ].join(''),
 
   folder: [
@@ -236,6 +236,78 @@ const ICON_PATHS = {
     '<path d="M6.5 3.5H17.5M6.5 20.5H17.5" stroke="#d97706" stroke-width="1.9" stroke-linecap="round"/>',
     '<path d="M8 3.5V7.2C8 9.2 10.2 11 12 12C13.8 11 16 9.2 16 7.2V3.5" fill="rgba(251, 191, 36, 0.24)" stroke="#d97706" stroke-width="1.7" stroke-linejoin="round"/>',
     '<path d="M8 20.5V16.8C8 14.8 10.2 13 12 12C13.8 13 16 14.8 16 16.8V20.5" fill="rgba(251, 191, 36, 0.34)" stroke="#d97706" stroke-width="1.7" stroke-linejoin="round"/>'
+  ].join(''),
+
+  // ── 待辦事項 v2 專用圖示 ──
+  pin: [
+    '<path d="M14.5 4.5L19.5 9.5L16.2 11.4L14.2 15.8L8.2 9.8L12.6 7.8L14.5 4.5Z" fill="rgba(245, 158, 11, 0.22)" stroke="#d97706" stroke-width="1.7" stroke-linejoin="round"/>',
+    '<path d="M11.2 12.8L5.2 18.8" stroke="#f59e0b" stroke-width="1.9" stroke-linecap="round"/>'
+  ].join(''),
+
+  plus: [
+    '<circle cx="12" cy="12" r="8" fill="rgba(34, 197, 94, 0.16)" stroke="#16a34a" stroke-width="1.7"/>',
+    '<path d="M12 8.2V15.8M8.2 12H15.8" stroke="#15803d" stroke-width="2" stroke-linecap="round"/>'
+  ].join(''),
+
+  search: [
+    '<circle cx="10.8" cy="10.8" r="6" fill="rgba(56, 189, 248, 0.14)" stroke="#0284c7" stroke-width="1.8"/>',
+    '<path d="M15.4 15.4L19.6 19.6" stroke="#0ea5e9" stroke-width="2" stroke-linecap="round"/>'
+  ].join(''),
+
+  calendar: [
+    '<rect x="4" y="5.5" width="16" height="14.5" rx="2.8" fill="rgba(56, 189, 248, 0.14)" stroke="#0284c7" stroke-width="1.7"/>',
+    '<path d="M8 3.6V6.8M16 3.6V6.8M4 10H20" stroke="#0284c7" stroke-width="1.7" stroke-linecap="round"/>',
+    '<circle cx="9.2" cy="14.2" r="1.2" fill="#0ea5e9"/><circle cx="14.8" cy="14.2" r="1.2" fill="#0ea5e9"/>'
+  ].join(''),
+
+  subtask: [
+    '<path d="M5.5 6.5H18.5M9.5 12H18.5M9.5 17.5H18.5" stroke="#4f46e5" stroke-width="1.8" stroke-linecap="round"/>',
+    '<path d="M5.5 6.5V17.5H7.2" stroke="#818cf8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<circle cx="5.5" cy="12" r="1.3" fill="#6366f1"/>'
+  ].join(''),
+
+  undo: [
+    '<path d="M8.5 7.5L4.5 11.5L8.5 15.5" stroke="#0284c7" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<path d="M5 11.5H14.5C17.2 11.5 19.2 13.4 19.2 15.8C19.2 17.6 18 19 16 19.4" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/>'
+  ].join(''),
+
+  grip: [
+    '<circle cx="9" cy="7" r="1.4" fill="#94a3b8"/><circle cx="15" cy="7" r="1.4" fill="#94a3b8"/>',
+    '<circle cx="9" cy="12" r="1.4" fill="#94a3b8"/><circle cx="15" cy="12" r="1.4" fill="#94a3b8"/>',
+    '<circle cx="9" cy="17" r="1.4" fill="#94a3b8"/><circle cx="15" cy="17" r="1.4" fill="#94a3b8"/>'
+  ].join(''),
+
+  tag: [
+    '<path d="M4.5 11.4V5.8C4.5 5.1 5.1 4.5 5.8 4.5H11.4L19.2 12.3C19.8 12.9 19.8 13.9 19.2 14.5L14.5 19.2C13.9 19.8 12.9 19.8 12.3 19.2L4.5 11.4Z" fill="rgba(16, 185, 129, 0.16)" stroke="#059669" stroke-width="1.7" stroke-linejoin="round"/>',
+    '<circle cx="8.6" cy="8.6" r="1.2" fill="#059669"/>'
+  ].join(''),
+
+  note: [
+    '<rect x="5" y="4" width="14" height="16" rx="2.5" fill="rgba(251, 191, 36, 0.16)" stroke="#d97706" stroke-width="1.7"/>',
+    '<path d="M8.5 9H15.5M8.5 12.5H15.5M8.5 16H12.8" stroke="#f59e0b" stroke-width="1.7" stroke-linecap="round"/>'
+  ].join(''),
+
+  check: [
+    '<circle cx="12" cy="12" r="8" fill="rgba(16, 185, 129, 0.18)" stroke="#059669" stroke-width="1.7"/>',
+    '<path d="M8.4 12.2L10.8 14.6L15.8 9.6" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  // ── 桌寵狀態條 (HP / MP / SP) 精緻迷你圖示 ──
+  hud_hp: [
+    '<path d="M12 20C12 20 4.6 15.2 4.6 9.6C4.6 7.1 6.5 5.2 8.9 5.2C10.3 5.2 11.4 5.9 12 7C12.6 5.9 13.7 5.2 15.1 5.2C17.5 5.2 19.4 7.1 19.4 9.6C19.4 15.2 12 20 12 20Z" fill="rgba(74, 222, 128, 0.35)" stroke="#86efac" stroke-width="1.9" stroke-linejoin="round"/>'
+  ].join(''),
+
+  hud_mp: [
+    '<path d="M12 3.4L14.2 9.4L20.2 11.6L14.2 13.8L12 19.8L9.8 13.8L3.8 11.6L9.8 9.4L12 3.4Z" fill="rgba(56, 189, 248, 0.35)" stroke="#7dd3fc" stroke-width="1.8" stroke-linejoin="round"/>'
+  ].join(''),
+
+  hud_sp: [
+    '<path d="M13.2 3.2L6.2 13H11.8L10.6 20.8L17.8 11H12.2L13.2 3.2Z" fill="rgba(250, 204, 21, 0.35)" stroke="#fde047" stroke-width="1.8" stroke-linejoin="round"/>'
+  ].join(''),
+
+  ball: [
+    '<circle cx="12" cy="12" r="8" fill="rgba(132, 204, 22, 0.25)" stroke="#65a30d" stroke-width="1.8"/>',
+    '<path d="M5.4 9.2C8.5 7.2 15.5 7.2 18.6 9.2M5.4 14.8C8.5 16.8 15.5 16.8 18.6 14.8" stroke="#84cc16" stroke-width="1.6" stroke-linecap="round"/>'
   ].join('')
 };
 

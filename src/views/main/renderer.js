@@ -276,6 +276,36 @@ ipcRenderer.on('play-action', (event, action) => {
   }
 });
 
+ipcRenderer.on('todo-start-focus', (_event, payload = {}) => {
+  const mins = Number(payload.durationMins) > 0 ? Math.round(Number(payload.durationMins)) : 25;
+  const rawText = String(payload.text || '').trim();
+  const shortText = rawText.length > 18 ? `${rawText.slice(0, 18)}…` : rawText;
+  if (companionModeController && typeof companionModeController.setMode === 'function') {
+    companionModeController.setMode('focus', { durationMins: mins, silent: true });
+  }
+  const msg = shortText
+    ? `🎯 開始專注「${shortText}」（${mins} 分鐘）！我會安靜陪你加油，時間到再叫你喔～⏳`
+    : `🎯 開始 ${mins} 分鐘專注模式！我會乖乖在旁邊陪你～⏳`;
+  showTempBubble(msg, 5000);
+});
+
+ipcRenderer.on('todo-completed-reward', (_event, payload = {}) => {
+  const rawText = String(payload.text || '').trim();
+  const shortText = rawText.length > 18 ? `${rawText.slice(0, 18)}…` : rawText;
+  const mpGain = statusHudModule.rollStatRecoveryAmount(3, 1);
+  const prevMood = typeof petState.mood === 'number' ? petState.mood : 100;
+  petState.mood = Math.min(100, prevMood + mpGain);
+  savePetState();
+  if (kiwi) {
+    kiwi.classList.add('jumping');
+    setTimeout(() => { kiwi.classList.remove('jumping'); }, 520);
+  }
+  const msg = shortText
+    ? `🎉 完成「${shortText}」太棒了！心情 +${mpGain} 🥝✨`
+    : `🎉 又完成一項待辦了！你好棒，心情 +${mpGain} 🥝✨`;
+  showTempBubble(msg, 4200);
+});
+
 
 
 
@@ -508,24 +538,94 @@ setTimeout(() => {
 }, 100);
 
 
-// 滑鼠穿透判定邏輯 (優化：快取狀態避免重複 IPC 造成拖曳抖動與延遲)
+// 滑鼠穿透判定邏輯 (優化：進入互動區立即關閉穿透；離開時加入 80ms 防抖避免跨越邊框／間隙時 Windows 游標閃爍)
 let lastIgnoreState = null;
+let ignoreMouseTimer = null;
+
+const INTERACTIVE_MOUSE_SELECTOR = [
+  '.chat-bubble',
+  '#chat-resize-handle',
+  '.chat-resize-handle',
+  '.chat-top-hints',
+  '#chat-esc-hint',
+  '#chat-input',
+  '#chat-attachments-bar',
+  '.chat-attachment-remove',
+  '#chat-mode-bar',
+  '#chat-pro-toggle',
+  '.chat-pro-toggle',
+  '#chat-workdir-wrap',
+  '#chat-workdir-btn',
+  '#chat-workdir-popover',
+  '.chat-workdir-item',
+  '#custom-menu',
+  '#kiwi-sprite-wrapper',
+  '#kiwi-bed',
+  '#chat-close',
+  '#chat-expand-btn',
+  '.chat-action-btn',
+  '#clipboard-badge',
+  '.clipboard-badge',
+  '#monologue-bubble',
+  '.monologue-bubble',
+  '#agent-hub-badge',
+  '.agent-hub-badge',
+  '#agent-hub-drawer',
+  '.agent-hub-drawer',
+  '#agent-hub-compact-wrap',
+  '.agent-hub-compact-wrap',
+  '#agent-hub-compact-pill',
+  '.agent-hub-compact-pill',
+  '#pet-todo-badge',
+  '.pet-todo-badge'
+].join(', ');
+
+function applyIgnoreMouseState(ignore) {
+  if (lastIgnoreState === ignore) return;
+  lastIgnoreState = ignore;
+  if (ignore) {
+    ipcRenderer.send('set-ignore-mouse-events', true, { forward: true });
+  } else {
+    ipcRenderer.send('set-ignore-mouse-events', false);
+  }
+}
 
 window.addEventListener('mousemove', (event) => {
-  if (physics.getIsDragging() || outfit.getIsDraggingOutfit() || isDraggingBed) {
-    if (lastIgnoreState !== false) {
-      lastIgnoreState = false;
-      ipcRenderer.send('set-ignore-mouse-events', false);
+  if (physics.getIsDragging() || outfit.getIsDraggingOutfit() || isDraggingBed || isResizingChat) {
+    if (ignoreMouseTimer) {
+      clearTimeout(ignoreMouseTimer);
+      ignoreMouseTimer = null;
     }
+    applyIgnoreMouseState(false);
     return;
   }
 
-  const isInteractive = !!event.target.closest('.chat-bubble, #chat-input, #chat-attachments-bar, .chat-attachment-remove, #chat-mode-bar, #chat-pro-toggle, .chat-pro-toggle, #chat-workdir-wrap, #chat-workdir-btn, #chat-workdir-popover, .chat-workdir-item, #custom-menu, #kiwi-sprite-wrapper, #kiwi-bed, #chat-close, #chat-expand-btn, .chat-action-btn, #clipboard-badge, .clipboard-badge, #monologue-bubble, .monologue-bubble, #agent-hub-badge, .agent-hub-badge, #agent-hub-drawer, .agent-hub-drawer, #agent-hub-compact-wrap, .agent-hub-compact-wrap, #agent-hub-compact-pill, .agent-hub-compact-pill');
-  const ignore = !isInteractive;
+  // 追球小遊戲進行中，主視窗保持穿透，避免奔跑移動時與全螢幕球視窗互搶游標造成閃爍
+  if (typeof ballGame !== 'undefined' && ballGame && ballGame.getIsActive()) {
+    if (ignoreMouseTimer) {
+      clearTimeout(ignoreMouseTimer);
+      ignoreMouseTimer = null;
+    }
+    applyIgnoreMouseState(true);
+    return;
+  }
 
-  if (lastIgnoreState !== ignore) {
-    lastIgnoreState = ignore;
-    ipcRenderer.send('set-ignore-mouse-events', ignore, { forward: true });
+  const targetEl = event.target && typeof event.target.closest === 'function'
+    ? event.target
+    : event.target?.parentElement;
+  const isInteractive = Boolean(targetEl && targetEl.closest(INTERACTIVE_MOUSE_SELECTOR));
+
+  if (isInteractive) {
+    if (ignoreMouseTimer) {
+      clearTimeout(ignoreMouseTimer);
+      ignoreMouseTimer = null;
+    }
+    applyIgnoreMouseState(false);
+  } else if (lastIgnoreState !== true && !ignoreMouseTimer) {
+    ignoreMouseTimer = setTimeout(() => {
+      ignoreMouseTimer = null;
+      applyIgnoreMouseState(true);
+    }, 80);
   }
 });
 
@@ -569,12 +669,14 @@ physicsCtx.openChat = openChat;
 physicsCtx.getIsAlarmActive = getIsAlarmActive;
 physicsCtx.dismissAlarm = dismissAlarm;
 
-// 📊 啟動底部 RPG 風格狀態條（HP 飽食 / MP 心情 / SP 剩餘 CPU 耐力）
+// 📊 啟動底部 RPG 風格狀態條（HP 飽食 / MP 心情 / SP 剩餘 CPU 耐力）與待辦小徽章
 const statusHudModule = require('./modules/status_hud');
 statusHudRef = statusHudModule.init({
   hudEl: document.getElementById('pet-status-hud'),
+  todoBadgeEl: document.getElementById('pet-todo-badge'),
   getPetState: () => petState,
-  getCpuUsage: () => latestCpuUsage
+  getCpuUsage: () => latestCpuUsage,
+  onOpenTodo: () => ipcRenderer.send('open-todo')
 });
 
 const SELF_FEED_LINES = [
@@ -584,7 +686,8 @@ const SELF_FEED_LINES = [
 ];
 
 function triggerAutoSelfFeed() {
-  petState.hunger = Math.min(100, Math.max(1, petState.hunger) + statusHudModule.AUTO_SELF_FEED_RESTORE);
+  const hpGain = statusHudModule.rollStatRecoveryAmount(statusHudModule.AUTO_SELF_FEED_RESTORE, 4);
+  petState.hunger = Math.min(100, Math.max(1, petState.hunger) + hpGain);
   savePetState();
   currentAction = 'eating';
   const character = document.getElementById('kiwi-character');
@@ -778,10 +881,19 @@ clipboardWatcher.init({
 // Update menus and interaction dependency injections
 const menus = require('./modules/menus');
 const interaction = require('./modules/interaction');
+const ballGameModule = require('./modules/ball_game');
 
 laser.init({
   ipcRenderer, kiwi, laserDot,
   customMenu, showTempBubble, getRealWindowPos, physics,
+  setCurrentAction: (action) => currentAction = action,
+  getCurrentAction: () => currentAction,
+  setWindowPos: (newX, newY) => { x = newX; y = newY; }
+});
+
+const ballGame = ballGameModule.init({
+  ipcRenderer, kiwi, petState, savePetState,
+  showTempBubble, getRealWindowPos, physics, laser,
   setCurrentAction: (action) => currentAction = action,
   getCurrentAction: () => currentAction,
   setWindowPos: (newX, newY) => { x = newX; y = newY; }
@@ -923,6 +1035,9 @@ ipcRenderer.on('menu-action', (event, action) => {
     case 'pet': document.getElementById('menu-pet')?.click(); break;
     case 'sleep': document.getElementById('menu-sleep')?.click(); break;
     case 'laser': document.getElementById('menu-laser')?.click(); break;
+    case 'ball':
+      if (ballGame) ballGame.toggleBallGame();
+      break;
     case 'outfit': document.getElementById('menu-outfit')?.click(); break;
     case 'settings': document.getElementById('menu-settings')?.click(); break;
     case 'guide': ipcRenderer.send('open-guide', 'features'); break;

@@ -1,4 +1,5 @@
 const { getDialogue } = require('../../../utils/dialogues');
+const { rollStatRecoveryAmount } = require('./status_hud');
 
 const FULL_HUNGER_THRESHOLD = 95;
 
@@ -40,7 +41,8 @@ function init({
       return;
     }
 
-    petState.hunger = Math.min(100, currentHunger + 30);
+    const hpGain = rollStatRecoveryAmount(30, 5);
+    petState.hunger = Math.min(100, currentHunger + hpGain);
     savePetState();
     
     setCurrentAction('eating'); // 進入吃飯狀態
@@ -67,7 +69,7 @@ function init({
       interaction.startPettingMode();
       showTempBubble(getDialogue('interactions', 'petReady'));
     } else {
-      petState.mood = Math.min(100, petState.mood + 35);
+      petState.mood = Math.min(100, petState.mood + rollStatRecoveryAmount(35, 5));
       savePetState();
       showTempBubble(getDialogue('interactions', 'petComfort'));
       kiwiAccessory.innerText = '❤️';

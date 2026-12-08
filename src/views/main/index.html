@@ -112,21 +112,28 @@
       <!-- 底部 RPG 風格狀態條（HP 飽食 / MP 心情 / SP 剩餘 CPU 耐力） -->
       <div id="pet-status-hud" class="pet-status-hud" aria-label="Wiki Wiki 狀態條">
         <div class="hud-bar-row hud-hp" data-bar="hp" title="飽食度 (HP)">
-          <span class="hud-label">HP</span>
+          <span class="hud-icon" data-ui-icon="hud_hp" data-ui-size="12" aria-hidden="true"></span>
           <div class="hud-track"><div id="hud-fill-hp" class="hud-fill" style="width: 100%;"></div></div>
           <span id="hud-val-hp" class="hud-val">100</span>
         </div>
         <div class="hud-bar-row hud-mp" data-bar="mp" title="心情值 (MP)">
-          <span class="hud-label">MP</span>
+          <span class="hud-icon" data-ui-icon="hud_mp" data-ui-size="12" aria-hidden="true"></span>
           <div class="hud-track"><div id="hud-fill-mp" class="hud-fill" style="width: 100%;"></div></div>
           <span id="hud-val-mp" class="hud-val">100</span>
         </div>
         <div class="hud-bar-row hud-sp" data-bar="sp" title="主機剩餘耐力 (SP)">
-          <span class="hud-label">SP</span>
+          <span class="hud-icon" data-ui-icon="hud_sp" data-ui-size="12" aria-hidden="true"></span>
           <div class="hud-track"><div id="hud-fill-sp" class="hud-fill" style="width: 100%;"></div></div>
           <span id="hud-val-sp" class="hud-val">100</span>
         </div>
       </div>
+
+      <!-- 桌寵 HUD 待辦小徽章（有進行中待辦時顯示，一點直開待辦視窗） -->
+      <button id="pet-todo-badge" class="pet-todo-badge is-clear" type="button" title="點擊開啟待辦事項 (Alt+T)" style="display: none;">
+        <span class="todo-badge-dot" aria-hidden="true"></span>
+        <span class="todo-badge-icon" data-ui-icon="todo" data-ui-size="12"></span>
+        <span id="pet-todo-badge-text" class="todo-badge-text">待辦</span>
+      </button>
     </div>
   </div>
   <script src="renderer.js"></script>

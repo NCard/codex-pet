@@ -90,6 +90,68 @@ let mainWindow = null;
 let outfitWin = null;
 let alarmWin = null;
 let todoWin = null;
+let todoNormalBounds = { width: 540, height: 680 };
+const DEFAULT_TODO_SHORTCUT = 'Alt+T';
+
+function readTodoWindowPrefs() {
+  try {
+    if (fs.existsSync(petStatePath)) {
+      const state = JSON.parse(fs.readFileSync(petStatePath, 'utf8'));
+      const s = (state && state.settings) || {};
+      return {
+        pinned: Boolean(s.todoWindowPinned),
+        mini: Boolean(s.todoWindowMini),
+        shortcut: typeof s.todoShortcut === 'string' ? s.todoShortcut : DEFAULT_TODO_SHORTCUT
+      };
+    }
+  } catch (e) {}
+  return { pinned: false, mini: false, shortcut: DEFAULT_TODO_SHORTCUT };
+}
+
+function openOrToggleTodoWindow({ toggle = false, focusQuickInput = false } = {}) {
+  if (todoWin && !todoWin.isDestroyed()) {
+    if (toggle && todoWin.isVisible() && todoWin.isFocused()) {
+      todoWin.hide();
+      return;
+    }
+    if (!todoWin.isVisible()) todoWin.show();
+    if (todoWin.isMinimized()) todoWin.restore();
+    todoWin.focus();
+    if (focusQuickInput) {
+      todoWin.webContents.send('todo-focus-quick-input');
+    }
+    return;
+  }
+
+  const prefs = readTodoWindowPrefs();
+  const isMini = prefs.mini;
+  todoWin = new BrowserWindow({
+    icon: path.join(__dirname, '../../assets/images/kiwi.png'),
+    width: isMini ? 320 : todoNormalBounds.width,
+    height: isMini ? 420 : todoNormalBounds.height,
+    minWidth: isMini ? 270 : 460,
+    minHeight: isMini ? 300 : 540,
+    alwaysOnTop: prefs.pinned,
+    title: 'Wiki Wiki 待辦事項',
+    show: false,
+    webPreferences: {
+      nodeIntegration: true,
+      contextIsolation: false
+    }
+  });
+  todoWin.setMenu(null);
+  todoWin.loadFile(path.join(__dirname, '../views/todo/todo.html'));
+  todoWin.once('ready-to-show', () => {
+    todoWin.show();
+    if (prefs.pinned) {
+      todoWin.setAlwaysOnTop(true, 'floating');
+    }
+    if (focusQuickInput) {
+      todoWin.webContents.send('todo-focus-quick-input');
+    }
+  });
+  todoWin.on('closed', () => { todoWin = null; });
+}
 let historyWin = null;
 let settingsWindow = null;
 let guideWindow = null;
@@ -246,9 +308,13 @@ ipcMain.on('set-ignore-mouse-events', (event, ignore, options) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win) {
     const safeIgnore = Boolean(ignore);
-    const safeOptions = (options && typeof options === 'object' && !Array.isArray(options)) ? options : { forward: true };
     try {
-      win.setIgnoreMouseEvents(safeIgnore, safeOptions);
+      if (safeIgnore) {
+        const safeOptions = (options && typeof options === 'object' && !Array.isArray(options)) ? options : { forward: true };
+        win.setIgnoreMouseEvents(true, safeOptions);
+      } else {
+        win.setIgnoreMouseEvents(false);
+      }
     } catch (e) {
       console.error('Error setting ignore mouse events:', e);
     }
@@ -350,6 +416,19 @@ function registerGlobalShortcut() {
       });
     } catch (err) {
       console.error('Failed to register shortcut', err);
+    }
+  }
+
+  // 全域快捷鍵：Alt+T 一鍵開關待辦事項視窗
+  const todoPrefs = readTodoWindowPrefs();
+  if (todoPrefs.shortcut) {
+    try {
+      const todoAccelerator = toElectronAccelerator(todoPrefs.shortcut);
+      globalShortcut.register(todoAccelerator, () => {
+        openOrToggleTodoWindow({ toggle: true, focusQuickInput: true });
+      });
+    } catch (err) {
+      console.error('Failed to register todo shortcut', err);
     }
   }
 }
@@ -882,25 +961,33 @@ app.whenReady().then(() => {
   });
 
   ipcMain.on('open-todo', () => {
-    if (todoWin) {
-      todoWin.focus();
-      return;
+    openOrToggleTodoWindow({ toggle: false, focusQuickInput: true });
+  });
+
+  ipcMain.on('todo-set-always-on-top', (_event, pinned) => {
+    if (todoWin && !todoWin.isDestroyed()) {
+      todoWin.setAlwaysOnTop(Boolean(pinned), 'floating');
     }
-    todoWin = new BrowserWindow({
-      icon: path.join(__dirname, '../../assets/images/kiwi.png'),
-      width: 500,
-      height: 650,
-      title: 'Wiki Wiki 待辦事項',
-      show: false,
-      webPreferences: {
-        nodeIntegration: true,
-        contextIsolation: false
+  });
+
+  ipcMain.on('todo-set-mini-mode', (_event, isMini) => {
+    if (!todoWin || todoWin.isDestroyed()) return;
+    const mini = Boolean(isMini);
+    if (mini) {
+      const [w, h] = todoWin.getSize();
+      if (w >= 420 && h >= 480) {
+        todoNormalBounds = { width: w, height: h };
       }
-    });
-    todoWin.setMenu(null);
-    todoWin.loadFile(path.join(__dirname, '../views/todo/todo.html'));
-    todoWin.once('ready-to-show', () => todoWin.show());
-    todoWin.on('closed', () => { todoWin = null; });
+      todoWin.setMinimumSize(270, 300);
+      todoWin.setSize(320, 420, true);
+    } else {
+      todoWin.setMinimumSize(460, 540);
+      todoWin.setSize(
+        Math.max(460, todoNormalBounds.width || 540),
+        Math.max(540, todoNormalBounds.height || 680),
+        true
+      );
+    }
   });
 
   ipcMain.on('open-outfit', () => {
@@ -1009,6 +1096,86 @@ app.whenReady().then(() => {
       createLaserOverlayWindows();
     } else {
       closeLaserOverlayWindows();
+    }
+  });
+
+  // ── 🎾 追球小遊戲全螢幕透明彈射視窗 ──
+  let ballOverlayWin = null;
+
+  function closeBallOverlayWindow() {
+    if (ballOverlayWin && !ballOverlayWin.isDestroyed()) {
+      try { ballOverlayWin.close(); } catch (e) {}
+    }
+    ballOverlayWin = null;
+  }
+
+  function createBallOverlayWindow(spawn = {}) {
+    closeBallOverlayWindow();
+    const targetDisplay = (mainWindow && !mainWindow.isDestroyed())
+      ? screen.getDisplayMatching(mainWindow.getBounds())
+      : screen.getPrimaryDisplay();
+
+    const { x, y, width, height } = targetDisplay.bounds;
+    ballOverlayWin = new BrowserWindow({
+      icon: path.join(__dirname, '../../assets/images/kiwi.png'),
+      x,
+      y,
+      width,
+      height,
+      transparent: true,
+      frame: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      resizable: false,
+      hasShadow: false,
+      webPreferences: {
+        nodeIntegration: true,
+        contextIsolation: false
+      }
+    });
+
+    ballOverlayWin.setIgnoreMouseEvents(true, { forward: true });
+    ballOverlayWin.setAlwaysOnTop(true, 'screen-saver');
+    ballOverlayWin.loadFile(path.join(__dirname, '../views/main/ball_overlay.html'));
+    ballOverlayWin.webContents.once('did-finish-load', () => {
+      if (ballOverlayWin && !ballOverlayWin.isDestroyed()) {
+        ballOverlayWin.webContents.send('ball-overlay-init', {
+          displayX: x,
+          displayY: y,
+          screenX: spawn.screenX,
+          screenY: spawn.screenY
+        });
+      }
+    });
+    ballOverlayWin.on('closed', () => { ballOverlayWin = null; });
+  }
+
+  ipcMain.on('toggle-ball-overlay', (_event, enable, spawn) => {
+    if (enable) {
+      createBallOverlayWindow(spawn || {});
+    } else {
+      closeBallOverlayWindow();
+    }
+  });
+
+  ipcMain.on('ball-overlay-ignore-mouse', (_event, ignore) => {
+    if (!ballOverlayWin || ballOverlayWin.isDestroyed()) return;
+    if (ignore) {
+      ballOverlayWin.setIgnoreMouseEvents(true, { forward: true });
+    } else {
+      ballOverlayWin.setIgnoreMouseEvents(false);
+    }
+  });
+
+  ipcMain.on('ball-game-event', (_event, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('ball-game-event', payload);
+    }
+  });
+
+  ipcMain.on('ball-overlay-command', (_event, cmd) => {
+    if (ballOverlayWin && !ballOverlayWin.isDestroyed()) {
+      ballOverlayWin.webContents.send('ball-overlay-command', cmd);
     }
   });
 
@@ -1245,6 +1412,18 @@ app.whenReady().then(() => {
   ipcMain.on('alarm-enabled-notify', (event, alarm) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('alarm-enabled-notify', alarm);
+    }
+  });
+
+  ipcMain.on('todo-start-focus', (_event, payload = {}) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('todo-start-focus', payload);
+    }
+  });
+
+  ipcMain.on('todo-completed-reward', (_event, payload = {}) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('todo-completed-reward', payload);
     }
   });
 
