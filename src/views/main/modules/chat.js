@@ -3,6 +3,7 @@ const { renderMarkdown, escapeHtml } = require('../../../utils/markdown');
 const { recordUsage, getUsageSummary } = require('../../../utils/usage_tracker');
 const { getDialogue } = require('../../../utils/dialogues');
 const { buildScenarioPrompt } = require('../../../utils/scenarios');
+const { createChatInputHistory } = require('../../../utils/chat_input_history');
 
 let bubbleTimeout = null;
 let chatAutoHideTimer = null;
@@ -20,6 +21,7 @@ let lastRealReplyRaw = '';
 let lastReasoningTrajectory = null;
 let pendingMonologueContext = '';
 const MAX_HISTORY_MESSAGES = 20;
+const inputHistory = createChatInputHistory();
 
 function createSessionId(prefix = 'ctx') {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -33,6 +35,7 @@ function resetActiveSession() {
   lastRealReplyRaw = '';
   lastReasoningTrajectory = null;
   pendingMonologueContext = '';
+  inputHistory.clearContext();
 }
 
 function ensureActiveSessionId() {
@@ -640,6 +643,7 @@ function init({
   });
 
   chatInput.addEventListener('input', () => {
+    inputHistory.pushEdit(chatInput.value, chatInput.selectionStart, chatInput.selectionEnd);
     if (bubbleKind !== 'chat') return;
     scheduleChatAutoHide();
   });
@@ -906,8 +910,67 @@ function init({
     }
   });
 
-  // 監聽輸入框的 Enter 鍵事件，呼叫 Gemini
+  function applyInputSnapshot(snap) {
+    if (!snap) return;
+    chatInput.value = snap.value;
+    if (typeof chatInput.setSelectionRange === 'function') {
+      const start = Math.min(snap.selectionStart ?? snap.value.length, snap.value.length);
+      const end = Math.min(snap.selectionEnd ?? start, snap.value.length);
+      chatInput.setSelectionRange(start, end);
+    }
+    if (bubbleKind === 'chat') {
+      scheduleChatAutoHide();
+    }
+  }
+
+  // 監聽輸入框快捷鍵（Ctrl+Z / Ctrl+Shift+Z、上下鍵帶入同上下文歷史、Tab 補全、Enter 送出）
   chatInput.addEventListener('keydown', async (e) => {
+    if (e.isComposing) return;
+
+    const isMod = Boolean(e.ctrlKey || e.metaKey);
+    const keyLower = String(e.key || '').toLowerCase();
+
+    // Ctrl+Z 復原 / Ctrl+Shift+Z (或 Ctrl+Y) 重做
+    if (isMod && !e.altKey && keyLower === 'z') {
+      e.preventDefault();
+      const snap = e.shiftKey ? inputHistory.redo() : inputHistory.undo();
+      applyInputSnapshot(snap);
+      return;
+    }
+    if (isMod && !e.altKey && !e.shiftKey && keyLower === 'y') {
+      e.preventDefault();
+      applyInputSnapshot(inputHistory.redo());
+      return;
+    }
+
+    // 上鍵：在第一行時帶入同上下文前幾次送出的對話
+    if (e.key === 'ArrowUp' && !isMod && !e.altKey && !e.shiftKey) {
+      const caret = typeof chatInput.selectionStart === 'number' ? chatInput.selectionStart : 0;
+      const isOnFirstLine = !chatInput.value.slice(0, caret).includes('\n');
+      if (isOnFirstLine) {
+        const snap = inputHistory.navigateUp(chatInput.value);
+        if (snap) {
+          e.preventDefault();
+          applyInputSnapshot(snap);
+        }
+        return;
+      }
+    }
+
+    // 下鍵：瀏覽歷史時在最後一行切回較新對話或原本草稿
+    if (e.key === 'ArrowDown' && !isMod && !e.altKey && !e.shiftKey && inputHistory.isBrowsing()) {
+      const caretEnd = typeof chatInput.selectionEnd === 'number' ? chatInput.selectionEnd : chatInput.value.length;
+      const isOnLastLine = !chatInput.value.slice(caretEnd).includes('\n');
+      if (isOnLastLine) {
+        const snap = inputHistory.navigateDown();
+        if (snap) {
+          e.preventDefault();
+          applyInputSnapshot(snap);
+        }
+        return;
+      }
+    }
+
     if (e.key === 'Tab') {
       const text = chatInput.value;
       if (text.startsWith('/')) {
@@ -916,6 +979,7 @@ function init({
         const match = commands.find(c => c.startsWith(text));
         if (match) {
           chatInput.value = match + ' ';
+          inputHistory.pushEdit(chatInput.value, chatInput.value.length, chatInput.value.length);
         }
       }
       return;
@@ -993,6 +1057,7 @@ function init({
     if (!isOtherSlashCmd && timeoutMinsBeforeSend > 0 && lastInteractionTime > 0 && nowBeforeSend - lastInteractionTime > timeoutMinsBeforeSend * 60 * 1000) {
       resetActiveSession();
     }
+    inputHistory.recordSent(text);
 
     const turnCategory = isOtherSlashCmd ? 'command' : (canRouteHighTier ? 'pro' : 'ai');
     const turnSessionId = isOtherSlashCmd ? createSessionId('cmd') : ensureActiveSessionId();
