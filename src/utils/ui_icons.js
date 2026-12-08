@@ -122,8 +122,8 @@ const ICON_PATHS = {
   ].join(''),
 
   chat: [
-    '<path d="M5 6.5C5 5.1 6.1 4 7.5 4H16.5C17.9 4 19 5.1 19 6.5V13.5C19 14.9 17.9 16 16.5 16H10.2L6.2 19.2V16H7.5" fill="rgba(56, 189, 248, 0.16)" stroke="#0284c7" stroke-width="1.8" stroke-linejoin="round"/>',
-    '<circle cx="9.2" cy="10" r="1" fill="#0284c7"/><circle cx="12" cy="10" r="1" fill="#0284c7"/><circle cx="14.8" cy="10" r="1" fill="#0284c7"/>'
+    '<path d="M5 7C5 5.34 6.34 4 8 4H16C17.66 4 19 5.34 19 7V13C19 14.66 17.66 16 16 16H10.4L6.4 19.2V15.7C5.54 15.16 5 14.15 5 13V7Z" fill="rgba(56, 189, 248, 0.16)" stroke="#0284c7" stroke-width="1.8" stroke-linejoin="round"/>',
+    '<circle cx="9" cy="10" r="1.05" fill="#0284c7"/><circle cx="12" cy="10" r="1.05" fill="#0284c7"/><circle cx="15" cy="10" r="1.05" fill="#0284c7"/>'
   ].join(''),
 
   folder: [
