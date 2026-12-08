@@ -869,10 +869,19 @@ clipboardWatcher.init({
 // Update menus and interaction dependency injections
 const menus = require('./modules/menus');
 const interaction = require('./modules/interaction');
+const ballGameModule = require('./modules/ball_game');
 
 laser.init({
   ipcRenderer, kiwi, laserDot,
   customMenu, showTempBubble, getRealWindowPos, physics,
+  setCurrentAction: (action) => currentAction = action,
+  getCurrentAction: () => currentAction,
+  setWindowPos: (newX, newY) => { x = newX; y = newY; }
+});
+
+const ballGame = ballGameModule.init({
+  ipcRenderer, kiwi, petState, savePetState,
+  showTempBubble, getRealWindowPos, physics, laser,
   setCurrentAction: (action) => currentAction = action,
   getCurrentAction: () => currentAction,
   setWindowPos: (newX, newY) => { x = newX; y = newY; }
@@ -1014,6 +1023,9 @@ ipcRenderer.on('menu-action', (event, action) => {
     case 'pet': document.getElementById('menu-pet')?.click(); break;
     case 'sleep': document.getElementById('menu-sleep')?.click(); break;
     case 'laser': document.getElementById('menu-laser')?.click(); break;
+    case 'ball':
+      if (ballGame) ballGame.toggleBallGame();
+      break;
     case 'outfit': document.getElementById('menu-outfit')?.click(); break;
     case 'settings': document.getElementById('menu-settings')?.click(); break;
     case 'guide': ipcRenderer.send('open-guide', 'features'); break;

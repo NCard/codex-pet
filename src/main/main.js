@@ -1099,6 +1099,86 @@ app.whenReady().then(() => {
     }
   });
 
+  // ── 🎾 追球小遊戲全螢幕透明彈射視窗 ──
+  let ballOverlayWin = null;
+
+  function closeBallOverlayWindow() {
+    if (ballOverlayWin && !ballOverlayWin.isDestroyed()) {
+      try { ballOverlayWin.close(); } catch (e) {}
+    }
+    ballOverlayWin = null;
+  }
+
+  function createBallOverlayWindow(spawn = {}) {
+    closeBallOverlayWindow();
+    const targetDisplay = (mainWindow && !mainWindow.isDestroyed())
+      ? screen.getDisplayMatching(mainWindow.getBounds())
+      : screen.getPrimaryDisplay();
+
+    const { x, y, width, height } = targetDisplay.bounds;
+    ballOverlayWin = new BrowserWindow({
+      icon: path.join(__dirname, '../../assets/images/kiwi.png'),
+      x,
+      y,
+      width,
+      height,
+      transparent: true,
+      frame: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      resizable: false,
+      hasShadow: false,
+      webPreferences: {
+        nodeIntegration: true,
+        contextIsolation: false
+      }
+    });
+
+    ballOverlayWin.setIgnoreMouseEvents(true, { forward: true });
+    ballOverlayWin.setAlwaysOnTop(true, 'screen-saver');
+    ballOverlayWin.loadFile(path.join(__dirname, '../views/main/ball_overlay.html'));
+    ballOverlayWin.webContents.once('did-finish-load', () => {
+      if (ballOverlayWin && !ballOverlayWin.isDestroyed()) {
+        ballOverlayWin.webContents.send('ball-overlay-init', {
+          displayX: x,
+          displayY: y,
+          screenX: spawn.screenX,
+          screenY: spawn.screenY
+        });
+      }
+    });
+    ballOverlayWin.on('closed', () => { ballOverlayWin = null; });
+  }
+
+  ipcMain.on('toggle-ball-overlay', (_event, enable, spawn) => {
+    if (enable) {
+      createBallOverlayWindow(spawn || {});
+    } else {
+      closeBallOverlayWindow();
+    }
+  });
+
+  ipcMain.on('ball-overlay-ignore-mouse', (_event, ignore) => {
+    if (!ballOverlayWin || ballOverlayWin.isDestroyed()) return;
+    if (ignore) {
+      ballOverlayWin.setIgnoreMouseEvents(true, { forward: true });
+    } else {
+      ballOverlayWin.setIgnoreMouseEvents(false);
+    }
+  });
+
+  ipcMain.on('ball-game-event', (_event, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('ball-game-event', payload);
+    }
+  });
+
+  ipcMain.on('ball-overlay-command', (_event, cmd) => {
+    if (ballOverlayWin && !ballOverlayWin.isDestroyed()) {
+      ballOverlayWin.webContents.send('ball-overlay-command', cmd);
+    }
+  });
+
   // 動態監聽螢幕插拔與解析度改變，自動重構多螢幕 Overlay 視窗
   screen.on('display-added', () => {
     if (laserOverlayWindows.length > 0) createLaserOverlayWindows();

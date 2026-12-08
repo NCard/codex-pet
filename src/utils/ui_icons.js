@@ -303,6 +303,11 @@ const ICON_PATHS = {
 
   hud_sp: [
     '<path d="M13.2 3.2L6.2 13H11.8L10.6 20.8L17.8 11H12.2L13.2 3.2Z" fill="rgba(250, 204, 21, 0.35)" stroke="#fde047" stroke-width="1.8" stroke-linejoin="round"/>'
+  ].join(''),
+
+  ball: [
+    '<circle cx="12" cy="12" r="8" fill="rgba(132, 204, 22, 0.25)" stroke="#65a30d" stroke-width="1.8"/>',
+    '<path d="M5.4 9.2C8.5 7.2 15.5 7.2 18.6 9.2M5.4 14.8C8.5 16.8 15.5 16.8 18.6 14.8" stroke="#84cc16" stroke-width="1.6" stroke-linecap="round"/>'
   ].join('')
 };
 
