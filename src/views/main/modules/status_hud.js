@@ -79,8 +79,17 @@ function init({ hudEl, todoBadgeEl, getPetState, getCpuUsage, onOpenTodo }) {
     const stats = getTodoStats(todos, formatLocalDate());
 
     todoBadgeEl.classList.remove('is-clear', 'is-active', 'is-today', 'is-overdue');
-    let label = '待辦';
-    let title = '點擊開啟待辦事項 (Alt+T)';
+    if (stats.active === 0) {
+      todoBadgeEl.classList.add('is-clear');
+      todoBadgeEl.style.display = 'none';
+      if (todoBadgeText) todoBadgeText.textContent = '待辦';
+      todoBadgeEl.title = '點擊開啟待辦事項 (Alt+T)';
+      return;
+    }
+
+    todoBadgeEl.style.display = 'inline-flex';
+    let label = `待辦 ${stats.active}`;
+    let title = `目前有 ${stats.active} 項進行中待辦，點擊開啟 (Alt+T)`;
 
     if (stats.overdue > 0) {
       todoBadgeEl.classList.add('is-overdue');
@@ -90,12 +99,8 @@ function init({ hudEl, todoBadgeEl, getPetState, getCpuUsage, onOpenTodo }) {
       todoBadgeEl.classList.add('is-today');
       label = `今日 ${stats.today} · ${stats.active}`;
       title = `今天有 ${stats.today} 項到期（共 ${stats.active} 項進行中），點擊開啟 (Alt+T)`;
-    } else if (stats.active > 0) {
-      todoBadgeEl.classList.add('is-active');
-      label = `待辦 ${stats.active}`;
-      title = `目前有 ${stats.active} 項進行中待辦，點擊開啟 (Alt+T)`;
     } else {
-      todoBadgeEl.classList.add('is-clear');
+      todoBadgeEl.classList.add('is-active');
     }
 
     if (todoBadgeText) {

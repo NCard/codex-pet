@@ -216,10 +216,11 @@ describe('Pet RPG Status HUD Unit Tests (HP / MP / SP)', () => {
     });
 
     expect(todoBadgeEl.classList.contains('is-clear')).toBe(true);
-    expect(todoBadgeEl.querySelector('#pet-todo-badge-text').textContent).toBe('待辦');
+    expect(todoBadgeEl.style.display).toBe('none');
 
     state.todos = [{ id: '1', text: '一般待辦', done: false, dueDate: tomorrow }];
     badgeHud.update();
+    expect(todoBadgeEl.style.display).toBe('inline-flex');
     expect(todoBadgeEl.classList.contains('is-active')).toBe(true);
     expect(todoBadgeEl.querySelector('#pet-todo-badge-text').textContent).toBe('待辦 1');
 
