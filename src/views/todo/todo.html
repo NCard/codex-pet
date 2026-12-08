@@ -9,15 +9,159 @@
 </head>
 <body>
   <div class="header">
-    <div style="display: flex; justify-content: space-between; align-items: center;">
-      <h1 style="margin: 0;"><i class="theme-icon icon-todo"></i> 待辦事項小秘書</h1>
-      <button id="btn-open-add" class="add-header-btn"><i class="theme-icon icon-add"></i> 新增</button>
+    <div class="header-top-row">
+      <div class="header-title-wrap">
+        <span class="header-icon" data-ui-icon="todo" data-ui-size="22"></span>
+        <div>
+          <h1>待辦事項小秘書</h1>
+          <p>快速記錄、拆解子任務，還能一鍵請 Wiki Wiki 陪你專注！</p>
+        </div>
+      </div>
+      <button id="btn-clear-done" class="btn-clear-done" type="button" title="一鍵清除所有已完成待辦" style="display: none;">
+        <span data-ui-icon="clear" data-ui-size="14"></span>
+        <span>清除已完成</span>
+      </button>
     </div>
-    <p style="margin-top: 4px;">記下該做的事，還能串聯提醒喔！</p>
+
+    <div id="todo-stats-bar" class="stats-bar">
+      <div class="stats-chips">
+        <span class="stat-chip">進行中 <strong id="stat-active">0</strong></span>
+        <span class="stat-chip stat-today" id="stat-today-chip" style="display: none;">今日 <strong id="stat-today">0</strong></span>
+        <span class="stat-chip stat-overdue" id="stat-overdue-chip" style="display: none;">逾期 <strong id="stat-overdue">0</strong></span>
+        <span class="stat-chip stat-percent">完成率 <strong id="stat-percent">0%</strong></span>
+      </div>
+      <div class="progress-track" aria-label="完成進度">
+        <div id="todo-progress-fill" class="progress-fill" style="width: 0%;"></div>
+      </div>
+    </div>
   </div>
+
+  <!-- 常駐頂部快速新增列 -->
+  <section class="quick-add-card" aria-label="快速新增待辦">
+    <div class="quick-add-main">
+      <input
+        id="quick-todo-input"
+        type="text"
+        class="quick-todo-input"
+        placeholder="輸入待辦事項後按 Enter 立即新增..."
+        autocomplete="off"
+      />
+      <button id="btn-toggle-advanced" class="btn-icon-soft" type="button" title="展開進階選項（標籤、截止日、備註、子任務、提醒）" aria-expanded="false">
+        <span data-ui-icon="calendar" data-ui-size="15"></span>
+      </button>
+      <button id="btn-quick-add" class="add-header-btn" type="button">
+        <span data-ui-icon="plus" data-ui-size="15"></span>
+        <span>新增</span>
+      </button>
+    </div>
+
+    <div class="quick-meta-strip">
+      <div class="priority-pills" role="group" aria-label="優先度">
+        <button type="button" class="pill-btn prio-high" data-quick-priority="high">高</button>
+        <button type="button" class="pill-btn prio-medium active" data-quick-priority="medium">中</button>
+        <button type="button" class="pill-btn prio-low" data-quick-priority="low">低</button>
+      </div>
+      <div class="quick-due-pills" role="group" aria-label="快速截止日">
+        <button type="button" class="pill-btn" data-quick-due="today">今天</button>
+        <button type="button" class="pill-btn" data-quick-due="tomorrow">明天</button>
+        <button type="button" class="pill-btn" data-quick-due="week">本週</button>
+        <button type="button" class="pill-btn active" data-quick-due="">無期限</button>
+      </div>
+    </div>
+
+    <div id="quick-advanced-panel" class="quick-advanced-panel" style="display: none;">
+      <div class="adv-row">
+        <label class="adv-label">
+          <span data-ui-icon="calendar" data-ui-size="13"></span> 截止日
+          <input id="quick-due-input" type="date" class="adv-input" />
+        </label>
+        <label class="adv-label">
+          <span data-ui-icon="tag" data-ui-size="13"></span> 標籤
+          <input id="quick-tag-input" type="text" class="adv-input" list="todo-tag-datalist" placeholder="工作 / 個人 / 自訂..." maxlength="16" />
+        </label>
+      </div>
+      <div class="adv-row">
+        <label class="adv-label full">
+          <span data-ui-icon="note" data-ui-size="13"></span> 備註
+          <textarea id="quick-note-input" rows="2" class="adv-textarea" placeholder="補充細節、連結或步驟說明..."></textarea>
+        </label>
+      </div>
+      <div class="adv-row">
+        <label class="adv-label full">
+          <span data-ui-icon="subtask" data-ui-size="13"></span> 初始子任務（每行一項）
+          <textarea id="quick-subtasks-input" rows="2" class="adv-textarea" placeholder="例如：&#10;整理需求清單&#10;發送確認信"></textarea>
+        </label>
+      </div>
+      <div class="adv-alarm-box">
+        <label class="adv-checkbox-label">
+          <input type="checkbox" id="quick-enable-alarm" />
+          <span data-ui-icon="alarm" data-ui-size="14"></span>
+          <span>同時建立串聯鬧鐘提醒</span>
+        </label>
+        <div id="quick-alarm-settings" class="adv-alarm-settings" style="display: none;">
+          <div class="inline-form-row">
+            <input type="time" id="quick-alarm-time" class="adv-input" value="18:00" />
+            <select id="quick-alarm-repeat" class="adv-input">
+              <option value="once">單次提醒（選日期）</option>
+              <option value="daily">每天重複</option>
+              <option value="weekdays">週一至週五</option>
+              <option value="weekly">自訂星期</option>
+            </select>
+          </div>
+          <div id="quick-alarm-days" class="days-selector" style="display: none;">
+            <label class="day-chip"><input type="checkbox" value="1"><span>一</span></label>
+            <label class="day-chip"><input type="checkbox" value="2"><span>二</span></label>
+            <label class="day-chip"><input type="checkbox" value="3"><span>三</span></label>
+            <label class="day-chip"><input type="checkbox" value="4"><span>四</span></label>
+            <label class="day-chip"><input type="checkbox" value="5"><span>五</span></label>
+            <label class="day-chip"><input type="checkbox" value="6"><span>六</span></label>
+            <label class="day-chip"><input type="checkbox" value="0"><span>日</span></label>
+          </div>
+          <div id="quick-alarm-calendar"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <datalist id="todo-tag-datalist"></datalist>
+
+  <!-- 篩選、搜尋與排序工具列 -->
+  <section class="todo-toolbar" aria-label="待辦篩選與搜尋">
+    <div class="filter-tabs" role="tablist">
+      <button type="button" class="filter-tab active" data-tab="all" role="tab">全部 <span class="tab-count" id="tab-count-all">0</span></button>
+      <button type="button" class="filter-tab" data-tab="active" role="tab">進行中 <span class="tab-count" id="tab-count-active">0</span></button>
+      <button type="button" class="filter-tab" data-tab="today" role="tab">今日到期 <span class="tab-count" id="tab-count-today">0</span></button>
+      <button type="button" class="filter-tab" data-tab="done" role="tab">已完成 <span class="tab-count" id="tab-count-done">0</span></button>
+    </div>
+
+    <div class="toolbar-controls">
+      <div class="search-box">
+        <span class="search-icon" data-ui-icon="search" data-ui-size="14"></span>
+        <input id="todo-search-input" type="text" placeholder="搜尋待辦、標籤、備註..." autocomplete="off" />
+        <button id="btn-clear-search" type="button" class="btn-clear-search" title="清除搜尋" style="display: none;">×</button>
+      </div>
+      <select id="todo-tag-filter" class="toolbar-select" title="依標籤篩選">
+        <option value="">全部標籤</option>
+      </select>
+      <select id="todo-sort-select" class="toolbar-select" title="排序方式">
+        <option value="smart">智慧排序</option>
+        <option value="due">截止日優先</option>
+        <option value="manual">手動拖曳</option>
+      </select>
+    </div>
+  </section>
 
   <div id="todo-list">
     <!-- Todos will be generated here -->
+  </div>
+
+  <!-- 5 秒刪除復原 Toast -->
+  <div id="undo-toast" class="undo-toast" role="status" aria-live="polite" style="display: none;">
+    <span id="undo-toast-text" class="undo-toast-text">已刪除待辦</span>
+    <button id="btn-undo-delete" class="btn-undo-delete" type="button">
+      <span data-ui-icon="undo" data-ui-size="14"></span>
+      <span>復原</span>
+    </button>
   </div>
 
   <!-- 底部精緻草地花邊裝飾 -->

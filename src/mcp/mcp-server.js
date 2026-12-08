@@ -20,6 +20,13 @@ const server = new Server(
 // Helper functions for reading/writing states
 const { petStatePath, alarmsPath } = require('../utils/paths');
 const { applyOutfitSelection } = require('../utils/outfits_catalog');
+const {
+  normalizeTodo,
+  normalizePriority,
+  normalizeDueDate,
+  normalizeSubtasks,
+  getSubtaskProgress
+} = require('../utils/todo_store');
 
 function getPetState() {
   if (fs.existsSync(petStatePath)) {
@@ -53,19 +60,29 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
     tools: [
       {
         name: "add_todo",
-        description: "新增一個待辦事項",
+        description: "新增一個待辦事項（支援優先度、截止日、分類標籤、備註、置頂與子任務）",
         inputSchema: {
           type: "object",
           properties: {
             text: { type: "string", description: "待辦事項的內容，例如 '買晚餐'" },
-            reminderTime: { type: "string", description: "提醒時間，格式為 HH:MM，例如 '18:30'。如果不需提醒則留空。" }
+            reminderTime: { type: "string", description: "提醒時間，格式為 HH:MM，例如 '18:30'。如果不需提醒則留空。" },
+            priority: { type: "string", enum: ["high", "medium", "low"], description: "優先度：high(高) / medium(中，預設) / low(低)" },
+            dueDate: { type: "string", description: "截止日期，格式為 YYYY-MM-DD（選填）" },
+            tag: { type: "string", description: "分類標籤，例如 '工作'、'個人'、'學習'、'生活' 或自訂標籤（選填）" },
+            note: { type: "string", description: "補充備註說明（選填）" },
+            pinned: { type: "boolean", description: "是否置頂顯示（選填）" },
+            subtasks: {
+              type: "array",
+              description: "子任務清單（字串陣列或 { text, done } 物件陣列，選填）",
+              items: { type: "string" }
+            }
           },
           required: ["text"],
         },
       },
       {
         name: "update_todo",
-        description: "修改現有的待辦事項內容、提醒時間或完成狀態（請先呼叫 get_alarms_and_todos 取得 id）",
+        description: "修改現有的待辦事項內容、優先度、截止日、標籤、備註、置頂、子任務、提醒時間或完成狀態（請先呼叫 get_alarms_and_todos 取得 id）",
         inputSchema: {
           type: "object",
           properties: {
@@ -73,7 +90,17 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             matchText: { type: "string", description: "若未提供 id，可用原待辦關鍵字進行比對" },
             text: { type: "string", description: "新的待辦事項內容（選填）" },
             done: { type: "boolean", description: "是否已完成（選填，true=已完成 / false=未完成）" },
-            reminderTime: { type: "string", description: "新的提醒時間 HH:MM，傳空字串 '' 可取消提醒（選填）" }
+            reminderTime: { type: "string", description: "新的提醒時間 HH:MM，傳空字串 '' 可取消提醒（選填）" },
+            priority: { type: "string", enum: ["high", "medium", "low"], description: "新的優先度（選填）" },
+            dueDate: { type: "string", description: "新的截止日期 YYYY-MM-DD，傳空字串 '' 可清除（選填）" },
+            tag: { type: "string", description: "新的分類標籤，傳空字串 '' 可清除（選填）" },
+            note: { type: "string", description: "新的備註內容（選填）" },
+            pinned: { type: "boolean", description: "是否置頂（選填）" },
+            subtasks: {
+              type: "array",
+              description: "取代整個子任務清單（字串陣列或 { text, done } 物件陣列，選填）",
+              items: { type: "string" }
+            }
           }
         },
       },
@@ -208,17 +235,31 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   if (name === "add_todo") {
     const state = getPetState();
     if (!Array.isArray(state.todos)) state.todos = [];
-    const newTodo = {
+    const newTodo = normalizeTodo({
       id: Date.now().toString(),
       text: args.text,
       done: false,
       reminderTime: args.reminderTime || '',
-      snoozeInterval: 5
-    };
+      snoozeInterval: 5,
+      priority: args.priority,
+      dueDate: args.dueDate,
+      tag: args.tag,
+      note: args.note,
+      pinned: Boolean(args.pinned),
+      subtasks: args.subtasks,
+      order: state.todos.length
+    }, state.todos.length);
     state.todos.push(newTodo);
     savePetState(state);
+    const meta = [
+      `優先度: ${newTodo.priority}`,
+      newTodo.dueDate ? `截止日: ${newTodo.dueDate}` : '',
+      newTodo.tag ? `標籤: #${newTodo.tag}` : '',
+      newTodo.pinned ? '置頂' : '',
+      newTodo.subtasks.length ? `子任務: ${newTodo.subtasks.length} 項` : ''
+    ].filter(Boolean).join(', ');
     return {
-      content: [{ type: "text", text: `成功新增待辦事項 [id: ${newTodo.id}]: ${args.text}` }]
+      content: [{ type: "text", text: `成功新增待辦事項 [id: ${newTodo.id}]: ${newTodo.text} (${meta})` }]
     };
   }
 
@@ -237,13 +278,31 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (idx === -1) {
       return { content: [{ type: "text", text: "找不到符合條件的待辦事項，請先呼叫 get_alarms_and_todos 確認 id。" }] };
     }
-    const todo = state.todos[idx];
+    const todo = normalizeTodo(state.todos[idx], idx);
     if (typeof args.text === 'string' && args.text.trim()) todo.text = args.text.trim();
-    if (typeof args.done === 'boolean') todo.done = args.done;
+    if (typeof args.done === 'boolean') {
+      todo.done = args.done;
+      todo.completedAt = args.done ? Date.now() : null;
+    }
     if (typeof args.reminderTime === 'string') todo.reminderTime = args.reminderTime.trim();
+    if (typeof args.priority === 'string') todo.priority = normalizePriority(args.priority);
+    if (typeof args.dueDate === 'string') todo.dueDate = normalizeDueDate(args.dueDate);
+    if (typeof args.tag === 'string') todo.tag = args.tag.trim();
+    if (typeof args.note === 'string') todo.note = args.note.trim();
+    if (typeof args.pinned === 'boolean') todo.pinned = args.pinned;
+    if (Array.isArray(args.subtasks)) todo.subtasks = normalizeSubtasks(args.subtasks);
+    state.todos[idx] = todo;
     savePetState(state);
+    const details = [
+      `完成狀態: ${todo.done}`,
+      `優先度: ${todo.priority}`,
+      todo.dueDate ? `截止日: ${todo.dueDate}` : '',
+      todo.tag ? `標籤: #${todo.tag}` : '',
+      todo.pinned ? '置頂' : '',
+      todo.reminderTime ? `提醒時間: ${todo.reminderTime}` : ''
+    ].filter(Boolean).join(', ');
     return {
-      content: [{ type: "text", text: `成功更新待辦事項 [id: ${todo.id}]: ${todo.text} (完成狀態: ${todo.done}${todo.reminderTime ? ', 提醒時間: ' + todo.reminderTime : ''})` }]
+      content: [{ type: "text", text: `成功更新待辦事項 [id: ${todo.id}]: ${todo.text} (${details})` }]
     };
   }
 
@@ -389,7 +448,21 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (!state.todos || state.todos.length === 0) {
       resultText += "目前沒有任何待辦事項。";
     } else {
-      const todosText = state.todos.map(t => `- [id: ${t.id}] ${t.text} (完成狀態: ${t.done}${t.reminderTime ? ', 提醒時間: ' + t.reminderTime : ''})`).join('\n');
+      const todosText = state.todos.map((raw, idx) => {
+        const t = normalizeTodo(raw, idx);
+        const sub = getSubtaskProgress(t);
+        const parts = [
+          `完成狀態: ${t.done}`,
+          `優先度: ${t.priority}`,
+          t.dueDate ? `截止日: ${t.dueDate}` : '',
+          t.tag ? `標籤: #${t.tag}` : '',
+          t.pinned ? '置頂' : '',
+          sub.total > 0 ? `子任務: ${sub.done}/${sub.total}` : '',
+          t.note ? `備註: ${t.note}` : '',
+          t.reminderTime ? `提醒時間: ${t.reminderTime}` : ''
+        ].filter(Boolean).join(', ');
+        return `- [id: ${t.id}] ${t.text} (${parts})`;
+      }).join('\n');
       resultText += `目前的待辦事項有：\n${todosText}`;
     }
     

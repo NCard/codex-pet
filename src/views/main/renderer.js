@@ -276,6 +276,35 @@ ipcRenderer.on('play-action', (event, action) => {
   }
 });
 
+ipcRenderer.on('todo-start-focus', (_event, payload = {}) => {
+  const mins = Number(payload.durationMins) > 0 ? Math.round(Number(payload.durationMins)) : 25;
+  const rawText = String(payload.text || '').trim();
+  const shortText = rawText.length > 18 ? `${rawText.slice(0, 18)}…` : rawText;
+  if (companionModeController && typeof companionModeController.setMode === 'function') {
+    companionModeController.setMode('focus', { durationMins: mins, silent: true });
+  }
+  const msg = shortText
+    ? `🎯 開始專注「${shortText}」（${mins} 分鐘）！我會安靜陪你加油，時間到再叫你喔～⏳`
+    : `🎯 開始 ${mins} 分鐘專注模式！我會乖乖在旁邊陪你～⏳`;
+  showTempBubble(msg, 5000);
+});
+
+ipcRenderer.on('todo-completed-reward', (_event, payload = {}) => {
+  const rawText = String(payload.text || '').trim();
+  const shortText = rawText.length > 18 ? `${rawText.slice(0, 18)}…` : rawText;
+  const prevMood = typeof petState.mood === 'number' ? petState.mood : 100;
+  petState.mood = Math.min(100, prevMood + 2);
+  savePetState();
+  if (kiwi) {
+    kiwi.classList.add('jumping');
+    setTimeout(() => { kiwi.classList.remove('jumping'); }, 520);
+  }
+  const msg = shortText
+    ? `🎉 完成「${shortText}」太棒了！心情 +2 🥝✨`
+    : '🎉 又完成一項待辦了！你好棒，心情 +2 🥝✨';
+  showTempBubble(msg, 4200);
+});
+
 
 
 

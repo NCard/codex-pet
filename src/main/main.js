@@ -888,8 +888,10 @@ app.whenReady().then(() => {
     }
     todoWin = new BrowserWindow({
       icon: path.join(__dirname, '../../assets/images/kiwi.png'),
-      width: 500,
-      height: 650,
+      width: 540,
+      height: 680,
+      minWidth: 460,
+      minHeight: 540,
       title: 'Wiki Wiki 待辦事項',
       show: false,
       webPreferences: {
@@ -1245,6 +1247,18 @@ app.whenReady().then(() => {
   ipcMain.on('alarm-enabled-notify', (event, alarm) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('alarm-enabled-notify', alarm);
+    }
+  });
+
+  ipcMain.on('todo-start-focus', (_event, payload = {}) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('todo-start-focus', payload);
+    }
+  });
+
+  ipcMain.on('todo-completed-reward', (_event, payload = {}) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('todo-completed-reward', payload);
     }
   });
 
