@@ -537,24 +537,84 @@ setTimeout(() => {
 }, 100);
 
 
-// 滑鼠穿透判定邏輯 (優化：快取狀態避免重複 IPC 造成拖曳抖動與延遲)
+// 滑鼠穿透判定邏輯 (優化：進入互動區立即關閉穿透；離開時加入 80ms 防抖避免跨越邊框／間隙時 Windows 游標閃爍)
 let lastIgnoreState = null;
+let ignoreMouseTimer = null;
+
+const INTERACTIVE_MOUSE_SELECTOR = [
+  '.chat-bubble',
+  '#chat-resize-handle',
+  '.chat-resize-handle',
+  '.chat-top-hints',
+  '#chat-esc-hint',
+  '#chat-input',
+  '#chat-attachments-bar',
+  '.chat-attachment-remove',
+  '#chat-mode-bar',
+  '#chat-pro-toggle',
+  '.chat-pro-toggle',
+  '#chat-workdir-wrap',
+  '#chat-workdir-btn',
+  '#chat-workdir-popover',
+  '.chat-workdir-item',
+  '#custom-menu',
+  '#kiwi-sprite-wrapper',
+  '#kiwi-bed',
+  '#chat-close',
+  '#chat-expand-btn',
+  '.chat-action-btn',
+  '#clipboard-badge',
+  '.clipboard-badge',
+  '#monologue-bubble',
+  '.monologue-bubble',
+  '#agent-hub-badge',
+  '.agent-hub-badge',
+  '#agent-hub-drawer',
+  '.agent-hub-drawer',
+  '#agent-hub-compact-wrap',
+  '.agent-hub-compact-wrap',
+  '#agent-hub-compact-pill',
+  '.agent-hub-compact-pill',
+  '#pet-todo-badge',
+  '.pet-todo-badge'
+].join(', ');
+
+function applyIgnoreMouseState(ignore) {
+  if (lastIgnoreState === ignore) return;
+  lastIgnoreState = ignore;
+  if (ignore) {
+    ipcRenderer.send('set-ignore-mouse-events', true, { forward: true });
+  } else {
+    ipcRenderer.send('set-ignore-mouse-events', false);
+  }
+}
 
 window.addEventListener('mousemove', (event) => {
-  if (physics.getIsDragging() || outfit.getIsDraggingOutfit() || isDraggingBed) {
-    if (lastIgnoreState !== false) {
-      lastIgnoreState = false;
-      ipcRenderer.send('set-ignore-mouse-events', false);
+  if (physics.getIsDragging() || outfit.getIsDraggingOutfit() || isDraggingBed || isResizingChat) {
+    if (ignoreMouseTimer) {
+      clearTimeout(ignoreMouseTimer);
+      ignoreMouseTimer = null;
     }
+    applyIgnoreMouseState(false);
     return;
   }
 
-  const isInteractive = !!event.target.closest('.chat-bubble, #chat-input, #chat-attachments-bar, .chat-attachment-remove, #chat-mode-bar, #chat-pro-toggle, .chat-pro-toggle, #chat-workdir-wrap, #chat-workdir-btn, #chat-workdir-popover, .chat-workdir-item, #custom-menu, #kiwi-sprite-wrapper, #kiwi-bed, #chat-close, #chat-expand-btn, .chat-action-btn, #clipboard-badge, .clipboard-badge, #monologue-bubble, .monologue-bubble, #agent-hub-badge, .agent-hub-badge, #agent-hub-drawer, .agent-hub-drawer, #agent-hub-compact-wrap, .agent-hub-compact-wrap, #agent-hub-compact-pill, .agent-hub-compact-pill, #pet-todo-badge, .pet-todo-badge');
-  const ignore = !isInteractive;
+  const targetEl = event.target && typeof event.target.closest === 'function'
+    ? event.target
+    : event.target?.parentElement;
+  const isInteractive = Boolean(targetEl && targetEl.closest(INTERACTIVE_MOUSE_SELECTOR));
 
-  if (lastIgnoreState !== ignore) {
-    lastIgnoreState = ignore;
-    ipcRenderer.send('set-ignore-mouse-events', ignore, { forward: true });
+  if (isInteractive) {
+    if (ignoreMouseTimer) {
+      clearTimeout(ignoreMouseTimer);
+      ignoreMouseTimer = null;
+    }
+    applyIgnoreMouseState(false);
+  } else if (lastIgnoreState !== true && !ignoreMouseTimer) {
+    ignoreMouseTimer = setTimeout(() => {
+      ignoreMouseTimer = null;
+      applyIgnoreMouseState(true);
+    }, 80);
   }
 });
 

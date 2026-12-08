@@ -308,9 +308,13 @@ ipcMain.on('set-ignore-mouse-events', (event, ignore, options) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win) {
     const safeIgnore = Boolean(ignore);
-    const safeOptions = (options && typeof options === 'object' && !Array.isArray(options)) ? options : { forward: true };
     try {
-      win.setIgnoreMouseEvents(safeIgnore, safeOptions);
+      if (safeIgnore) {
+        const safeOptions = (options && typeof options === 'object' && !Array.isArray(options)) ? options : { forward: true };
+        win.setIgnoreMouseEvents(true, safeOptions);
+      } else {
+        win.setIgnoreMouseEvents(false);
+      }
     } catch (e) {
       console.error('Error setting ignore mouse events:', e);
     }
