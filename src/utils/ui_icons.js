@@ -290,6 +290,19 @@ const ICON_PATHS = {
   check: [
     '<circle cx="12" cy="12" r="8" fill="rgba(16, 185, 129, 0.18)" stroke="#059669" stroke-width="1.7"/>',
     '<path d="M8.4 12.2L10.8 14.6L15.8 9.6" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  // ── 桌寵狀態條 (HP / MP / SP) 精緻迷你圖示 ──
+  hud_hp: [
+    '<path d="M12 20C12 20 4.6 15.2 4.6 9.6C4.6 7.1 6.5 5.2 8.9 5.2C10.3 5.2 11.4 5.9 12 7C12.6 5.9 13.7 5.2 15.1 5.2C17.5 5.2 19.4 7.1 19.4 9.6C19.4 15.2 12 20 12 20Z" fill="rgba(74, 222, 128, 0.35)" stroke="#86efac" stroke-width="1.9" stroke-linejoin="round"/>'
+  ].join(''),
+
+  hud_mp: [
+    '<path d="M12 3.4L14.2 9.4L20.2 11.6L14.2 13.8L12 19.8L9.8 13.8L3.8 11.6L9.8 9.4L12 3.4Z" fill="rgba(56, 189, 248, 0.35)" stroke="#7dd3fc" stroke-width="1.8" stroke-linejoin="round"/>'
+  ].join(''),
+
+  hud_sp: [
+    '<path d="M13.2 3.2L6.2 13H11.8L10.6 20.8L17.8 11H12.2L13.2 3.2Z" fill="rgba(250, 204, 21, 0.35)" stroke="#fde047" stroke-width="1.8" stroke-linejoin="round"/>'
   ].join('')
 };
 
