@@ -12,6 +12,9 @@ const {
   getDateStrFromItem,
   CATEGORY_META
 } = require('../../utils/history_grouping');
+const { getUiIconSvg, hydrateUiIcons } = require('../../utils/ui_icons');
+
+hydrateUiIcons(document);
 
 const lightboxEl = document.getElementById('img-lightbox');
 const lightboxImg = document.getElementById('img-lightbox-img');
@@ -161,17 +164,23 @@ function updateScrollBottomBtnVisibility() {
   scrollBottomBtn.classList.toggle('visible', !isAtBottom);
 }
 
+function getCategoryIconKey(category) {
+  if (category === 'pro') return 'ai';
+  if (category === 'non_ai') return 'hud_sp';
+  return 'chat';
+}
+
 function getRoleBadgeHtml(item) {
   if (item.role !== 'kiwi') return '';
   const cat = item.resolvedCategory || 'ai';
   if (cat === 'pro') {
-    const label = item.agentName ? `✨ ${item.agentName}` : '✨ 深度思考';
-    return `<span class="role-badge badge-pro">${escapeHtml(label)}</span>`;
+    const label = item.agentName ? item.agentName : '深度思考';
+    return `<span class="role-badge badge-pro">${getUiIconSvg('ai', { size: 11 })} ${escapeHtml(label)}</span>`;
   }
   if (cat === 'non_ai') {
-    return '<span class="role-badge badge-non_ai">⚡ 指令</span>';
+    return `<span class="role-badge badge-non_ai">${getUiIconSvg('hud_sp', { size: 11 })} 指令</span>`;
   }
-  return '<span class="role-badge">🤖 AI</span>';
+  return `<span class="role-badge">${getUiIconSvg('chat', { size: 11 })} AI</span>`;
 }
 
 function renderHistoryImagesHtml(images) {
@@ -192,21 +201,21 @@ function renderMessageList(messages, keyword) {
   historyContainer.innerHTML = '';
 
   if (!messages || messages.length === 0) {
-    historyContainer.innerHTML = '<div style="text-align: center; color: #888; padding: 36px 0; font-size: 14px;">目前這個分類還沒有符合條件的對話紀錄 🔍</div>';
+    historyContainer.innerHTML = `<div class="empty-state-box">${getUiIconSvg('search', { size: 28 })}<span>目前這個分類還沒有符合條件的對話紀錄</span></div>`;
     if (floatingDatePill) floatingDatePill.classList.remove('visible');
     updateScrollBottomBtnVisibility();
     return;
   }
 
   let lastDateStr = '';
-  messages.forEach((item) => {
+  messages.forEach((item, msgIdx) => {
     const currentDateStr = item.dateStr || getDateStrFromItem(item);
     if (currentDateStr && currentDateStr !== lastDateStr) {
       lastDateStr = currentDateStr;
       const dateDivider = document.createElement('div');
       dateDivider.className = 'date-divider';
       dateDivider.dataset.dateText = formatDateHeader(item.timestamp);
-      dateDivider.innerHTML = `<span>📅 ${formatDateHeader(item.timestamp)}</span>`;
+      dateDivider.innerHTML = `<span>${getUiIconSvg('calendar', { size: 12 })} ${formatDateHeader(item.timestamp)}</span>`;
       historyContainer.appendChild(dateDivider);
     }
 
@@ -216,7 +225,7 @@ function renderMessageList(messages, keyword) {
     const isKiwi = item.role === 'kiwi';
     const avatarHtml = isKiwi
       ? '<div class="avatar kiwi-avatar"><img src="../../../assets/images/kiwi.png" alt="Kiwi"/></div>'
-      : '<div class="avatar user-avatar"><div class="user-icon-inner">👤</div></div>';
+      : '<div class="avatar user-avatar">你</div>';
 
     const formattedContent = formatMessageContent(item.message, keyword);
     const imagesHtml = renderHistoryImagesHtml(item.images);
@@ -229,9 +238,10 @@ function renderMessageList(messages, keyword) {
         <div class="msg-header">
           <span class="msg-sender ${item.role}-sender">${isKiwi ? 'Wiki Wiki' : '你'}</span>
           ${badgeHtml}
+          <button type="button" class="msg-copy-btn" data-msg-idx="${msgIdx}" title="複製這則訊息">${getUiIconSvg('copy', { size: 12 })}</button>
         </div>
         <div class="msg-content">${formattedContent}${imagesHtml}</div>
-        <div class="timestamp"><span class="clock-icon">🕒</span> ${escapeHtml(fullTimeStr)}</div>
+        <div class="timestamp">${escapeHtml(fullTimeStr)}</div>
       </div>
     `;
     historyContainer.appendChild(chatRow);
@@ -260,7 +270,7 @@ function renderSessionSidebar(filteredSessions) {
     btn.className = `session-card${viewMode === 'session' && session.id === selectedSessionId ? ' active' : ''}`;
     btn.innerHTML = `
       <div class="session-card-top">
-        <span class="session-cat-tag cat-${session.category}">${session.categoryIcon} ${escapeHtml(session.categoryShortLabel)}</span>
+        <span class="session-cat-tag cat-${session.category}">${getUiIconSvg(getCategoryIconKey(session.category), { size: 11 })} ${escapeHtml(session.categoryShortLabel)}</span>
         <span class="session-card-count">${session.messageCount} 則</span>
       </div>
       <div class="session-card-title">${escapeHtml(session.title)}</div>
@@ -339,9 +349,11 @@ function renderHistory() {
       .flatMap((s) => s.messages);
     if (threadHeader) {
       threadHeader.style.display = 'flex';
-      const metaObj = CATEGORY_META[activeCategory] || { icon: '📜', label: '全部時間軸' };
+      const metaObj = CATEGORY_META[activeCategory] || { label: '全部時間軸' };
       threadBadge.className = `thread-cat-badge cat-${activeCategory}`;
-      threadBadge.textContent = activeCategory === 'all' ? '📜 全部時間軸' : `${metaObj.icon} ${metaObj.label}`;
+      threadBadge.innerHTML = activeCategory === 'all'
+        ? `${getUiIconSvg('history', { size: 12 })} 全部時間軸`
+        : `${getUiIconSvg(getCategoryIconKey(activeCategory), { size: 12 })} ${escapeHtml(metaObj.label)}`;
       threadTitle.textContent = '依時間順序檢視全部對話';
       threadMeta.textContent = `${timelineMsgs.length} 則訊息`;
     }
@@ -351,7 +363,7 @@ function renderHistory() {
     if (threadHeader) {
       threadHeader.style.display = 'flex';
       threadBadge.className = `thread-cat-badge cat-${activeSession.category}`;
-      threadBadge.textContent = `${activeSession.categoryIcon} ${activeSession.categoryLabel}`;
+      threadBadge.innerHTML = `${getUiIconSvg(getCategoryIconKey(activeSession.category), { size: 12 })} ${escapeHtml(activeSession.categoryLabel)}`;
       threadTitle.textContent = activeSession.title;
       threadMeta.textContent = `${activeSession.messageCount} 則連續對話`;
     }
@@ -431,7 +443,7 @@ function updateFloatingDatePill() {
   });
 
   if (activeDateText && !isAnyDividerVisibleInViewport) {
-    floatingDateText.innerText = `📅 ${activeDateText}`;
+    floatingDateText.innerHTML = `${getUiIconSvg('calendar', { size: 12 })} ${escapeHtml(activeDateText)}`;
     floatingDatePill.classList.add('visible');
   } else {
     floatingDatePill.classList.remove('visible');
@@ -440,6 +452,20 @@ function updateFloatingDatePill() {
 
 if (historyContainer) {
   historyContainer.addEventListener('click', (e) => {
+    const copyBtn = e.target.closest('.msg-copy-btn');
+    if (copyBtn) {
+      const idx = parseInt(copyBtn.getAttribute('data-msg-idx'), 10);
+      const item = currentVisibleMessages[idx];
+      if (item) {
+        const cleanMsg = String(item.message || '')
+          .replace(/^\[高階模型:[^\]]+\]\s*/i, '')
+          .replace(/<br\s*\/?>/gi, '\n');
+        clipboard.writeText(cleanMsg);
+        copyBtn.innerHTML = getUiIconSvg('check', { size: 12 });
+        setTimeout(() => { copyBtn.innerHTML = getUiIconSvg('copy', { size: 12 }); }, 1200);
+      }
+      return;
+    }
     const thumb = e.target.closest('.chat-img-thumb');
     if (thumb && lightboxEl && lightboxImg) {
       lightboxImg.src = thumb.getAttribute('data-full-src') || thumb.src;
@@ -487,9 +513,9 @@ if (btnCopyThread) {
       })
       .join('\n\n');
     clipboard.writeText(text);
-    const orig = btnCopyThread.textContent;
-    btnCopyThread.textContent = '✅ 已複製！';
-    setTimeout(() => { btnCopyThread.textContent = orig; }, 1400);
+    const origHtml = btnCopyThread.innerHTML;
+    btnCopyThread.innerHTML = `${getUiIconSvg('check', { size: 13 })}<span>已複製</span>`;
+    setTimeout(() => { btnCopyThread.innerHTML = origHtml; }, 1400);
   });
 }
 
