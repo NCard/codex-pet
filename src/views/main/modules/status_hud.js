@@ -113,7 +113,7 @@ function init({ hudEl, todoBadgeEl, getPetState, getCpuUsage, onOpenTodo }) {
     if (!hudEl) return;
 
     const showBars = settings.showStatusBars !== false;
-    const showNumbers = settings.showStatusBarNumbers !== false;
+    const showNumbers = settings.showStatusBarNumbers === true;
     const hungerEnabled = settings.enableHungerSystem !== false;
 
     if (!showBars) {

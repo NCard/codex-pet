@@ -90,10 +90,7 @@ describe('Pet RPG Status HUD Unit Tests (HP / MP / SP)', () => {
     expect(hudEl.style.display).toBe('none');
   });
 
-  test('toggles number visibility via showStatusBarNumbers setting', () => {
-    petState.settings.showStatusBarNumbers = false;
-    hud.update();
-
+  test('hides numbers by default and toggles visibility via showStatusBarNumbers setting', () => {
     expect(hudEl.classList.contains('hide-numbers')).toBe(true);
     expect(document.getElementById('hud-val-hp').style.display).toBe('none');
     expect(document.getElementById('hud-val-mp').style.display).toBe('none');
@@ -104,6 +101,12 @@ describe('Pet RPG Status HUD Unit Tests (HP / MP / SP)', () => {
 
     expect(hudEl.classList.contains('hide-numbers')).toBe(false);
     expect(document.getElementById('hud-val-hp').style.display).toBe('');
+
+    petState.settings.showStatusBarNumbers = false;
+    hud.update();
+
+    expect(hudEl.classList.contains('hide-numbers')).toBe(true);
+    expect(document.getElementById('hud-val-hp').style.display).toBe('none');
   });
 
   test('shouldAutoSelfFeed triggers only when HP <= 1, idle/moving, uninterrupted, and rare roll succeeds', () => {
