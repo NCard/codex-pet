@@ -17,7 +17,7 @@ body, html {
   height: 100%;
   position: relative;
   box-sizing: border-box;
-  padding: 10px 0 12px 0;
+  padding: 10px 0 22px 0;
 }
 
 .kiwi-stage {
@@ -40,7 +40,7 @@ body, html {
   background: linear-gradient(160deg, rgba(44, 32, 24, 0.84) 0%, rgba(24, 17, 13, 0.88) 100%);
   border: 1px solid rgba(255, 232, 188, 0.36);
   box-shadow:
-    0 6px 18px rgba(16, 10, 6, 0.36),
+    0 3px 10px rgba(16, 10, 6, 0.26),
     inset 0 1px 0 rgba(255, 248, 232, 0.22),
     inset 0 -1px 0 rgba(0, 0, 0, 0.32);
   backdrop-filter: blur(8px);
