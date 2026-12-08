@@ -599,6 +599,16 @@ window.addEventListener('mousemove', (event) => {
     return;
   }
 
+  // 追球小遊戲進行中，主視窗保持穿透，避免奔跑移動時與全螢幕球視窗互搶游標造成閃爍
+  if (typeof ballGame !== 'undefined' && ballGame && ballGame.getIsActive()) {
+    if (ignoreMouseTimer) {
+      clearTimeout(ignoreMouseTimer);
+      ignoreMouseTimer = null;
+    }
+    applyIgnoreMouseState(true);
+    return;
+  }
+
   const targetEl = event.target && typeof event.target.closest === 'function'
     ? event.target
     : event.target?.parentElement;

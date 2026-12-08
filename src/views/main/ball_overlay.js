@@ -6,7 +6,6 @@ const ctx = canvas.getContext('2d');
 const ballWrap = document.getElementById('ball-wrap');
 const ballBody = document.getElementById('ball-body');
 const ballSvg = document.getElementById('ball-svg');
-const hudPill = document.getElementById('ball-hud-pill');
 const hudScoreEl = document.getElementById('ball-hud-score');
 const hudCloseBtn = document.getElementById('ball-hud-close');
 
@@ -19,6 +18,7 @@ let ball = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5, vx: 0, vy:
 let dragPos = { x: ball.x, y: ball.y };
 let animFrame = null;
 let lastIgnoreState = null;
+let ignoreMouseTimer = null;
 
 function resizeCanvas() {
   canvas.width = window.innerWidth;
@@ -27,10 +27,40 @@ function resizeCanvas() {
 resizeCanvas();
 window.addEventListener('resize', resizeCanvas);
 
-function setIgnoreMouse(ignore) {
-  if (lastIgnoreState === ignore) return;
-  lastIgnoreState = ignore;
-  ipcRenderer.send('ball-overlay-ignore-mouse', ignore);
+function setIgnoreMouse(ignore, { immediate = false } = {}) {
+  if (!ignore) {
+    if (ignoreMouseTimer) {
+      clearTimeout(ignoreMouseTimer);
+      ignoreMouseTimer = null;
+    }
+    if (lastIgnoreState !== false) {
+      lastIgnoreState = false;
+      ipcRenderer.send('ball-overlay-ignore-mouse', false);
+    }
+    return;
+  }
+
+  if (immediate) {
+    if (ignoreMouseTimer) {
+      clearTimeout(ignoreMouseTimer);
+      ignoreMouseTimer = null;
+    }
+    if (lastIgnoreState !== true) {
+      lastIgnoreState = true;
+      ipcRenderer.send('ball-overlay-ignore-mouse', true);
+    }
+    return;
+  }
+
+  if (lastIgnoreState !== true && !ignoreMouseTimer) {
+    ignoreMouseTimer = setTimeout(() => {
+      ignoreMouseTimer = null;
+      if (mode !== 'dragging' && lastIgnoreState !== true) {
+        lastIgnoreState = true;
+        ipcRenderer.send('ball-overlay-ignore-mouse', true);
+      }
+    }, 80);
+  }
 }
 
 function updateBallDom() {
@@ -133,7 +163,7 @@ function runPhysicsLoop() {
   if (next.stopped) {
     mode = 'waiting';
     updateBallDom();
-    setIgnoreMouse(true);
+    setIgnoreMouse(true, { immediate: true });
     ipcRenderer.send('ball-game-event', {
       type: 'ball-stopped',
       screenX: Math.round(displayOriginX + ball.x),
@@ -152,7 +182,7 @@ function clampLocalPos(localX, localY) {
   };
 }
 
-// 滑鼠互動穿透判定
+// 滑鼠互動穿透判定（離開加入 80ms 防抖，避免邊緣游標閃爍）
 window.addEventListener('mousemove', (e) => {
   if (mode === 'dragging') {
     setIgnoreMouse(false);
@@ -162,8 +192,11 @@ window.addEventListener('mousemove', (e) => {
     return;
   }
 
-  const target = e.target && typeof e.target.closest === 'function' ? e.target : null;
-  const overInteractive = Boolean(target && target.closest('#ball-hud-pill, #ball-wrap.is-ready'));
+  const target = e.target && typeof e.target.closest === 'function'
+    ? e.target
+    : e.target?.parentElement;
+  const selector = mode === 'ready' ? '#ball-hud-pill, #ball-wrap' : '#ball-hud-pill';
+  const overInteractive = Boolean(target && target.closest(selector));
   setIgnoreMouse(!overInteractive);
 });
 
@@ -191,7 +224,7 @@ window.addEventListener('mouseup', () => {
   ball.vy = launch.vy;
   mode = 'flying';
   updateBallDom();
-  setIgnoreMouse(true);
+  setIgnoreMouse(true, { immediate: true });
   ipcRenderer.send('ball-game-event', {
     type: 'ball-launched',
     screenX: Math.round(displayOriginX + ball.x),
@@ -212,10 +245,6 @@ if (hudCloseBtn) {
   hudCloseBtn.addEventListener('click', () => {
     ipcRenderer.send('ball-game-event', { type: 'exit-requested' });
   });
-}
-
-if (hudPill) {
-  hudPill.addEventListener('mouseenter', () => setIgnoreMouse(false));
 }
 
 ipcRenderer.on('ball-overlay-init', (_event, payload = {}) => {
