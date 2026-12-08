@@ -156,4 +156,23 @@ describe('Todo v2 View UI Tests', () => {
     document.getElementById('btn-clear-done').click();
     expect(document.querySelectorAll('.todo-item').length).toBe(1);
   });
+
+  test('Pin-on-Top and Mini Sticky Mode toggle classes, persist settings, and emit IPC', () => {
+    const pinBtn = document.getElementById('btn-pin-window');
+    const miniBtn = document.getElementById('btn-mini-mode');
+
+    pinBtn.click();
+    expect(pinBtn.classList.contains('active')).toBe(true);
+    expect(ipcSendMock).toHaveBeenCalledWith('todo-set-always-on-top', true);
+
+    miniBtn.click();
+    expect(document.body.classList.contains('mini-mode')).toBe(true);
+    expect(ipcSendMock).toHaveBeenCalledWith('todo-set-mini-mode', true);
+    // Mini mode shows only active todos (1 active out of 2 total)
+    expect(document.querySelectorAll('.todo-item').length).toBe(1);
+
+    const saved = JSON.parse(fs.readFileSync(tmpPetStatePath, 'utf8'));
+    expect(saved.settings.todoWindowPinned).toBe(true);
+    expect(saved.settings.todoWindowMini).toBe(true);
+  });
 });

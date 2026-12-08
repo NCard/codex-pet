@@ -549,7 +549,7 @@ window.addEventListener('mousemove', (event) => {
     return;
   }
 
-  const isInteractive = !!event.target.closest('.chat-bubble, #chat-input, #chat-attachments-bar, .chat-attachment-remove, #chat-mode-bar, #chat-pro-toggle, .chat-pro-toggle, #chat-workdir-wrap, #chat-workdir-btn, #chat-workdir-popover, .chat-workdir-item, #custom-menu, #kiwi-sprite-wrapper, #kiwi-bed, #chat-close, #chat-expand-btn, .chat-action-btn, #clipboard-badge, .clipboard-badge, #monologue-bubble, .monologue-bubble, #agent-hub-badge, .agent-hub-badge, #agent-hub-drawer, .agent-hub-drawer, #agent-hub-compact-wrap, .agent-hub-compact-wrap, #agent-hub-compact-pill, .agent-hub-compact-pill');
+  const isInteractive = !!event.target.closest('.chat-bubble, #chat-input, #chat-attachments-bar, .chat-attachment-remove, #chat-mode-bar, #chat-pro-toggle, .chat-pro-toggle, #chat-workdir-wrap, #chat-workdir-btn, #chat-workdir-popover, .chat-workdir-item, #custom-menu, #kiwi-sprite-wrapper, #kiwi-bed, #chat-close, #chat-expand-btn, .chat-action-btn, #clipboard-badge, .clipboard-badge, #monologue-bubble, .monologue-bubble, #agent-hub-badge, .agent-hub-badge, #agent-hub-drawer, .agent-hub-drawer, #agent-hub-compact-wrap, .agent-hub-compact-wrap, #agent-hub-compact-pill, .agent-hub-compact-pill, #pet-todo-badge, .pet-todo-badge');
   const ignore = !isInteractive;
 
   if (lastIgnoreState !== ignore) {
@@ -598,12 +598,14 @@ physicsCtx.openChat = openChat;
 physicsCtx.getIsAlarmActive = getIsAlarmActive;
 physicsCtx.dismissAlarm = dismissAlarm;
 
-// 📊 啟動底部 RPG 風格狀態條（HP 飽食 / MP 心情 / SP 剩餘 CPU 耐力）
+// 📊 啟動底部 RPG 風格狀態條（HP 飽食 / MP 心情 / SP 剩餘 CPU 耐力）與待辦小徽章
 const statusHudModule = require('./modules/status_hud');
 statusHudRef = statusHudModule.init({
   hudEl: document.getElementById('pet-status-hud'),
+  todoBadgeEl: document.getElementById('pet-todo-badge'),
   getPetState: () => petState,
-  getCpuUsage: () => latestCpuUsage
+  getCpuUsage: () => latestCpuUsage,
+  onOpenTodo: () => ipcRenderer.send('open-todo')
 });
 
 const SELF_FEED_LINES = [

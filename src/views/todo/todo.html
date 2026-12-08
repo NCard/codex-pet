@@ -14,13 +14,21 @@
         <span class="header-icon" data-ui-icon="todo" data-ui-size="22"></span>
         <div>
           <h1>待辦事項小秘書</h1>
-          <p>快速記錄、拆解子任務，還能一鍵請 Wiki Wiki 陪你專注！</p>
+          <p class="header-subtitle">按 <code>Alt+T</code> 隨時開關，還能一鍵請 Wiki Wiki 陪你專注！</p>
         </div>
       </div>
-      <button id="btn-clear-done" class="btn-clear-done" type="button" title="一鍵清除所有已完成待辦" style="display: none;">
-        <span data-ui-icon="clear" data-ui-size="14"></span>
-        <span>清除已完成</span>
-      </button>
+      <div class="header-actions">
+        <button id="btn-pin-window" class="btn-header-icon" type="button" title="釘選視窗置頂（像便條貼一樣浮在最上層）" aria-pressed="false">
+          <span data-ui-icon="pin" data-ui-size="14"></span>
+        </button>
+        <button id="btn-mini-mode" class="btn-header-icon" type="button" title="切換迷你便條貼模式（精簡檢視進行中待辦）" aria-pressed="false">
+          <span data-ui-icon="expand" data-ui-size="14"></span>
+        </button>
+        <button id="btn-clear-done" class="btn-clear-done" type="button" title="一鍵清除所有已完成待辦" style="display: none;">
+          <span data-ui-icon="clear" data-ui-size="14"></span>
+          <span>清除已完成</span>
+        </button>
+      </div>
     </div>
 
     <div id="todo-stats-bar" class="stats-bar">

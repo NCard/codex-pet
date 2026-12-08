@@ -50,6 +50,108 @@ body {
   margin: 0;
 }
 
+.header p code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--theme-primary-light);
+  border: 1px solid var(--theme-primary-border);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--theme-text-title);
+}
+
+.header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-header-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  border: var(--theme-input-border);
+  background: var(--theme-card-bg);
+  color: var(--theme-text-sub);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: var(--theme-transition);
+  padding: 0;
+}
+
+.btn-header-icon:hover {
+  transform: translateY(-1px);
+  border-color: var(--theme-primary);
+  background: var(--theme-primary-light);
+}
+
+.btn-header-icon.active {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.55);
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.2);
+}
+
+/* ── 迷你便條貼模式 (Mini Sticky Mode) ── */
+body.mini-mode {
+  padding: 10px 10px 44px 10px;
+}
+
+body.mini-mode .header {
+  margin-bottom: 8px;
+}
+
+body.mini-mode .header-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+
+body.mini-mode .header h1 {
+  font-size: 14.5px;
+}
+
+body.mini-mode .header-subtitle,
+body.mini-mode .stats-bar,
+body.mini-mode .quick-meta-strip,
+body.mini-mode #btn-toggle-advanced,
+body.mini-mode .quick-advanced-panel,
+body.mini-mode .todo-toolbar,
+body.mini-mode #btn-clear-done,
+body.mini-mode .drag-handle,
+body.mini-mode .todo-actions .pin-btn,
+body.mini-mode .todo-actions .details-btn,
+body.mini-mode .todo-actions .edit-btn,
+body.mini-mode .todo-actions .delete-btn {
+  display: none !important;
+}
+
+body.mini-mode .quick-add-card {
+  padding: 7px 8px;
+  margin-bottom: 8px;
+}
+
+body.mini-mode .quick-todo-input {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+body.mini-mode .add-header-btn {
+  padding: 6px 9px;
+  font-size: 11.5px;
+}
+
+body.mini-mode .todo-item {
+  padding: 8px 9px;
+  gap: 5px;
+}
+
+body.mini-mode .todo-text {
+  font-size: 12.5px;
+}
+
 .btn-clear-done {
   display: inline-flex;
   align-items: center;

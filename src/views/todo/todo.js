@@ -39,8 +39,14 @@ let undoPayload = null;
 let undoTimer = null;
 let quickCalendarApi = null;
 
+// 視窗置頂與迷你便條貼模式狀態
+let isWindowPinned = false;
+let isMiniMode = false;
+
 // DOM 參考
 const todoListEl = document.getElementById('todo-list');
+const btnPinWindow = document.getElementById('btn-pin-window');
+const btnMiniMode = document.getElementById('btn-mini-mode');
 const quickInputEl = document.getElementById('quick-todo-input');
 const btnQuickAdd = document.getElementById('btn-quick-add');
 const btnToggleAdvanced = document.getElementById('btn-toggle-advanced');
@@ -88,6 +94,12 @@ function loadState() {
   }
   if (!Array.isArray(petState.todos)) petState.todos = [];
   petState.todos = petState.todos.map((item, idx) => normalizeTodo(item, idx));
+  if (!petState.settings || typeof petState.settings !== 'object') {
+    petState.settings = {};
+  }
+  isWindowPinned = Boolean(petState.settings.todoWindowPinned);
+  isMiniMode = Boolean(petState.settings.todoWindowMini);
+  applyWindowModeUI();
 
   if (fs.existsSync(alarmsPath)) {
     try {
@@ -719,6 +731,41 @@ function buildTodoCard(todo, todayStr) {
   return item;
 }
 
+function applyWindowModeUI() {
+  if (document.body) {
+    document.body.classList.toggle('mini-mode', isMiniMode);
+  }
+  if (btnPinWindow) {
+    btnPinWindow.classList.toggle('active', isWindowPinned);
+    btnPinWindow.setAttribute('aria-pressed', String(isWindowPinned));
+    btnPinWindow.title = isWindowPinned ? '取消視窗置頂' : '釘選視窗置頂（像便條貼一樣浮在最上層）';
+  }
+  if (btnMiniMode) {
+    btnMiniMode.classList.toggle('active', isMiniMode);
+    btnMiniMode.setAttribute('aria-pressed', String(isMiniMode));
+    btnMiniMode.title = isMiniMode ? '還原完整待辦模式' : '切換迷你便條貼模式（精簡檢視進行中待辦）';
+  }
+}
+
+function toggleWindowPin() {
+  isWindowPinned = !isWindowPinned;
+  if (!petState.settings) petState.settings = {};
+  petState.settings.todoWindowPinned = isWindowPinned;
+  applyWindowModeUI();
+  ipcRenderer.send('todo-set-always-on-top', isWindowPinned);
+  saveState();
+}
+
+function toggleMiniMode() {
+  isMiniMode = !isMiniMode;
+  if (!petState.settings) petState.settings = {};
+  petState.settings.todoWindowMini = isMiniMode;
+  applyWindowModeUI();
+  ipcRenderer.send('todo-set-mini-mode', isMiniMode);
+  saveState();
+  renderTodos();
+}
+
 function renderTodos() {
   updateStatsAndFilters();
   if (!todoListEl) return;
@@ -726,9 +773,9 @@ function renderTodos() {
 
   const todayStr = formatLocalDate();
   const visible = filterAndSortTodos(petState.todos, {
-    tab: activeTab,
-    query: searchQuery,
-    tagFilter,
+    tab: isMiniMode ? 'active' : activeTab,
+    query: isMiniMode ? '' : searchQuery,
+    tagFilter: isMiniMode ? '' : tagFilter,
     sortBy,
     todayStr
   });
@@ -876,11 +923,26 @@ function bindStaticEvents() {
   if (btnUndoDelete) {
     btnUndoDelete.addEventListener('click', restoreDeletedTodo);
   }
+
+  if (btnPinWindow) {
+    btnPinWindow.addEventListener('click', toggleWindowPin);
+  }
+
+  if (btnMiniMode) {
+    btnMiniMode.addEventListener('click', toggleMiniMode);
+  }
 }
 
 ipcRenderer.on('reload-data', () => {
   loadState();
   renderTodos();
+});
+
+ipcRenderer.on('todo-focus-quick-input', () => {
+  if (quickInputEl) {
+    quickInputEl.focus();
+    quickInputEl.select();
+  }
 });
 
 bindStaticEvents();

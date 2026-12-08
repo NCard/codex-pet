@@ -80,6 +80,89 @@ body, html {
   display: none;
 }
 
+/* 桌寵 HUD 待辦小徽章：輕巧暗玻璃膠囊，一點直開待辦視窗 */
+.pet-todo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(34, 26, 20, 0.72);
+  border: 1.2px solid rgba(255, 245, 220, 0.45);
+  box-shadow: 0 2px 8px rgba(24, 16, 10, 0.25);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #f8fafc;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+  line-height: 1.1;
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+  z-index: 9;
+  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+}
+
+.pet-todo-badge:hover {
+  transform: translateY(-1px) scale(1.04);
+  background: rgba(46, 36, 28, 0.88);
+  border-color: rgba(255, 245, 220, 0.8);
+}
+
+.pet-todo-badge.is-clear {
+  opacity: 0.74;
+}
+
+.pet-todo-badge.is-clear:hover {
+  opacity: 1;
+}
+
+.pet-todo-badge.is-active {
+  border-color: rgba(125, 211, 252, 0.65);
+  color: #e0f2fe;
+}
+
+.pet-todo-badge.is-today {
+  border-color: rgba(251, 191, 36, 0.78);
+  color: #fef3c7;
+}
+
+.pet-todo-badge.is-overdue {
+  border-color: rgba(248, 113, 113, 0.85);
+  background: rgba(69, 20, 20, 0.8);
+  color: #fee2e2;
+}
+
+.todo-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #94a3b8;
+  flex-shrink: 0;
+  display: none;
+}
+
+.pet-todo-badge.is-today .todo-badge-dot {
+  display: inline-block;
+  background: #fbbf24;
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.8);
+}
+
+.pet-todo-badge.is-overdue .todo-badge-dot {
+  display: inline-block;
+  background: #f87171;
+  box-shadow: 0 0 6px rgba(248, 113, 113, 0.9);
+}
+
+.todo-badge-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .hud-track {
   flex: 1;
   height: 6px;
