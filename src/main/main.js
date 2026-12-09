@@ -19,6 +19,7 @@ const { Scheduler } = require('../utils/scheduler');
 const { resolveThemeId, getThemeMeta } = require('../utils/themes');
 const { DEFAULT_SUMMON_SHORTCUT, toElectronAccelerator } = require('../utils/default_settings');
 const { AgentHub } = require('./agent_hub');
+const { createForegroundWatcher } = require('./foreground_watcher');
 const { PROTOCOL_VERSION, AGENT_STATUS, buildSetupSnippets } = require('../utils/agent_hub_protocol');
 const mainScheduler = new Scheduler('main');
 const { autoUpdater } = require('electron-updater');
@@ -167,38 +168,44 @@ function isContextMenuOpen() {
   return Boolean(activeContextMenuWin && !activeContextMenuWin.isDestroyed() && activeContextMenuWin.isVisible());
 }
 
-function applyMainWindowTopmost(forceMoveTop = false) {
+let mainForegroundWatcher = null;
+
+function applyMainWindowTopmost({ forceSilentRaise = false } = {}) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   try {
     // 若右鍵選單正在顯示，或其他自有子視窗（設定／歷史／檢閱板等）持有焦點，絕不重排 mainWindow 以免蓋住自家人
     if (isContextMenuOpen()) return;
     const focusedWin = BrowserWindow.getFocusedWindow();
     const isOwnSubWindowFocused = Boolean(focusedWin && focusedWin !== mainWindow);
-    if (forceMoveTop && isOwnSubWindowFocused) return;
+    if (forceSilentRaise && isOwnSubWindowFocused) return;
 
     if (keepAboveFullscreenEnabled) {
+      // 僅靜默重申 TOPMOST 層級（不呼叫 moveTop()），維持壓過全螢幕與 RDP 同時不打斷一般下拉選單／IDE 提示
       mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
       mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-      if (forceMoveTop && mainWindow.isVisible() && typeof mainWindow.moveTop === 'function') {
-        mainWindow.moveTop();
-      }
     } else {
-      mainWindow.setAlwaysOnTop(true, 'normal');
+      mainWindow.setAlwaysOnTop(true, 'floating');
       mainWindow.setVisibleOnAllWorkspaces(false);
     }
   } catch (_) {}
 }
 
-function startTopmostGuard() {
-  mainScheduler.register(
-    'main:topmost-guard',
-    () => {
-      if (keepAboveFullscreenEnabled) {
-        applyMainWindowTopmost(true);
-      }
-    },
-    { intervalMs: 1800, description: '維持主寵物視窗置頂於全螢幕之上' }
-  );
+function syncTopmostWatcher() {
+  if (!mainForegroundWatcher) {
+    mainForegroundWatcher = createForegroundWatcher({
+      onForegroundChange: () => {
+        if (keepAboveFullscreenEnabled) {
+          applyMainWindowTopmost({ forceSilentRaise: true });
+        }
+      },
+      debounceMs: 90
+    });
+  }
+  if (keepAboveFullscreenEnabled) {
+    mainForegroundWatcher.start();
+  } else {
+    mainForegroundWatcher.stop();
+  }
 }
 
 function createSplashWindow() {
@@ -234,7 +241,7 @@ function closeSplashAndShowMain() {
     }
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.show();
-      applyMainWindowTopmost(true);
+      applyMainWindowTopmost({ forceSilentRaise: false });
     }
   }, remaining);
 }
@@ -275,16 +282,12 @@ function createWindow() {
   });
 
   keepAboveFullscreenEnabled = savedSettings.keepAboveFullscreen !== false;
-  applyMainWindowTopmost(false);
-  startTopmostGuard();
+  applyMainWindowTopmost({ forceSilentRaise: false });
+  syncTopmostWatcher();
 
-  mainWindow.on('show', () => applyMainWindowTopmost(true));
-  mainWindow.on('blur', () => {
-    if (!keepAboveFullscreenEnabled) return;
-    setTimeout(() => applyMainWindowTopmost(true), 120);
-  });
+  mainWindow.on('show', () => applyMainWindowTopmost({ forceSilentRaise: false }));
   mainWindow.on('closed', () => {
-    mainScheduler.unregister('main:topmost-guard');
+    if (mainForegroundWatcher) mainForegroundWatcher.stop();
   });
 
   // 設置初始穿透狀態 (讓透明區域穿透)
@@ -1347,7 +1350,8 @@ app.whenReady().then(() => {
   ipcMain.on('settings-changed', (event, settingsData) => {
     if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
       keepAboveFullscreenEnabled = Boolean(settingsData.keepAboveFullscreen);
-      applyMainWindowTopmost(true);
+      applyMainWindowTopmost({ forceSilentRaise: false });
+      syncTopmostWatcher();
     }
     if (settingsData && settingsData.theme) {
       broadcastTheme(settingsData.theme);
@@ -1364,7 +1368,8 @@ app.whenReady().then(() => {
   ipcMain.on('settings-preview', (event, settingsData) => {
     if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
       keepAboveFullscreenEnabled = Boolean(settingsData.keepAboveFullscreen);
-      applyMainWindowTopmost(true);
+      applyMainWindowTopmost({ forceSilentRaise: false });
+      syncTopmostWatcher();
     }
     if (settingsData && settingsData.theme) {
       broadcastTheme(settingsData.theme);
@@ -1746,6 +1751,9 @@ ipcMain.handle('scheduler-list-main', () => {
 
 app.on('will-quit', () => {
   mainScheduler.stopAll();
+  if (mainForegroundWatcher) {
+    mainForegroundWatcher.stop();
+  }
   if (global.__agentHubInstance) {
     global.__agentHubInstance.stop();
   }
