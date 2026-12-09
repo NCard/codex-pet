@@ -39,6 +39,7 @@ function init({
   let animFrame = null;
   let idleTimer = null;
   let respawnTimer = null;
+  let lookTurnTimer = null;
 
   function clearTimers() {
     if (idleTimer) {
@@ -48,6 +49,10 @@ function init({
     if (respawnTimer) {
       clearTimeout(respawnTimer);
       respawnTimer = null;
+    }
+    if (lookTurnTimer) {
+      clearTimeout(lookTurnTimer);
+      lookTurnTimer = null;
     }
     if (animFrame) {
       cancelAnimationFrame(animFrame);
@@ -207,11 +212,32 @@ function init({
     if (payload.type === 'ball-launched') {
       const c = getKiwiScreenCenter();
       const wrapper = document.getElementById('kiwi-wrapper');
-      if (wrapper && typeof payload.screenX === 'number') {
-        wrapper.style.setProperty('--flip', payload.screenX < c.centerX ? -1 : 1);
+      if (wrapper) {
+        const dir = typeof payload.vx === 'number' && Math.abs(payload.vx) > 0.5
+          ? (payload.vx < 0 ? -1 : 1)
+          : (typeof payload.screenX === 'number' && payload.screenX < c.centerX ? -1 : 1);
+        wrapper.style.setProperty('--flip', dir);
       }
       kiwi.classList.add('jumping');
       setTimeout(() => { kiwi.classList.remove('jumping'); }, 320);
+      return;
+    }
+
+    if (payload.type === 'ball-moved') {
+      if (typeof payload.screenX !== 'number') return;
+      const targetX = payload.screenX;
+      if (lookTurnTimer) clearTimeout(lookTurnTimer);
+      // 帶一點可愛的 140ms 視覺反應延遲，跟著飛行中的球左右轉頭看
+      lookTurnTimer = setTimeout(() => {
+        lookTurnTimer = null;
+        if (!isActive || chaseTarget) return;
+        const c = getKiwiScreenCenter();
+        const dx = targetX - c.centerX;
+        const wrapper = document.getElementById('kiwi-wrapper');
+        if (wrapper && Math.abs(dx) > 28) {
+          wrapper.style.setProperty('--flip', dx < 0 ? -1 : 1);
+        }
+      }, 140);
       return;
     }
 

@@ -19,6 +19,7 @@ let dragPos = { x: ball.x, y: ball.y };
 let animFrame = null;
 let lastIgnoreState = null;
 let ignoreMouseTimer = null;
+let lastBallTrackEmitAt = 0;
 
 function resizeCanvas() {
   canvas.width = window.innerWidth;
@@ -160,6 +161,16 @@ function runPhysicsLoop() {
 
   updateBallDom();
 
+  const now = Date.now();
+  if (now - lastBallTrackEmitAt >= 180) {
+    lastBallTrackEmitAt = now;
+    ipcRenderer.send('ball-game-event', {
+      type: 'ball-moved',
+      screenX: Math.round(displayOriginX + ball.x),
+      screenY: Math.round(displayOriginY + ball.y)
+    });
+  }
+
   if (next.stopped) {
     mode = 'waiting';
     updateBallDom();
@@ -223,12 +234,14 @@ window.addEventListener('mouseup', () => {
   ball.vx = launch.vx;
   ball.vy = launch.vy;
   mode = 'flying';
+  lastBallTrackEmitAt = 0;
   updateBallDom();
   setIgnoreMouse(true, { immediate: true });
   ipcRenderer.send('ball-game-event', {
     type: 'ball-launched',
     screenX: Math.round(displayOriginX + ball.x),
-    screenY: Math.round(displayOriginY + ball.y)
+    screenY: Math.round(displayOriginY + ball.y),
+    vx: launch.vx
   });
 
   if (animFrame) cancelAnimationFrame(animFrame);
