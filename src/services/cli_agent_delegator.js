@@ -189,25 +189,36 @@ function getDesktopCandidatePaths(agentId, { platform = process.platform, env = 
     if (platform === 'win32') {
       if (localAppData) {
         candidates.push(
+          { path: path.join(localAppData, 'agy', 'bin', 'agy.exe'), source: 'desktop', sourceLabel: 'Antigravity CLI' },
+          { path: path.join(localAppData, 'agy', 'bin', 'agy.cmd'), source: 'desktop', sourceLabel: 'Antigravity CLI' },
+          { path: path.join(localAppData, 'Programs', 'Antigravity IDE', 'bin', 'agy.cmd'), source: 'desktop', sourceLabel: 'Antigravity IDE' },
+          { path: path.join(localAppData, 'Programs', 'Antigravity IDE', 'bin', 'agy.exe'), source: 'desktop', sourceLabel: 'Antigravity IDE' },
           { path: path.join(localAppData, 'Programs', 'Antigravity', 'bin', 'agy.cmd'), source: 'desktop', sourceLabel: 'Antigravity 桌面版' },
           { path: path.join(localAppData, 'Programs', 'Antigravity', 'bin', 'agy.exe'), source: 'desktop', sourceLabel: 'Antigravity 桌面版' },
           { path: path.join(localAppData, 'Programs', 'Antigravity', 'resources', 'app', 'bin', 'agy.cmd'), source: 'desktop', sourceLabel: 'Antigravity 桌面版' }
         );
       }
-      candidates.push(
-        { path: path.join(programFiles, 'Antigravity', 'bin', 'agy.cmd'), source: 'desktop', sourceLabel: 'Antigravity 桌面版' },
-        { path: path.join(programFiles, 'Antigravity', 'bin', 'agy.exe'), source: 'desktop', sourceLabel: 'Antigravity 桌面版' }
-      );
       if (homedir) {
         candidates.push(
+          { path: path.join(homedir, '.gemini', 'bin', 'agy.exe'), source: 'desktop', sourceLabel: 'Antigravity CLI' },
+          { path: path.join(homedir, '.gemini', 'bin', 'agy.cmd'), source: 'desktop', sourceLabel: 'Antigravity CLI' },
           { path: path.join(homedir, '.antigravity', 'bin', 'agy.cmd'), source: 'desktop', sourceLabel: 'Antigravity CLI' },
           { path: path.join(homedir, '.antigravity', 'bin', 'agy.exe'), source: 'desktop', sourceLabel: 'Antigravity CLI' }
         );
       }
+      candidates.push(
+        { path: path.join(programFiles, 'Antigravity IDE', 'bin', 'agy.cmd'), source: 'desktop', sourceLabel: 'Antigravity IDE' },
+        { path: path.join(programFiles, 'Antigravity IDE', 'bin', 'agy.exe'), source: 'desktop', sourceLabel: 'Antigravity IDE' },
+        { path: path.join(programFiles, 'Antigravity', 'bin', 'agy.cmd'), source: 'desktop', sourceLabel: 'Antigravity 桌面版' },
+        { path: path.join(programFiles, 'Antigravity', 'bin', 'agy.exe'), source: 'desktop', sourceLabel: 'Antigravity 桌面版' }
+      );
       if (appData) {
         candidates.push({ path: path.join(appData, 'npm', 'agy.cmd'), source: 'npm', sourceLabel: '全域 npm' });
       }
     } else if (platform === 'darwin') {
+      if (homedir) {
+        candidates.push({ path: path.join(homedir, '.gemini', 'bin', 'agy'), source: 'desktop', sourceLabel: 'Antigravity CLI' });
+      }
       candidates.push(
         { path: '/Applications/Antigravity.app/Contents/Resources/app/bin/agy', source: 'desktop', sourceLabel: 'Antigravity 桌面版' },
         { path: '/opt/homebrew/bin/agy', source: 'path', sourceLabel: 'Homebrew CLI' },
@@ -215,7 +226,10 @@ function getDesktopCandidatePaths(agentId, { platform = process.platform, env = 
       );
     } else {
       if (homedir) {
-        candidates.push({ path: path.join(homedir, '.local', 'bin', 'agy'), source: 'path', sourceLabel: '使用者 CLI' });
+        candidates.push(
+          { path: path.join(homedir, '.gemini', 'bin', 'agy'), source: 'desktop', sourceLabel: 'Antigravity CLI' },
+          { path: path.join(homedir, '.local', 'bin', 'agy'), source: 'path', sourceLabel: '使用者 CLI' }
+        );
       }
       candidates.push({ path: '/usr/local/bin/agy', source: 'path', sourceLabel: '系統 CLI' });
     }

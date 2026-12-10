@@ -1468,6 +1468,14 @@ function renderHighTierDetectBadge() {
 
 async function refreshDetectedCliAgents() {
   if (!ipcRenderer || typeof ipcRenderer.invoke !== 'function') return;
+  const detectBtn = document.getElementById('btn-detect-cli-agents');
+  if (els.highTierDetectBadge) {
+    els.highTierDetectBadge.textContent = '偵測中...';
+    els.highTierDetectBadge.className = 'quota-badge safe';
+  }
+  if (detectBtn) {
+    detectBtn.disabled = true;
+  }
   try {
     cachedCliDetection = await ipcRenderer.invoke('cli-agent-detect', {
       highTierBinaryPaths: { ...workingBinaryPaths }
@@ -1476,6 +1484,10 @@ async function refreshDetectedCliAgents() {
   } catch (_) {
     if (els.highTierDetectBadge) {
       els.highTierDetectBadge.textContent = '偵測失敗';
+    }
+  } finally {
+    if (detectBtn) {
+      detectBtn.disabled = false;
     }
   }
 }

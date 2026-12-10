@@ -84,6 +84,8 @@ function init({
     const tasks = Array.isArray(latestSnapshot?.tasks) ? latestSnapshot.tasks : [];
     const hideMode = getCompletedHideMode();
     return tasks.filter((t) => {
+      // Wiki Wiki 自身的內建 CLI 委派結果已直接呈現在對話泡泡內，頭頂不重複彈出卡片
+      if (t.agent === 'internal') return false;
       if (t.status === 'completed' || t.status === 'stale') {
         const updatedAt = Number(t.updatedAt) || 0;
         const dismissedAt = dismissedCompletedMap.get(t.key);
@@ -342,10 +344,13 @@ function init({
     if (chatBubbleEl) {
       isCompactMode = detectChatBubbleVisible();
     }
-    if (meta && meta.newlyCompleted && meta.event && meta.event.key) {
+    const isInternalEvent = Boolean(meta && meta.event && meta.event.agent === 'internal');
+    if (meta && meta.newlyCompleted && meta.event && meta.event.key && !isInternalEvent) {
       justCompletedMap.set(meta.event.key, Date.now() + 3600);
     }
     renderCards();
+
+    if (isInternalEvent) return;
 
     const action = typeof getCurrentAction === 'function' ? getCurrentAction() : 'idle';
     if (action === 'sleeping') return;

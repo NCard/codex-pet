@@ -281,7 +281,6 @@ body, html {
 #kiwi-wrapper {
   --flip: 1;
   transform: scaleX(var(--flip));
-  transition: transform 0.3s ease;
   transform-origin: center;
 }
 
@@ -967,13 +966,18 @@ body, html {
 
 #chat-content {
   min-height: 24px;
-  /* 雙重保護：平時依設定高度顯示，若輸入框多行或螢幕較矮則自動收斂，避免頂部 ESC 提示被視窗裁切 */
-  max-height: max(100px, min(var(--chat-height, 240px), calc(100vh - 395px)));
+  /* 雙重保護：平時依設定高度顯示，保留足夠空間給頂部 ESC／模式列、氣泡標題、輸入框、奇異鳥與底部狀態條避免裁切 */
+  max-height: max(100px, min(var(--chat-height, 240px), calc(100vh - 460px)));
   overflow-y: auto;
   padding-right: 5px; /* 留點空間給捲軸 */
   color: var(--theme-bubble-text, #1e293b);
   word-break: break-word;
   overflow-wrap: break-word;
+}
+
+/* 當剪貼簿泡泡與對話框同時顯示時，動態縮減對話內容上限，確保上方剪貼簿泡泡與光暈完整呈現不裁切 */
+#chat-container:has(#clipboard-badge:not([style*="display: none"])) #chat-content {
+  max-height: max(96px, min(var(--chat-height, 240px), calc(100vh - 512px)));
 }
 
 /* 對話氣泡左上角手動拖曳調整大小手柄 */
@@ -1653,14 +1657,15 @@ body, html {
   background: rgba(255, 255, 255, 0.95);
   border: 2px solid #29b6f6;
   border-radius: 20px;
-  padding: 6px 12px;
-  box-shadow: 0 4px 15px rgba(41, 182, 246, 0.35);
+  padding: 5px 12px;
+  box-shadow: 0 4px 12px rgba(41, 182, 246, 0.32);
   cursor: pointer;
   user-select: none;
   animation: floatBadge 2s ease-in-out infinite, popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
   backdrop-filter: blur(4px);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
-  margin-bottom: 8px;
+  margin-top: 6px;
+  margin-bottom: 6px;
   pointer-events: auto;
   -webkit-app-region: no-drag;
   z-index: 50;

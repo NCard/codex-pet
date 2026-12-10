@@ -255,4 +255,23 @@ describe('AgentHub Floating Card Stack & Approval UI Tests', () => {
     manualCtrl.destroy();
     jest.useRealTimers();
   });
+
+  test('does not pop up floating head card or hop for internal Wiki Wiki CLI delegations', () => {
+    ctrl.handleStateUpdate({
+      counts: { total: 1, waiting: 0, running: 0, error: 0 },
+      tasks: [{
+        key: 'internal:wiki-cli-1',
+        agent: 'internal',
+        agentLabel: 'Wiki Wiki CLI',
+        title: '委派 codex 任務完成',
+        status: 'completed',
+        summary: '委派 codex 任務完成',
+        updatedAt: Date.now()
+      }]
+    }, { newlyCompleted: true, event: { key: 'internal:wiki-cli-1', agent: 'internal' } });
+
+    expect(drawerEl.style.display).toBe('none');
+    expect(drawerListEl.children.length).toBe(0);
+    expect(kiwi.classList.contains('jumping')).toBe(false);
+  });
 });

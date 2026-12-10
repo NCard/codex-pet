@@ -69,9 +69,9 @@ describe('Sprite Animator & Japanese Picture-Book Assets UI Tests', () => {
     jest.useRealTimers();
   });
 
-  test('all 15 sprite asset files referenced by SPRITE_ASSETS must exist on disk', () => {
+  test('all 16 sprite asset files referenced by SPRITE_ASSETS must exist on disk', () => {
     const imagesDir = path.resolve(__dirname, '../../assets/images');
-    expect(Object.keys(spriteAnimator.SPRITE_ASSETS).length).toBe(15);
+    expect(Object.keys(spriteAnimator.SPRITE_ASSETS).length).toBe(16);
     Object.values(spriteAnimator.SPRITE_ASSETS).forEach((relPath) => {
       const fileName = path.basename(relPath);
       expect(fs.existsSync(path.join(imagesDir, fileName))).toBe(true);
@@ -331,5 +331,47 @@ describe('Sprite Animator & Japanese Picture-Book Assets UI Tests', () => {
     controller.tick(true);
     expect(kiwiWrapper.classList.contains('kiwi-sniffing')).toBe(false);
     expect(controller.getCurrentState()).toBe('walking');
+  });
+
+  test('occasionally pauses to watch the mouse cursor in 2D (up/level/down + left/right) and resumes cleanly', () => {
+    controller.destroy();
+    let cursor = { x: 100, y: 120 }; // upper-left of center (250, 250)
+    const flips = [];
+    const watchStates = [];
+
+    controller = spriteAnimator.init({
+      kiwiImg,
+      kiwiWrapper,
+      kiwiShadow,
+      getCurrentAction: () => currentAction,
+      getPetState: () => petState,
+      getCpuUsage: () => cpuUsage,
+      getIsAlarmActive: () => isAlarmActive,
+      getIsDragging: () => isDragging,
+      getCursorPos: () => cursor,
+      getKiwiCenter: () => ({ centerX: 250, centerY: 250 }),
+      onFlipChange: (dir) => flips.push(dir),
+      onWatchCursorChange: (active) => watchStates.push(active)
+    });
+
+    expect(controller.triggerWatchCursorSequence(1000)).toBe(true);
+    expect(watchStates).toEqual([true]);
+    expect(flips).toEqual([-1]);
+    expect(controller.getCurrentSpriteKey()).toBe('curious');
+
+    // Move cursor to lower-right (poll runs at 180ms & 360ms; flip cooldown is 260ms)
+    cursor = { x: 420, y: 400 };
+    jest.advanceTimersByTime(380);
+    expect(flips).toEqual([-1, 1]);
+    expect(controller.getCurrentSpriteKey()).toBe('look_down');
+
+    // Move cursor level
+    cursor = { x: 420, y: 255 };
+    jest.advanceTimersByTime(220);
+    expect(controller.getCurrentSpriteKey()).toBe('idle');
+
+    // Ends after duration and resumes wandering
+    jest.advanceTimersByTime(600);
+    expect(watchStates).toEqual([true, false]);
   });
 });

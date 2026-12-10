@@ -9,9 +9,9 @@ const MIN_CHAT_HEIGHT = 140;
 const MAX_CHAT_HEIGHT = 540;
 
 const WINDOW_EXTRA_WIDTH = 40;
-const WINDOW_EXTRA_HEIGHT = 420;
+const WINDOW_EXTRA_HEIGHT = 460;
 const MIN_WINDOW_WIDTH = 320;
-const MIN_WINDOW_HEIGHT = 560;
+const MIN_WINDOW_HEIGHT = 600;
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));

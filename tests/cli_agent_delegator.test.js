@@ -132,7 +132,7 @@ test('CLI Agent Delegator Unit Tests', async (t) => {
     assert.equal(rDesktop.binaryPath, desktopFile);
     assert.equal(rDesktop.source, 'desktop');
 
-    // 4. Antigravity Desktop app under LOCALAPPDATA
+    // 4. Antigravity Desktop / CLI paths under LOCALAPPDATA and ~/.gemini/bin
     const agyDesktopFile = 'C:\\Users\\demo\\AppData\\Local\\Programs\\Antigravity\\bin\\agy.cmd';
     const rAgyDesktop = await delegator.locateAgentBinary('antigravity', {
       execFile: failExec,
@@ -144,6 +144,28 @@ test('CLI Agent Delegator Unit Tests', async (t) => {
     assert.equal(rAgyDesktop.available, true);
     assert.equal(rAgyDesktop.binaryPath, agyDesktopFile);
     assert.equal(rAgyDesktop.source, 'desktop');
+
+    const agyLocalBin = 'C:\\Users\\demo\\AppData\\Local\\agy\\bin\\agy.exe';
+    const rAgyLocal = await delegator.locateAgentBinary('antigravity', {
+      execFile: failExec,
+      fs: makeMockFs([agyLocalBin]),
+      env: { LOCALAPPDATA: 'C:\\Users\\demo\\AppData\\Local' },
+      platform: 'win32',
+      homedir: 'C:\\Users\\demo'
+    });
+    assert.equal(rAgyLocal.available, true);
+    assert.equal(rAgyLocal.binaryPath, agyLocalBin);
+
+    const agyGeminiBin = 'C:\\Users\\demo\\.gemini\\bin\\agy.exe';
+    const rAgyGemini = await delegator.locateAgentBinary('antigravity', {
+      execFile: failExec,
+      fs: makeMockFs([agyGeminiBin]),
+      env: {},
+      platform: 'win32',
+      homedir: 'C:\\Users\\demo'
+    });
+    assert.equal(rAgyGemini.available, true);
+    assert.equal(rAgyGemini.binaryPath, agyGeminiBin);
 
     // 5. VS Code Codex extension (picks newest version)
     const extRoot = 'C:\\Users\\demo\\.vscode\\extensions';

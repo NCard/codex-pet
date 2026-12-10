@@ -20,6 +20,16 @@ const EXCITED_LINES = [
   (n, gain) => `✨ 完美接殺！我跑得很快吧（第 ${n} 次）？心情 +${gain} 🐾`
 ];
 
+function resolveBallGazePose(dy, { upThreshold = -55, downThreshold = 55 } = {}) {
+  if (dy < upThreshold) {
+    return { action: 'ball-look-up', sprite: '../../../assets/images/kiwi_curious.png' };
+  }
+  if (dy > downThreshold) {
+    return { action: 'ball-look-down', sprite: '../../../assets/images/kiwi_look_down.png' };
+  }
+  return { action: 'ball-look-level', sprite: '../../../assets/images/kiwi.png' };
+}
+
 function init({
   ipcRenderer,
   kiwi,
@@ -39,6 +49,10 @@ function init({
   let animFrame = null;
   let idleTimer = null;
   let respawnTimer = null;
+  let lookTurnTimer = null;
+  let launchDashTimer = null;
+  let hasPreExcited = false;
+  let lastTurnAt = 0;
 
   function clearTimers() {
     if (idleTimer) {
@@ -49,10 +63,43 @@ function init({
       clearTimeout(respawnTimer);
       respawnTimer = null;
     }
+    if (lookTurnTimer) {
+      clearTimeout(lookTurnTimer);
+      lookTurnTimer = null;
+    }
+    if (launchDashTimer) {
+      clearTimeout(launchDashTimer);
+      launchDashTimer = null;
+    }
     if (animFrame) {
       cancelAnimationFrame(animFrame);
       animFrame = null;
     }
+  }
+
+  function applyCuriousPose() {
+    if (typeof setCurrentAction === 'function') setCurrentAction('ball');
+    const kiwiImg = document.getElementById('kiwi-img');
+    if (kiwiImg && getCurrentAction() !== 'sleeping') {
+      kiwiImg.src = '../../../assets/images/kiwi_curious.png';
+    }
+  }
+
+  function triggerPreChaseExcitement(targetX) {
+    if (hasPreExcited) return;
+    hasPreExcited = true;
+    const c = getKiwiScreenCenter();
+    const wrapper = document.getElementById('kiwi-wrapper');
+    if (wrapper && typeof targetX === 'number' && Math.abs(targetX - c.centerX) > 12) {
+      wrapper.style.setProperty('--flip', targetX < c.centerX ? -1 : 1);
+    }
+    if (typeof setCurrentAction === 'function') setCurrentAction('ball-excited');
+    const kiwiImg = document.getElementById('kiwi-img');
+    if (kiwiImg && getCurrentAction() !== 'sleeping') {
+      kiwiImg.src = '../../../assets/images/kiwi_happy.png';
+    }
+    kiwi.classList.add('jumping');
+    setTimeout(() => { kiwi.classList.remove('jumping'); }, 260);
   }
 
   function resetIdleTimeout() {
@@ -140,6 +187,8 @@ function init({
     respawnTimer = setTimeout(() => {
       respawnTimer = null;
       if (!isActive) return;
+      hasPreExcited = false;
+      applyCuriousPose();
       const nextSpawn = getSpawnPosNearKiwi();
       ipcRenderer.send('ball-overlay-command', {
         type: 'respawn-ball',
@@ -205,23 +254,73 @@ function init({
     }
 
     if (payload.type === 'ball-launched') {
-      const c = getKiwiScreenCenter();
-      const wrapper = document.getElementById('kiwi-wrapper');
-      if (wrapper && typeof payload.screenX === 'number') {
-        wrapper.style.setProperty('--flip', payload.screenX < c.centerX ? -1 : 1);
-      }
-      kiwi.classList.add('jumping');
-      setTimeout(() => { kiwi.classList.remove('jumping'); }, 320);
+      hasPreExcited = false;
+      applyCuriousPose();
+      return;
+    }
+
+    if (payload.type === 'ball-moved') {
+      if (typeof payload.screenX !== 'number') return;
+      const targetX = payload.screenX;
+      const targetY = typeof payload.screenY === 'number' ? payload.screenY : null;
+      if (lookTurnTimer) clearTimeout(lookTurnTimer);
+      // 帶一點可愛的 150ms 視覺反應延遲：同步追蹤球的左右方向與上／平／下三段視線
+      lookTurnTimer = setTimeout(() => {
+        lookTurnTimer = null;
+        if (!isActive || chaseTarget || hasPreExcited) return;
+        const now = Date.now();
+        const c = getKiwiScreenCenter();
+        const dx = targetX - c.centerX;
+        const wrapper = document.getElementById('kiwi-wrapper');
+        if (wrapper && Math.abs(dx) > 48 && now - lastTurnAt >= 280) {
+          const nextFlip = dx < 0 ? '-1' : '1';
+          if (wrapper.style.getPropertyValue('--flip') !== nextFlip) {
+            wrapper.style.setProperty('--flip', nextFlip);
+            lastTurnAt = now;
+          }
+        }
+        if (targetY !== null) {
+          const dy = targetY - c.centerY;
+          const gaze = resolveBallGazePose(dy);
+          if (typeof setCurrentAction === 'function') setCurrentAction(gaze.action);
+          const kiwiImg = document.getElementById('kiwi-img');
+          if (kiwiImg && getCurrentAction() !== 'sleeping') {
+            kiwiImg.src = gaze.sprite;
+          }
+        }
+      }, 150);
+      return;
+    }
+
+    if (payload.type === 'ball-slowing') {
+      // 球快停下前一刻才露出興奮表情並小跳準備衝刺
+      triggerPreChaseExcitement(payload.screenX);
       return;
     }
 
     if (payload.type === 'ball-stopped') {
-      chaseTarget = {
+      const stopTarget = {
         screenX: Number(payload.screenX) || 0,
         screenY: Number(payload.screenY) || 0
       };
-      if (animFrame) cancelAnimationFrame(animFrame);
-      animFrame = requestAnimationFrame(chaseLoop);
+      const startDash = () => {
+        if (!isActive) return;
+        chaseTarget = stopTarget;
+        if (animFrame) cancelAnimationFrame(animFrame);
+        animFrame = requestAnimationFrame(chaseLoop);
+      };
+
+      if (!hasPreExcited) {
+        // 若輕推很快停下尚未預熱興奮，停下當下先興奮小跳再衝出
+        triggerPreChaseExcitement(stopTarget.screenX);
+        if (launchDashTimer) clearTimeout(launchDashTimer);
+        launchDashTimer = setTimeout(() => {
+          launchDashTimer = null;
+          startDash();
+        }, 220);
+      } else {
+        startDash();
+      }
     }
   }
 
@@ -236,7 +335,8 @@ function init({
       }
       score = 0;
       chaseTarget = null;
-      if (typeof setCurrentAction === 'function') setCurrentAction('ball');
+      hasPreExcited = false;
+      applyCuriousPose();
       const spawn = getSpawnPosNearKiwi();
       ipcRenderer.send('toggle-ball-overlay', true, spawn);
       if (typeof showTempBubble === 'function') {
@@ -279,5 +379,6 @@ function init({
 
 module.exports = {
   init,
+  resolveBallGazePose,
   FETCH_MP_REWARD
 };

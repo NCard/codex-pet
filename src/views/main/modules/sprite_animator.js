@@ -8,6 +8,7 @@ const SPRITE_ASSETS = {
   idle: '../../../assets/images/kiwi.png',
   blink: '../../../assets/images/kiwi_blink.png',
   curious: '../../../assets/images/kiwi_curious.png',
+  look_down: '../../../assets/images/kiwi_look_down.png',
   sniff: '../../../assets/images/kiwi_sniff.png',
   talk: '../../../assets/images/kiwi_talk.png',
   walk1: '../../../assets/images/kiwi_walk1.png',
@@ -46,6 +47,12 @@ const IDLE_SNIFF_MIN_MS = 24000;
 const IDLE_SNIFF_MAX_MS = 48000;
 const IDLE_SNIFF_PROBE_MS = 1350;
 const IDLE_SNIFF_TILT_MS = 1500;
+const IDLE_WATCH_CURSOR_MIN_MS = 26000;
+const IDLE_WATCH_CURSOR_MAX_MS = 52000;
+const IDLE_WATCH_CURSOR_DURATION_MIN_MS = 4000;
+const IDLE_WATCH_CURSOR_DURATION_MAX_MS = 12000;
+const IDLE_WATCH_CURSOR_DURATION_MS = IDLE_WATCH_CURSOR_DURATION_MIN_MS;
+const IDLE_WATCH_POLL_MS = 180;
 
 function init({
   kiwiImg,
@@ -57,6 +64,10 @@ function init({
   getIsAlarmActive,
   getIsDragging,
   getIsDialogueActive,
+  getCursorPos,
+  getKiwiCenter,
+  onFlipChange,
+  onWatchCursorChange,
   onTiredStateChange,
   onSpriteChange
 }) {
@@ -84,6 +95,13 @@ function init({
   let idleSniffPhase = null; // null | 'sniff' | 'tilt'（奇異鳥專屬：低頭探桌面 → 抬頭歪一下）
   let sniffScheduleTimer = null;
   let sniffPhaseTimer = null;
+  let watchCursorActive = false;
+  let watchCursorGazeKey = 'idle'; // 'curious' | 'idle' | 'look_down'
+  let watchScheduleTimer = null;
+  let watchEndTimer = null;
+  let watchPollTimer = null;
+  let lastWatchFlipAt = 0;
+  let lastWatchFlipDir = null;
   let walkStepIndex = 0;
   let eatFrameIndex = 0;
   let happyFrameIndex = 0;
@@ -161,6 +179,7 @@ function init({
     if (action === 'sleeping' || (kiwiWrapper && kiwiWrapper.classList.contains('sleeping'))) return 'sleep';
     if (action === 'eating') return 'eating';
     if (action === 'petting' || (kiwiWrapper && kiwiWrapper.classList.contains('kiwi-petting'))) return 'happy';
+    if (action === 'ball-excited') return 'happy';
     if (kiwiWrapper && kiwiWrapper.classList.contains('jumping')) return 'jump';
     if (isThinking) return 'thinking';
 
@@ -174,6 +193,10 @@ function init({
     ) {
       return 'walking';
     }
+
+    if (action === 'ball' || action === 'ball-look-up') return 'curious';
+    if (action === 'ball-look-down') return 'look_down';
+    if (action === 'ball-look-level') return 'idle';
 
     // 對話或自言自語氣泡尚在顯示時，保持專注可愛的待機神情，不突然切換成流汗
     if (dialogueActive) {
@@ -250,6 +273,9 @@ function init({
           sniffPhaseTimer = null;
         }
       }
+      if (watchCursorActive) {
+        stopWatchCursor({ skipTick: true });
+      }
     }
 
     if (previewPose && SPRITE_ASSETS[previewPose]) {
@@ -261,6 +287,10 @@ function init({
 
     if (state === 'curious') {
       applySprite('curious');
+      return;
+    }
+    if (state === 'look_down') {
+      applySprite('look_down');
       return;
     }
     if (state === 'sniff') {
@@ -355,7 +385,11 @@ function init({
       return;
     }
 
-    // Idle 待機：支援定時自然眨眼、奇異鳥專屬低頭探桌面再歪頭，以及偶發好奇歪頭反應
+    // Idle 待機：支援定時自然眨眼、奇異鳥專屬低頭探桌面再歪頭、偶爾停下來盯滑鼠看，以及偶發好奇歪頭反應
+    if (animOn && watchCursorActive) {
+      applySprite(watchCursorGazeKey || 'idle');
+      return;
+    }
     if (animOn && idleSniffPhase === 'sniff') {
       applySprite('sniff');
       return;
@@ -373,7 +407,7 @@ function init({
     const delay = 3000 + Math.round(Math.random() * 2800);
     blinkScheduleTimer = setTimeout(() => {
       if (isDestroyed) return;
-      if (currentVisualState === 'idle' && isSpriteAnimEnabled() && !isCurious && !idleSniffPhase) {
+      if (currentVisualState === 'idle' && isSpriteAnimEnabled() && !isCurious && !idleSniffPhase && !watchCursorActive) {
         isBlinking = true;
         tick(true);
         if (blinkEndTimer) clearTimeout(blinkEndTimer);
@@ -393,7 +427,7 @@ function init({
     const delay = IDLE_CURIOUS_MIN_MS + Math.round(Math.random() * span);
     curiousScheduleTimer = setTimeout(() => {
       if (isDestroyed) return;
-      if (currentVisualState === 'idle' && isSpriteAnimEnabled() && !previewPose && !idleSniffPhase) {
+      if (currentVisualState === 'idle' && isSpriteAnimEnabled() && !previewPose && !idleSniffPhase && !watchCursorActive) {
         isCurious = true;
         isBlinking = false;
         tick(true);
@@ -451,11 +485,115 @@ function init({
         !previewPose &&
         !previewActionLoop &&
         !isCurious &&
-        !idleSniffPhase
+        !idleSniffPhase &&
+        !watchCursorActive
       ) {
         triggerSniffSequence();
       }
       scheduleNextSniff();
+    }, delay);
+  }
+
+  function updateWatchCursorGaze() {
+    if (!watchCursorActive || isDestroyed) return;
+    if (typeof getCursorPos !== 'function' || typeof getKiwiCenter !== 'function') return;
+    let cursor = null;
+    let center = null;
+    try {
+      cursor = getCursorPos();
+      center = getKiwiCenter();
+    } catch (_) {
+      return;
+    }
+    if (!cursor || !center || typeof cursor.x !== 'number' || typeof cursor.y !== 'number') return;
+
+    const dx = cursor.x - center.centerX;
+    const dy = cursor.y - center.centerY;
+    const now = Date.now();
+
+    if (Math.abs(dx) > 42 && now - lastWatchFlipAt >= 260) {
+      const nextDir = dx < 0 ? -1 : 1;
+      if (nextDir !== lastWatchFlipDir) {
+        lastWatchFlipDir = nextDir;
+        lastWatchFlipAt = now;
+        if (typeof onFlipChange === 'function') {
+          onFlipChange(nextDir);
+        }
+      }
+    }
+
+    const nextGaze = dy < -55 ? 'curious' : (dy > 55 ? 'look_down' : 'idle');
+    if (nextGaze !== watchCursorGazeKey) {
+      watchCursorGazeKey = nextGaze;
+      tick(true);
+    }
+  }
+
+  function stopWatchCursor({ skipTick = false } = {}) {
+    if (!watchCursorActive) return;
+    watchCursorActive = false;
+    watchCursorGazeKey = 'idle';
+    lastWatchFlipDir = null;
+    if (watchEndTimer) {
+      clearTimeout(watchEndTimer);
+      watchEndTimer = null;
+    }
+    if (watchPollTimer) {
+      clearInterval(watchPollTimer);
+      watchPollTimer = null;
+    }
+    if (typeof onWatchCursorChange === 'function') {
+      onWatchCursorChange(false);
+    }
+    if (!skipTick) tick(true);
+  }
+
+  function triggerWatchCursorSequence(durationMs) {
+    if (isDestroyed || !isSpriteAnimEnabled()) return false;
+    if (typeof getCursorPos !== 'function' || typeof getKiwiCenter !== 'function') return false;
+    if (currentVisualState !== 'idle' || previewPose || previewActionLoop) return false;
+    if (isCurious || idleSniffPhase || watchCursorActive) return false;
+
+    const resolvedDuration = typeof durationMs === 'number' && durationMs > 0
+      ? durationMs
+      : IDLE_WATCH_CURSOR_DURATION_MIN_MS + Math.round(Math.random() * (IDLE_WATCH_CURSOR_DURATION_MAX_MS - IDLE_WATCH_CURSOR_DURATION_MIN_MS));
+
+    watchCursorActive = true;
+    isBlinking = false;
+    lastWatchFlipAt = 0;
+    lastWatchFlipDir = null;
+    if (typeof onWatchCursorChange === 'function') {
+      onWatchCursorChange(true);
+    }
+    updateWatchCursorGaze();
+    tick(true);
+
+    watchPollTimer = setInterval(updateWatchCursorGaze, IDLE_WATCH_POLL_MS);
+    watchEndTimer = setTimeout(() => {
+      stopWatchCursor();
+    }, resolvedDuration);
+    return true;
+  }
+
+  function scheduleNextWatchCursor() {
+    if (watchScheduleTimer) clearTimeout(watchScheduleTimer);
+    if (isDestroyed || typeof getCursorPos !== 'function') return;
+    const span = IDLE_WATCH_CURSOR_MAX_MS - IDLE_WATCH_CURSOR_MIN_MS;
+    const delay = IDLE_WATCH_CURSOR_MIN_MS + Math.round(Math.random() * span);
+    watchScheduleTimer = setTimeout(() => {
+      if (isDestroyed) return;
+      if (
+        currentVisualState === 'idle' &&
+        isSpriteAnimEnabled() &&
+        !previewPose &&
+        !previewActionLoop &&
+        !isCurious &&
+        !idleSniffPhase &&
+        !watchCursorActive
+      ) {
+        triggerWatchCursorSequence();
+      }
+      scheduleNextWatchCursor();
     }, delay);
   }
 
@@ -521,6 +659,7 @@ function init({
   scheduleNextBlink();
   scheduleNextCurious();
   scheduleNextSniff();
+  scheduleNextWatchCursor();
   tick(true);
 
   return {
@@ -528,6 +667,7 @@ function init({
     setThinking,
     triggerSpeakBurst,
     triggerSniffSequence,
+    triggerWatchCursorSequence,
     triggerPosePreview,
     setActionLoopPreview,
     getActionLoopPreview: () => previewActionLoop,
@@ -542,6 +682,8 @@ function init({
       if (curiousEndTimer) clearTimeout(curiousEndTimer);
       if (sniffScheduleTimer) clearTimeout(sniffScheduleTimer);
       if (sniffPhaseTimer) clearTimeout(sniffPhaseTimer);
+      if (watchScheduleTimer) clearTimeout(watchScheduleTimer);
+      stopWatchCursor({ skipTick: true });
       if (previewTimer) clearTimeout(previewTimer);
       if (kiwiWrapper && kiwiWrapper.classList) {
         kiwiWrapper.classList.remove('kiwi-sniffing');
@@ -563,5 +705,10 @@ module.exports = {
   IDLE_SNIFF_MAX_MS,
   IDLE_SNIFF_PROBE_MS,
   IDLE_SNIFF_TILT_MS,
+  IDLE_WATCH_CURSOR_MIN_MS,
+  IDLE_WATCH_CURSOR_MAX_MS,
+  IDLE_WATCH_CURSOR_DURATION_MIN_MS,
+  IDLE_WATCH_CURSOR_DURATION_MAX_MS,
+  IDLE_WATCH_CURSOR_DURATION_MS,
   init
 };

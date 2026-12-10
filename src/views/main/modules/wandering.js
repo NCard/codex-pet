@@ -8,6 +8,7 @@ let isPausedByMenu = false;
 let isPausedByFocus = false;
 let isPausedByOutfit = false;
 let isPausedByAgentHub = false;
+let isPausedByWatchCursor = false;
 
 const DEFAULT_WANDER_SETTINGS = {
   enableWandering: true,
@@ -111,6 +112,13 @@ function setOutfitPaused(val) {
 function setAgentHubPaused(val) {
   isPausedByAgentHub = Boolean(val);
   if (isPausedByAgentHub && activeMoveInterval && !activeMoveForced) {
+    stopCurrentWalk();
+  }
+}
+
+function setWatchCursorPaused(val) {
+  isPausedByWatchCursor = Boolean(val);
+  if (isPausedByWatchCursor && activeMoveInterval && !activeMoveForced) {
     stopCurrentWalk();
   }
 }
@@ -267,7 +275,7 @@ function performWalk(options = {}) {
     // 非強制走動時，若關閉自由散步或正在說話／輸入／右鍵選單開啟／專注陪伴／稍後提醒待命中則暫緩
     if (!options.force) {
       if (!config.enableWandering) return false;
-      if (isPausedByMenu || isPausedByFocus || isPausedByOutfit || isPausedByAgentHub) return false;
+      if (isPausedByMenu || isPausedByFocus || isPausedByOutfit || isPausedByAgentHub || isPausedByWatchCursor) return false;
       if (isSnoozing) return false;
       if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return false;
       if (chatBubble && chatBubble.style.display === 'block') return false;
@@ -442,7 +450,7 @@ function startWanderingLoop() {
     () => {
       try {
         const liveConfig = getWanderConfig();
-        if (!liveConfig.enableWandering || isPausedByMenu || isPausedByFocus || isPausedByOutfit || isPausedByAgentHub) return;
+        if (!liveConfig.enableWandering || isPausedByMenu || isPausedByFocus || isPausedByOutfit || isPausedByAgentHub || isPausedByWatchCursor) return;
         const { getCurrentAction } = deps;
         if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return;
 
@@ -466,6 +474,7 @@ function destroy() {
   isPausedByFocus = false;
   isPausedByOutfit = false;
   isPausedByAgentHub = false;
+  isPausedByWatchCursor = false;
   defaultScheduler.unregister('pet:wandering-loop');
   stopCurrentWalk();
 }
@@ -483,6 +492,7 @@ module.exports = {
   setFocusPaused,
   setOutfitPaused,
   setAgentHubPaused,
+  setWatchCursorPaused,
   resolveWanderConfig,
   getWanderBounds,
   getZoneWeight,

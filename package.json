@@ -1,14 +1,14 @@
 {
   "name": "wiki-wiki-desktop",
   "productName": "Wiki Wiki",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
     "dev": "node scripts/dev.js",
     "pack": "electron-builder --dir",
     "dist": "electron-builder --win",
-    "test": "node --test tests/crypto_utils.test.js tests/paths.test.js tests/sanitization.test.js tests/clipboard_watcher.test.js tests/clipboard_analyzer.test.js tests/markdown.test.js tests/usage_tracker.test.js tests/dialogues.test.js tests/thinking_level.test.js tests/compute_hash.test.js tests/ai_provider.test.js tests/model_cache.test.js tests/scenarios.test.js tests/chat_sizing.test.js tests/dev_instance.test.js tests/monologue.test.js tests/app_info.test.js tests/cli_agent_delegator.test.js tests/history_grouping.test.js tests/chat_image_store.test.js tests/scheduler.test.js tests/themes.test.js tests/default_settings.test.js tests/agent_hub.test.js tests/codex_bridge_installer.test.js tests/todo_store.test.js tests/ball_physics.test.js",
+    "test": "node --test tests/crypto_utils.test.js tests/paths.test.js tests/sanitization.test.js tests/clipboard_watcher.test.js tests/clipboard_analyzer.test.js tests/markdown.test.js tests/usage_tracker.test.js tests/dialogues.test.js tests/thinking_level.test.js tests/compute_hash.test.js tests/ai_provider.test.js tests/model_cache.test.js tests/scenarios.test.js tests/chat_sizing.test.js tests/dev_instance.test.js tests/monologue.test.js tests/app_info.test.js tests/cli_agent_delegator.test.js tests/history_grouping.test.js tests/chat_image_store.test.js tests/scheduler.test.js tests/themes.test.js tests/default_settings.test.js tests/agent_hub.test.js tests/codex_bridge_installer.test.js tests/todo_store.test.js tests/ball_physics.test.js tests/chat_input_history.test.js tests/foreground_watcher.test.js",
     "lint": "eslint src",
     "lint:fix": "eslint src --fix",
     "test:ui": "jest"
@@ -57,19 +57,18 @@
     ]
   },
   "dependencies": {
-    "@google/genai": "^2.12.0",
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@google/genai": "^2.32.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "dotenv": "^17.4.2",
-    "electron-updater": "^6.8.9",
-    "jimp": "^0.16.13"
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "chokidar": "^4.0.3",
-    "electron": "^41.7.1",
-    "electron-builder": "^24.13.3",
-    "electron-packager": "^17.1.2",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "eslint": "^9.39.5",
-    "jest": "^30.4.2",
-    "jest-environment-jsdom": "^30.4.1"
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
+    "jimp": "^0.16.13"
   }
 }
