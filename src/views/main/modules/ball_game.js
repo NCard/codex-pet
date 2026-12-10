@@ -20,6 +20,16 @@ const EXCITED_LINES = [
   (n, gain) => `✨ 完美接殺！我跑得很快吧（第 ${n} 次）？心情 +${gain} 🐾`
 ];
 
+function resolveBallGazePose(dy, { upThreshold = -55, downThreshold = 55 } = {}) {
+  if (dy < upThreshold) {
+    return { action: 'ball-look-up', sprite: '../../../assets/images/kiwi_curious.png' };
+  }
+  if (dy > downThreshold) {
+    return { action: 'ball-look-down', sprite: '../../../assets/images/kiwi_look_down.png' };
+  }
+  return { action: 'ball-look-level', sprite: '../../../assets/images/kiwi.png' };
+}
+
 function init({
   ipcRenderer,
   kiwi,
@@ -252,24 +262,33 @@ function init({
     if (payload.type === 'ball-moved') {
       if (typeof payload.screenX !== 'number') return;
       const targetX = payload.screenX;
+      const targetY = typeof payload.screenY === 'number' ? payload.screenY : null;
       if (lookTurnTimer) clearTimeout(lookTurnTimer);
-      // 帶一點可愛的 160ms 視覺反應延遲與 320ms 轉頭冷卻，球真的越過左右兩側才自然轉頭看，不反覆亂轉
+      // 帶一點可愛的 150ms 視覺反應延遲：同步追蹤球的左右方向與上／平／下三段視線
       lookTurnTimer = setTimeout(() => {
         lookTurnTimer = null;
-        if (!isActive || chaseTarget) return;
+        if (!isActive || chaseTarget || hasPreExcited) return;
         const now = Date.now();
-        if (now - lastTurnAt < 320) return;
         const c = getKiwiScreenCenter();
         const dx = targetX - c.centerX;
         const wrapper = document.getElementById('kiwi-wrapper');
-        if (wrapper && Math.abs(dx) > 48) {
+        if (wrapper && Math.abs(dx) > 48 && now - lastTurnAt >= 280) {
           const nextFlip = dx < 0 ? '-1' : '1';
           if (wrapper.style.getPropertyValue('--flip') !== nextFlip) {
             wrapper.style.setProperty('--flip', nextFlip);
             lastTurnAt = now;
           }
         }
-      }, 160);
+        if (targetY !== null) {
+          const dy = targetY - c.centerY;
+          const gaze = resolveBallGazePose(dy);
+          if (typeof setCurrentAction === 'function') setCurrentAction(gaze.action);
+          const kiwiImg = document.getElementById('kiwi-img');
+          if (kiwiImg && getCurrentAction() !== 'sleeping') {
+            kiwiImg.src = gaze.sprite;
+          }
+        }
+      }, 150);
       return;
     }
 
@@ -360,5 +379,6 @@ function init({
 
 module.exports = {
   init,
+  resolveBallGazePose,
   FETCH_MP_REWARD
 };

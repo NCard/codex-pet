@@ -69,9 +69,9 @@ describe('Sprite Animator & Japanese Picture-Book Assets UI Tests', () => {
     jest.useRealTimers();
   });
 
-  test('all 15 sprite asset files referenced by SPRITE_ASSETS must exist on disk', () => {
+  test('all 16 sprite asset files referenced by SPRITE_ASSETS must exist on disk', () => {
     const imagesDir = path.resolve(__dirname, '../../assets/images');
-    expect(Object.keys(spriteAnimator.SPRITE_ASSETS).length).toBe(15);
+    expect(Object.keys(spriteAnimator.SPRITE_ASSETS).length).toBe(16);
     Object.values(spriteAnimator.SPRITE_ASSETS).forEach((relPath) => {
       const fileName = path.basename(relPath);
       expect(fs.existsSync(path.join(imagesDir, fileName))).toBe(true);

@@ -101,19 +101,30 @@ describe('Fetch Ball Mini-Game UI Tests', () => {
     expect(ipcSend).toHaveBeenCalledWith('toggle-ball-overlay', false);
   });
 
-  test('turns face left/right to track flying ball with gentle reaction delay', () => {
+  test('tracks flying ball in 2D (left/right flip + up/level/down gaze sprites)', () => {
     ctrl.toggleBallGame(true);
     const wrapper = document.getElementById('kiwi-wrapper');
+    const kiwiImg = document.getElementById('kiwi-img');
 
-    // Ball flies to the left of Kiwi center (250)
-    ipcListeners['ball-game-event'](null, { type: 'ball-moved', screenX: 120, screenY: 250 });
+    // Ball flies upper-left of Kiwi center (250, 250) -> flip -1, look up (curious)
+    ipcListeners['ball-game-event'](null, { type: 'ball-moved', screenX: 120, screenY: 120 });
     jest.advanceTimersByTime(180);
     expect(wrapper.style.getPropertyValue('--flip')).toBe('-1');
+    expect(currentAction).toBe('ball-look-up');
+    expect(kiwiImg.src).toContain('kiwi_curious.png');
 
-    // After cooldown, ball bounces to the right of Kiwi center (250)
-    jest.advanceTimersByTime(350);
-    ipcListeners['ball-game-event'](null, { type: 'ball-moved', screenX: 460, screenY: 250 });
+    // After cooldown, ball moves level-right -> flip 1, look level (kiwi.png)
+    jest.advanceTimersByTime(320);
+    ipcListeners['ball-game-event'](null, { type: 'ball-moved', screenX: 460, screenY: 255 });
     jest.advanceTimersByTime(180);
     expect(wrapper.style.getPropertyValue('--flip')).toBe('1');
+    expect(currentAction).toBe('ball-look-level');
+    expect(kiwiImg.src).toContain('kiwi.png');
+
+    // Ball drops lower-right -> look down (kiwi_look_down.png)
+    ipcListeners['ball-game-event'](null, { type: 'ball-moved', screenX: 460, screenY: 410 });
+    jest.advanceTimersByTime(180);
+    expect(currentAction).toBe('ball-look-down');
+    expect(kiwiImg.src).toContain('kiwi_look_down.png');
   });
 });

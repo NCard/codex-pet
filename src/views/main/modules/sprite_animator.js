@@ -8,6 +8,7 @@ const SPRITE_ASSETS = {
   idle: '../../../assets/images/kiwi.png',
   blink: '../../../assets/images/kiwi_blink.png',
   curious: '../../../assets/images/kiwi_curious.png',
+  look_down: '../../../assets/images/kiwi_look_down.png',
   sniff: '../../../assets/images/kiwi_sniff.png',
   talk: '../../../assets/images/kiwi_talk.png',
   walk1: '../../../assets/images/kiwi_walk1.png',
@@ -176,7 +177,9 @@ function init({
       return 'walking';
     }
 
-    if (action === 'ball') return 'curious';
+    if (action === 'ball' || action === 'ball-look-up') return 'curious';
+    if (action === 'ball-look-down') return 'look_down';
+    if (action === 'ball-look-level') return 'idle';
 
     // 對話或自言自語氣泡尚在顯示時，保持專注可愛的待機神情，不突然切換成流汗
     if (dialogueActive) {
@@ -264,6 +267,10 @@ function init({
 
     if (state === 'curious') {
       applySprite('curious');
+      return;
+    }
+    if (state === 'look_down') {
+      applySprite('look_down');
       return;
     }
     if (state === 'sniff') {
