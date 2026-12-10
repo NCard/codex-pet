@@ -281,7 +281,6 @@ body, html {
 #kiwi-wrapper {
   --flip: 1;
   transform: scaleX(var(--flip));
-  transition: transform 0.3s ease;
   transform-origin: center;
 }
 

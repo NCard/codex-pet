@@ -107,12 +107,13 @@ describe('Fetch Ball Mini-Game UI Tests', () => {
 
     // Ball flies to the left of Kiwi center (250)
     ipcListeners['ball-game-event'](null, { type: 'ball-moved', screenX: 120, screenY: 250 });
-    jest.advanceTimersByTime(160);
+    jest.advanceTimersByTime(180);
     expect(wrapper.style.getPropertyValue('--flip')).toBe('-1');
 
-    // Ball bounces to the right of Kiwi center (250)
+    // After cooldown, ball bounces to the right of Kiwi center (250)
+    jest.advanceTimersByTime(350);
     ipcListeners['ball-game-event'](null, { type: 'ball-moved', screenX: 460, screenY: 250 });
-    jest.advanceTimersByTime(160);
+    jest.advanceTimersByTime(180);
     expect(wrapper.style.getPropertyValue('--flip')).toBe('1');
   });
 });

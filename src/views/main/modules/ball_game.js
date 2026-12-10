@@ -42,6 +42,7 @@ function init({
   let lookTurnTimer = null;
   let launchDashTimer = null;
   let hasPreExcited = false;
+  let lastTurnAt = 0;
 
   function clearTimers() {
     if (idleTimer) {
@@ -245,14 +246,6 @@ function init({
     if (payload.type === 'ball-launched') {
       hasPreExcited = false;
       applyCuriousPose();
-      const c = getKiwiScreenCenter();
-      const wrapper = document.getElementById('kiwi-wrapper');
-      if (wrapper) {
-        const dir = typeof payload.vx === 'number' && Math.abs(payload.vx) > 0.5
-          ? (payload.vx < 0 ? -1 : 1)
-          : (typeof payload.screenX === 'number' && payload.screenX < c.centerX ? -1 : 1);
-        wrapper.style.setProperty('--flip', dir);
-      }
       return;
     }
 
@@ -260,17 +253,23 @@ function init({
       if (typeof payload.screenX !== 'number') return;
       const targetX = payload.screenX;
       if (lookTurnTimer) clearTimeout(lookTurnTimer);
-      // 帶一點可愛的 140ms 視覺反應延遲，歪著頭跟著飛行中的球左右轉頭看
+      // 帶一點可愛的 160ms 視覺反應延遲與 320ms 轉頭冷卻，球真的越過左右兩側才自然轉頭看，不反覆亂轉
       lookTurnTimer = setTimeout(() => {
         lookTurnTimer = null;
         if (!isActive || chaseTarget) return;
+        const now = Date.now();
+        if (now - lastTurnAt < 320) return;
         const c = getKiwiScreenCenter();
         const dx = targetX - c.centerX;
         const wrapper = document.getElementById('kiwi-wrapper');
-        if (wrapper && Math.abs(dx) > 28) {
-          wrapper.style.setProperty('--flip', dx < 0 ? -1 : 1);
+        if (wrapper && Math.abs(dx) > 48) {
+          const nextFlip = dx < 0 ? '-1' : '1';
+          if (wrapper.style.getPropertyValue('--flip') !== nextFlip) {
+            wrapper.style.setProperty('--flip', nextFlip);
+            lastTurnAt = now;
+          }
         }
-      }, 140);
+      }, 160);
       return;
     }
 
