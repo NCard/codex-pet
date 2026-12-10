@@ -727,6 +727,24 @@ spriteAnimatorRef = spriteAnimatorModule.init({
     );
     return chatOpen || inputOpen || monologueOpen;
   },
+  getCursorPos: () => ipcRenderer.sendSync('get-cursor-pos'),
+  getKiwiCenter: () => {
+    const winPos = getRealWindowPos();
+    const rect = kiwi ? kiwi.getBoundingClientRect() : { left: 140, top: 180, width: 120, height: 120 };
+    return {
+      centerX: winPos.x + rect.left + rect.width / 2,
+      centerY: winPos.y + rect.top + rect.height / 2
+    };
+  },
+  onFlipChange: (dir) => {
+    const wrapper = document.getElementById('kiwi-wrapper');
+    if (wrapper) wrapper.style.setProperty('--flip', String(dir));
+  },
+  onWatchCursorChange: (active) => {
+    if (wandering && typeof wandering.setWatchCursorPaused === 'function') {
+      wandering.setWatchCursorPaused(Boolean(active));
+    }
+  },
   onSpriteChange: (spriteKey) => {
     if (outfitController && typeof outfitController.setActivePose === 'function') {
       outfitController.setActivePose(spriteKey);
