@@ -40,6 +40,8 @@ function init({
   let idleTimer = null;
   let respawnTimer = null;
   let lookTurnTimer = null;
+  let launchDashTimer = null;
+  let hasPreExcited = false;
 
   function clearTimers() {
     if (idleTimer) {
@@ -54,10 +56,39 @@ function init({
       clearTimeout(lookTurnTimer);
       lookTurnTimer = null;
     }
+    if (launchDashTimer) {
+      clearTimeout(launchDashTimer);
+      launchDashTimer = null;
+    }
     if (animFrame) {
       cancelAnimationFrame(animFrame);
       animFrame = null;
     }
+  }
+
+  function applyCuriousPose() {
+    if (typeof setCurrentAction === 'function') setCurrentAction('ball');
+    const kiwiImg = document.getElementById('kiwi-img');
+    if (kiwiImg && getCurrentAction() !== 'sleeping') {
+      kiwiImg.src = '../../../assets/images/kiwi_curious.png';
+    }
+  }
+
+  function triggerPreChaseExcitement(targetX) {
+    if (hasPreExcited) return;
+    hasPreExcited = true;
+    const c = getKiwiScreenCenter();
+    const wrapper = document.getElementById('kiwi-wrapper');
+    if (wrapper && typeof targetX === 'number' && Math.abs(targetX - c.centerX) > 12) {
+      wrapper.style.setProperty('--flip', targetX < c.centerX ? -1 : 1);
+    }
+    if (typeof setCurrentAction === 'function') setCurrentAction('ball-excited');
+    const kiwiImg = document.getElementById('kiwi-img');
+    if (kiwiImg && getCurrentAction() !== 'sleeping') {
+      kiwiImg.src = '../../../assets/images/kiwi_happy.png';
+    }
+    kiwi.classList.add('jumping');
+    setTimeout(() => { kiwi.classList.remove('jumping'); }, 260);
   }
 
   function resetIdleTimeout() {
@@ -145,6 +176,8 @@ function init({
     respawnTimer = setTimeout(() => {
       respawnTimer = null;
       if (!isActive) return;
+      hasPreExcited = false;
+      applyCuriousPose();
       const nextSpawn = getSpawnPosNearKiwi();
       ipcRenderer.send('ball-overlay-command', {
         type: 'respawn-ball',
@@ -210,6 +243,8 @@ function init({
     }
 
     if (payload.type === 'ball-launched') {
+      hasPreExcited = false;
+      applyCuriousPose();
       const c = getKiwiScreenCenter();
       const wrapper = document.getElementById('kiwi-wrapper');
       if (wrapper) {
@@ -218,8 +253,6 @@ function init({
           : (typeof payload.screenX === 'number' && payload.screenX < c.centerX ? -1 : 1);
         wrapper.style.setProperty('--flip', dir);
       }
-      kiwi.classList.add('jumping');
-      setTimeout(() => { kiwi.classList.remove('jumping'); }, 320);
       return;
     }
 
@@ -227,7 +260,7 @@ function init({
       if (typeof payload.screenX !== 'number') return;
       const targetX = payload.screenX;
       if (lookTurnTimer) clearTimeout(lookTurnTimer);
-      // 帶一點可愛的 140ms 視覺反應延遲，跟著飛行中的球左右轉頭看
+      // 帶一點可愛的 140ms 視覺反應延遲，歪著頭跟著飛行中的球左右轉頭看
       lookTurnTimer = setTimeout(() => {
         lookTurnTimer = null;
         if (!isActive || chaseTarget) return;
@@ -241,13 +274,35 @@ function init({
       return;
     }
 
+    if (payload.type === 'ball-slowing') {
+      // 球快停下前一刻才露出興奮表情並小跳準備衝刺
+      triggerPreChaseExcitement(payload.screenX);
+      return;
+    }
+
     if (payload.type === 'ball-stopped') {
-      chaseTarget = {
+      const stopTarget = {
         screenX: Number(payload.screenX) || 0,
         screenY: Number(payload.screenY) || 0
       };
-      if (animFrame) cancelAnimationFrame(animFrame);
-      animFrame = requestAnimationFrame(chaseLoop);
+      const startDash = () => {
+        if (!isActive) return;
+        chaseTarget = stopTarget;
+        if (animFrame) cancelAnimationFrame(animFrame);
+        animFrame = requestAnimationFrame(chaseLoop);
+      };
+
+      if (!hasPreExcited) {
+        // 若輕推很快停下尚未預熱興奮，停下當下先興奮小跳再衝出
+        triggerPreChaseExcitement(stopTarget.screenX);
+        if (launchDashTimer) clearTimeout(launchDashTimer);
+        launchDashTimer = setTimeout(() => {
+          launchDashTimer = null;
+          startDash();
+        }, 220);
+      } else {
+        startDash();
+      }
     }
   }
 
@@ -262,7 +317,8 @@ function init({
       }
       score = 0;
       chaseTarget = null;
-      if (typeof setCurrentAction === 'function') setCurrentAction('ball');
+      hasPreExcited = false;
+      applyCuriousPose();
       const spawn = getSpawnPosNearKiwi();
       ipcRenderer.send('toggle-ball-overlay', true, spawn);
       if (typeof showTempBubble === 'function') {

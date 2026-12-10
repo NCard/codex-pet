@@ -161,6 +161,7 @@ function init({
     if (action === 'sleeping' || (kiwiWrapper && kiwiWrapper.classList.contains('sleeping'))) return 'sleep';
     if (action === 'eating') return 'eating';
     if (action === 'petting' || (kiwiWrapper && kiwiWrapper.classList.contains('kiwi-petting'))) return 'happy';
+    if (action === 'ball-excited') return 'happy';
     if (kiwiWrapper && kiwiWrapper.classList.contains('jumping')) return 'jump';
     if (isThinking) return 'thinking';
 
@@ -174,6 +175,8 @@ function init({
     ) {
       return 'walking';
     }
+
+    if (action === 'ball') return 'curious';
 
     // 對話或自言自語氣泡尚在顯示時，保持專注可愛的待機神情，不突然切換成流汗
     if (dialogueActive) {

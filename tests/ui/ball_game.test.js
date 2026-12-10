@@ -60,16 +60,22 @@ describe('Fetch Ball Mini-Game UI Tests', () => {
     jest.useRealTimers();
   });
 
-  test('starts overlay, chases stopped ball, celebrates excitedly, restores MP (+12), and respawns ball', () => {
+  test('starts overlay with curious pose, gets excited right before/at stop, chases, restores MP, and respawns ball', () => {
     ctrl.toggleBallGame(true);
     expect(ctrl.getIsActive()).toBe(true);
     expect(ipcSend).toHaveBeenCalledWith('toggle-ball-overlay', true, expect.any(Object));
+    expect(document.getElementById('kiwi-img').src).toContain('kiwi_curious.png');
+
+    // Ball slowing down right before stopping -> excited jump + happy sprite
+    ipcListeners['ball-game-event'](null, { type: 'ball-slowing', screenX: 370, screenY: 250 });
+    expect(currentAction).toBe('ball-excited');
+    expect(document.getElementById('kiwi-img').src).toContain('kiwi_happy.png');
 
     // Ball stops 120px away from Kiwi center (250, 250) -> at (370, 250)
     ipcListeners['ball-game-event'](null, { type: 'ball-stopped', screenX: 370, screenY: 250 });
 
     // Advance animation frames until Kiwi reaches the ball
-    jest.advanceTimersByTime(600);
+    jest.advanceTimersByTime(700);
 
     expect(ctrl.getScore()).toBe(1);
     expect(petState.mood).toBeGreaterThanOrEqual(69); // 60 + (9..15)
