@@ -49,7 +49,9 @@ const IDLE_SNIFF_PROBE_MS = 1350;
 const IDLE_SNIFF_TILT_MS = 1500;
 const IDLE_WATCH_CURSOR_MIN_MS = 26000;
 const IDLE_WATCH_CURSOR_MAX_MS = 52000;
-const IDLE_WATCH_CURSOR_DURATION_MS = 4200;
+const IDLE_WATCH_CURSOR_DURATION_MIN_MS = 4000;
+const IDLE_WATCH_CURSOR_DURATION_MAX_MS = 12000;
+const IDLE_WATCH_CURSOR_DURATION_MS = IDLE_WATCH_CURSOR_DURATION_MIN_MS;
 const IDLE_WATCH_POLL_MS = 180;
 
 function init({
@@ -546,11 +548,15 @@ function init({
     if (!skipTick) tick(true);
   }
 
-  function triggerWatchCursorSequence(durationMs = IDLE_WATCH_CURSOR_DURATION_MS) {
+  function triggerWatchCursorSequence(durationMs) {
     if (isDestroyed || !isSpriteAnimEnabled()) return false;
     if (typeof getCursorPos !== 'function' || typeof getKiwiCenter !== 'function') return false;
     if (currentVisualState !== 'idle' || previewPose || previewActionLoop) return false;
     if (isCurious || idleSniffPhase || watchCursorActive) return false;
+
+    const resolvedDuration = typeof durationMs === 'number' && durationMs > 0
+      ? durationMs
+      : IDLE_WATCH_CURSOR_DURATION_MIN_MS + Math.round(Math.random() * (IDLE_WATCH_CURSOR_DURATION_MAX_MS - IDLE_WATCH_CURSOR_DURATION_MIN_MS));
 
     watchCursorActive = true;
     isBlinking = false;
@@ -565,7 +571,7 @@ function init({
     watchPollTimer = setInterval(updateWatchCursorGaze, IDLE_WATCH_POLL_MS);
     watchEndTimer = setTimeout(() => {
       stopWatchCursor();
-    }, durationMs);
+    }, resolvedDuration);
     return true;
   }
 
@@ -701,6 +707,8 @@ module.exports = {
   IDLE_SNIFF_TILT_MS,
   IDLE_WATCH_CURSOR_MIN_MS,
   IDLE_WATCH_CURSOR_MAX_MS,
+  IDLE_WATCH_CURSOR_DURATION_MIN_MS,
+  IDLE_WATCH_CURSOR_DURATION_MAX_MS,
   IDLE_WATCH_CURSOR_DURATION_MS,
   init
 };
