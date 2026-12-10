@@ -82,7 +82,7 @@ function getVisibleBounds(img, alphaThreshold = 16) {
   };
 }
 
-function measureOpaqueMeanRgb(img, alphaThreshold = 250) {
+function measureOpaqueRgbStats(img, alphaThreshold = 250) {
   const { width, height, data } = img.bitmap;
   let sumR = 0;
   let sumG = 0;
@@ -97,11 +97,33 @@ function measureOpaqueMeanRgb(img, alphaThreshold = 250) {
       count++;
     }
   }
-  if (count === 0) return { mean: [0, 0, 0], count: 0 };
-  return {
-    mean: [sumR / count, sumG / count, sumB / count],
-    count
-  };
+  if (count === 0) return { mean: [0, 0, 0], std: [1, 1, 1], count: 0 };
+  const mean = [sumR / count, sumG / count, sumB / count];
+
+  let varR = 0;
+  let varG = 0;
+  let varB = 0;
+  for (let i = 0; i < width * height * 4; i += 4) {
+    if (data[i + 3] >= alphaThreshold) {
+      const dr = data[i] - mean[0];
+      const dg = data[i + 1] - mean[1];
+      const db = data[i + 2] - mean[2];
+      varR += dr * dr;
+      varG += dg * dg;
+      varB += db * db;
+    }
+  }
+  const std = [
+    Math.sqrt(varR / count) || 1,
+    Math.sqrt(varG / count) || 1,
+    Math.sqrt(varB / count) || 1
+  ];
+  return { mean, std, count };
+}
+
+function measureOpaqueMeanRgb(img, alphaThreshold = 250) {
+  const s = measureOpaqueRgbStats(img, alphaThreshold);
+  return { mean: s.mean, count: s.count };
 }
 
 function floodFillRemoveLightBg(img, threshold = 242) {
@@ -151,27 +173,33 @@ function floodFillRemoveLightBg(img, threshold = 242) {
   }
 }
 
-function applyGentleColorMatch(img, refMean, maxDrift = 2.5) {
-  const cur = measureOpaqueMeanRgb(img, 250);
-  if (cur.count === 0) return [1, 1, 1];
-  const needsMatch = cur.mean.some((v, i) => Math.abs(v - refMean[i]) > maxDrift);
-  if (!needsMatch) return [1, 1, 1];
+function applyGentleColorMatch(img, refStats, maxDrift = 2.0, maxStdDrift = 2.0) {
+  const cur = measureOpaqueRgbStats(img, 250);
+  if (cur.count === 0) return { gains: [1, 1, 1], meanShift: [0, 0, 0] };
 
-  const gains = cur.mean.map((v, i) => {
-    if (v <= 1) return 1;
-    const raw = refMean[i] / v;
-    return Math.max(0.84, Math.min(1.18, raw));
+  const meanNeeds = cur.mean.some((v, i) => Math.abs(v - refStats.mean[i]) > maxDrift);
+  const stdNeeds = cur.std.some((v, i) => Math.abs(v - refStats.std[i]) > maxStdDrift);
+  if (!meanNeeds && !stdNeeds) return { gains: [1, 1, 1], meanShift: [0, 0, 0] };
+
+  // Reinhard 均值 + 標準差對比校正：同時還原陰影深度與亮部暖度，避免畫面偏灰扁平
+  const gains = cur.std.map((s, i) => {
+    const ratio = refStats.std[i] / Math.max(1, s);
+    return Math.max(0.82, Math.min(1.26, ratio));
   });
 
   const { width, height, data } = img.bitmap;
   for (let i = 0; i < width * height * 4; i += 4) {
     if (data[i + 3] > 0) {
-      data[i] = Math.max(0, Math.min(255, Math.round(data[i] * gains[0])));
-      data[i + 1] = Math.max(0, Math.min(255, Math.round(data[i + 1] * gains[1])));
-      data[i + 2] = Math.max(0, Math.min(255, Math.round(data[i + 2] * gains[2])));
+      for (let c = 0; c < 3; c++) {
+        const nextVal = refStats.mean[c] + (data[i + c] - cur.mean[c]) * gains[c];
+        data[i + c] = Math.max(0, Math.min(255, Math.round(nextVal)));
+      }
     }
   }
-  return gains;
+  return {
+    gains,
+    meanShift: refStats.mean.map((v, i) => v - cur.mean[i])
+  };
 }
 
 function roundArr(arr) {
@@ -200,15 +228,16 @@ async function runSpriteMode(opts) {
   const destY = Math.max(0, Math.round(refBounds.bottom - targetH + 1));
   canvas.composite(cropped, destX, destY);
 
-  const refStats = measureOpaqueMeanRgb(ref, 250);
-  const beforeStats = measureOpaqueMeanRgb(canvas, 250);
-  const gains = opts.colorMatch ? applyGentleColorMatch(canvas, refStats.mean) : [1, 1, 1];
-  const finalStats = measureOpaqueMeanRgb(canvas, 250);
+  const refStats = measureOpaqueRgbStats(ref, 250);
+  const beforeStats = measureOpaqueRgbStats(canvas, 250);
+  const matchRes = opts.colorMatch ? applyGentleColorMatch(canvas, refStats) : { gains: [1, 1, 1] };
+  const finalStats = measureOpaqueRgbStats(canvas, 250);
   const finalBounds = getVisibleBounds(canvas);
 
   await canvas.writeAsync(opts.output);
 
   const delta = finalStats.mean.map((v, i) => v - refStats.mean[i]);
+  const stdDelta = finalStats.std.map((v, i) => v - refStats.std[i]);
   console.log(JSON.stringify({
     mode: 'sprite',
     output: opts.output,
@@ -219,7 +248,8 @@ async function runSpriteMode(opts) {
     opaqueMeanFinal: roundArr(finalStats.mean),
     refMean: roundArr(refStats.mean),
     deltaRgb: roundArr(delta),
-    gains: roundArr(gains)
+    stdDeltaRgb: roundArr(stdDelta),
+    gains: roundArr(matchRes.gains)
   }, null, 2));
 }
 
