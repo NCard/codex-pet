@@ -88,4 +88,46 @@ describe('Monologue Richness & Anti-Repetition Unit Tests', () => {
     assert.ok(prompt.includes('測試句子一'));
     assert.ok(prompt.includes('不要唸出模式名稱'));
   });
+
+  test('release_feature monologue category only draws from the most recent N versions and integrates cleanly', () => {
+    const {
+      MONOLOGUE_CATEGORIES,
+      RECENT_RELEASE_WINDOW,
+      RELEASE_FEATURE_MONOLOGUES,
+      collectRecentReleaseFeatureLines
+    } = require('../src/utils/monologue');
+
+    assert.ok(MONOLOGUE_CATEGORIES.release_feature);
+    assert.strictEqual(RECENT_RELEASE_WINDOW, 3);
+    assert.ok(RELEASE_FEATURE_MONOLOGUES.length >= 4);
+
+    const recentLines = collectRecentReleaseFeatureLines('default');
+    const latestLine = RELEASE_FEATURE_MONOLOGUES[0].highlights.default[0];
+    const olderExcludedLine = RELEASE_FEATURE_MONOLOGUES[3].highlights.default[0];
+
+    assert.ok(recentLines.includes(latestLine), 'latest version highlight must be included');
+    assert.ok(!recentLines.includes(olderExcludedLine), 'versions older than RECENT_RELEASE_WINDOW must be excluded');
+
+    // Picker can emit release_feature category and respects category taxonomy
+    const picker = new MonologuePicker();
+    let sawReleaseFeature = false;
+    let prevCat = null;
+    for (let i = 0; i < 60; i++) {
+      const picked = picker.pick({
+        now: new Date(2026, 11, 14, 10, 0),
+        personality: 'default',
+        scenario: 'general',
+        hunger: 80,
+        mood: 80,
+        cpuUsage: 20
+      });
+      assert.ok(MONOLOGUE_CATEGORIES[picked.category], `unknown category: ${picked.category}`);
+      if (picked.category === 'release_feature') {
+        sawReleaseFeature = true;
+        assert.notStrictEqual(prevCat, 'release_feature', 'must not repeat release_feature twice in a row');
+      }
+      prevCat = picked.category;
+    }
+    assert.strictEqual(sawReleaseFeature, true, 'expected release_feature to appear within 60 picks');
+  });
 });

@@ -162,6 +162,8 @@ const SPLASH_MIN_MS = 500; // Splash 最短顯示時間
 let splashShownAt = 0;
 let mainReady = false;
 let keepAboveFullscreenEnabled = true;
+let committedKeepAboveFullscreen = true;
+let committedTheme = 'kiwi';
 let activeContextMenuWin = null;
 
 function isContextMenuOpen() {
@@ -242,6 +244,10 @@ function closeSplashAndShowMain() {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.show();
       applyMainWindowTopmost({ forceSilentRaise: false });
+      // 開機交接時做一次性 moveTop() 保險，避免主視窗首次顯示被其他視窗遮住（日常運作仍維持零輪詢事件驅動）
+      if (keepAboveFullscreenEnabled && typeof mainWindow.moveTop === 'function') {
+        try { mainWindow.moveTop(); } catch (_) {}
+      }
     }
   }, remaining);
 }
@@ -282,6 +288,8 @@ function createWindow() {
   });
 
   keepAboveFullscreenEnabled = savedSettings.keepAboveFullscreen !== false;
+  committedKeepAboveFullscreen = keepAboveFullscreenEnabled;
+  committedTheme = savedSettings.theme || 'kiwi';
   applyMainWindowTopmost({ forceSilentRaise: false });
   syncTopmostWatcher();
 
@@ -939,6 +947,13 @@ app.whenReady().then(() => {
     }
   });
 
+  // 檢閱板內的代理核准卡片按鈕（允許 / 拒絕 / 其他）轉送至主視窗處理
+  ipcMain.on('agent-approval-action', (_event, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('agent-approval-action', payload);
+    }
+  });
+
   ipcMain.on('open-alarm', () => {
     if (alarmWin) {
       alarmWin.focus();
@@ -1235,7 +1250,8 @@ app.whenReady().then(() => {
         if (settingsWindow.isVisible()) {
           settingsWindow.focus();
         } else if (settingsWindowReady) {
-          // 預熱完成且從未 hide() 過的新視窗，直接 show() 秒開無閃爍
+          // 預熱完成且從未 hide() 過的新視窗：先同步最新磁碟狀態到暫存草稿，再秒開
+          settingsWindow.webContents.send('reload-data');
           settingsWindow.show();
         } else {
           showSettingsWhenReady = true;
@@ -1285,7 +1301,12 @@ app.whenReady().then(() => {
       settingsWindow = null;
       settingsWindowReady = false;
       showSettingsWhenReady = false;
-      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('settings-closed');
+      // 若設定視窗未套用即關閉，還原主程序與主視窗的暫存預覽狀態
+      restoreCommittedMainSettings();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('preview-settings-cancel');
+        mainWindow.webContents.send('settings-closed');
+      }
       if (!isAppQuitting) {
         scheduleSettingsPrewarm(300);
       }
@@ -1347,14 +1368,25 @@ app.whenReady().then(() => {
     });
   }
 
+  function restoreCommittedMainSettings() {
+    if (keepAboveFullscreenEnabled !== committedKeepAboveFullscreen) {
+      keepAboveFullscreenEnabled = committedKeepAboveFullscreen;
+      applyMainWindowTopmost({ forceSilentRaise: false });
+      syncTopmostWatcher();
+    }
+    broadcastTheme(committedTheme);
+  }
+
   ipcMain.on('settings-changed', (event, settingsData) => {
     if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
-      keepAboveFullscreenEnabled = Boolean(settingsData.keepAboveFullscreen);
+      committedKeepAboveFullscreen = Boolean(settingsData.keepAboveFullscreen);
+      keepAboveFullscreenEnabled = committedKeepAboveFullscreen;
       applyMainWindowTopmost({ forceSilentRaise: false });
       syncTopmostWatcher();
     }
     if (settingsData && settingsData.theme) {
-      broadcastTheme(settingsData.theme);
+      committedTheme = settingsData.theme;
+      broadcastTheme(committedTheme);
     }
     if (settingsData && (settingsData.enableAgentHub !== undefined || settingsData.enableAgentHubApproval !== undefined)) {
       const nextEnabled = settingsData.enableAgentHub !== undefined ? Boolean(settingsData.enableAgentHub) : agentHub.isRunning;
@@ -1377,6 +1409,13 @@ app.whenReady().then(() => {
     if (mainWindow) mainWindow.webContents.send('preview-settings', settingsData);
   });
 
+  ipcMain.on('settings-preview-cancel', () => {
+    restoreCommittedMainSettings();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('preview-settings-cancel');
+    }
+  });
+
   ipcMain.on('trigger-monologue-now', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('trigger-monologue-now');
@@ -1386,6 +1425,12 @@ app.whenReady().then(() => {
   ipcMain.on('preview-pet-pose', (_event, poseKey) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('preview-pet-pose', poseKey);
+    }
+  });
+
+  ipcMain.on('test-water-reminder', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('test-water-reminder');
     }
   });
 

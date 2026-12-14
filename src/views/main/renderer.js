@@ -216,6 +216,19 @@ ipcRenderer.on('toggle-bed-edit', (event, isEditing) => {
   }
 });
 
+function refreshRuntimeFromSettings() {
+  applySettings(petState.settings);
+  initAI();
+  if (typeof refreshChatAutoHide === 'function') refreshChatAutoHide();
+  if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
+  if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
+  if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
+  if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
+  if (typeof companionModeController !== 'undefined' && companionModeController && typeof companionModeController.refreshFromSettings === 'function') companionModeController.refreshFromSettings();
+  if (typeof agentHubBadgeController !== 'undefined' && agentHubBadgeController && typeof agentHubBadgeController.refreshSettings === 'function') agentHubBadgeController.refreshSettings();
+  if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
+}
+
 ipcRenderer.on('settings-closed', () => {
   isSettingsEditMode = false;
   kiwiBed.style.pointerEvents = 'none';
@@ -227,40 +240,36 @@ ipcRenderer.on('settings-closed', () => {
     kiwi.classList.remove('sleeping');
     document.getElementById('kiwi-img').src = '../../../assets/images/kiwi.png';
   }
+  // 若設定視窗未儲存即關閉或異常關閉，立即還原暫存預覽（不寫入磁碟）
+  if (stateManager.isPreviewingSettings) {
+    stateManager.cancelPreviewSettings();
+    refreshRuntimeFromSettings();
+  }
 });
 
 let refreshChatAutoHide = null;
 let refreshChatModeBar = null;
 let refreshMonologueSchedule = null;
 
-// 監聽設定更新
+// 監聽設定正式套用（套用時才寫入）
 ipcRenderer.on('update-settings', (event, newSettings) => {
-  petState.settings = { ...(petState.settings || {}), ...(newSettings || {}) };
-  applySettings(petState.settings);
+  stateManager.commitSettings(newSettings || {});
+  refreshRuntimeFromSettings();
   savePetState();
-  initAI();
-  if (typeof refreshChatAutoHide === 'function') refreshChatAutoHide();
-  if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
-  if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
-  if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
-  if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
-  if (typeof companionModeController !== 'undefined' && companionModeController && typeof companionModeController.refreshFromSettings === 'function') companionModeController.refreshFromSettings();
-  if (typeof agentHubBadgeController !== 'undefined' && agentHubBadgeController && typeof agentHubBadgeController.refreshSettings === 'function') agentHubBadgeController.refreshSettings();
-  if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 
+// 監聽設定暫存預覽（僅更新記憶體預覽層，絕不寫入硬碟）
 ipcRenderer.on('preview-settings', (event, newSettings) => {
-  petState.settings = { ...(petState.settings || {}), ...(newSettings || {}) };
-  applySettings(petState.settings);
-  initAI();
-  if (typeof refreshChatAutoHide === 'function') refreshChatAutoHide();
-  if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
-  if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
-  if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
-  if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
-  if (typeof companionModeController !== 'undefined' && companionModeController && typeof companionModeController.refreshFromSettings === 'function') companionModeController.refreshFromSettings();
-  if (typeof agentHubBadgeController !== 'undefined' && agentHubBadgeController && typeof agentHubBadgeController.refreshSettings === 'function') agentHubBadgeController.refreshSettings();
-  if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
+  stateManager.applyPreviewSettings(newSettings || {});
+  refreshRuntimeFromSettings();
+});
+
+// 監聽取消暫存預覽（還原至已套用設定，不寫入硬碟）
+ipcRenderer.on('preview-settings-cancel', () => {
+  if (stateManager.isPreviewingSettings) {
+    stateManager.cancelPreviewSettings();
+    refreshRuntimeFromSettings();
+  }
 });
 
 
@@ -335,8 +344,7 @@ window.addEventListener('mousemove', (e) => {
     const newBedX = bedStartMarginLeft + dx;
     const newBedY = bedStartMarginBottom - dy; // margin-bottom direction
 
-    petState.settings.bedX = newBedX;
-    petState.settings.bedY = newBedY;
+    stateManager.applyPreviewSettings({ ...(petState.settings || {}), bedX: newBedX, bedY: newBedY });
 
     applySettings(petState.settings);
     ipcRenderer.send('settings-dragged', { bedX: newBedX, bedY: newBedY });
@@ -347,7 +355,7 @@ window.addEventListener('mouseup', (e) => {
   if (isDraggingBed) {
     isDraggingBed = false;
     kiwiBed.style.cursor = 'grab';
-    savePetState();
+    // 床位調整僅留在暫存預覽，等設定中心按「儲存設定」才正式寫入磁碟
   }
 });
 
@@ -577,7 +585,14 @@ const INTERACTIVE_MOUSE_SELECTOR = [
   '#agent-hub-compact-pill',
   '.agent-hub-compact-pill',
   '#pet-todo-badge',
-  '.pet-todo-badge'
+  '.pet-todo-badge',
+  '#pet-timer-capsule',
+  '.pet-timer-capsule',
+  '#water-reminder-card',
+  '.water-reminder-card',
+  '#slash-skill-popover',
+  '.slash-skill-popover',
+  '.slash-skill-item'
 ].join(', ');
 
 function applyIgnoreMouseState(ignore) {
@@ -646,6 +661,16 @@ const physicsCtx = {
 };
 physics.initDragging(physicsCtx);
 
+const { incrementCompanionStat } = require('../../utils/companion_stats');
+function recordCompanionStat(key, delta = 1) {
+  if (!petState) return;
+  petState.stats = incrementCompanionStat(petState.stats, key, delta);
+  savePetState();
+}
+
+let timerWidgetRef = null;
+let waterReminderRef = null;
+
 const chat = require('./modules/chat');
 const { showTempBubble, showAlarmBubble, updateAlarmDialogue, openChat, openChatWithSeed, sendMessage, refreshAutoHideTimer, refreshChatModeBar: syncChatModeBarFn, getIsAlarmActive, dismissAlarm } = chat.init({
   chatBubble, chatContent, chatClose, chatClear, chatInput, chatEscHint, customMenu,
@@ -661,7 +686,22 @@ const { showTempBubble, showAlarmBubble, updateAlarmDialogue, openChat, openChat
   clearChatHistory: () => stateManager.clearChatHistory(),
   resetIdle, ipcRenderer,
   onThinkingChange: (val) => { if (spriteAnimatorRef) spriteAnimatorRef.setThinking(val); },
-  onSpeakBurst: (ms) => { if (spriteAnimatorRef) spriteAnimatorRef.triggerSpeakBurst(ms); }
+  onSpeakBurst: (ms) => { if (spriteAnimatorRef) spriteAnimatorRef.triggerSpeakBurst(ms); },
+  getTimerWidget: () => timerWidgetRef,
+  getWaterReminder: () => waterReminderRef,
+  getCompanionMode: () => (typeof companionModeController !== 'undefined' ? companionModeController : window.__companionModeController),
+  onPetInteract: (action) => {
+    if (action === 'feed') {
+      document.getElementById('menu-feed')?.click();
+    } else if (action === 'pet') {
+      document.getElementById('menu-pet')?.click();
+    } else if (action === 'sleep') {
+      if (currentAction !== 'sleeping') document.getElementById('menu-sleep')?.click();
+    } else if (action === 'wake') {
+      if (currentAction === 'sleeping') document.getElementById('menu-sleep')?.click();
+    }
+  },
+  onStatIncrement: recordCompanionStat
 });
 refreshChatAutoHide = refreshAutoHideTimer;
 refreshChatModeBar = syncChatModeBarFn;
@@ -677,6 +717,92 @@ statusHudRef = statusHudModule.init({
   getPetState: () => petState,
   getCpuUsage: () => latestCpuUsage,
   onOpenTodo: () => ipcRenderer.send('open-todo')
+});
+
+// 🍅 啟動桌面迷你計時膠囊（番茄鐘倒數 / 碼表）
+const timerWidgetModule = require('./modules/timer_widget');
+timerWidgetRef = timerWidgetModule.init({
+  capsuleEl: document.getElementById('pet-timer-capsule'),
+  iconEl: document.getElementById('timer-capsule-icon'),
+  timeEl: document.getElementById('timer-capsule-time'),
+  pauseBtn: document.getElementById('timer-btn-pause'),
+  resetBtn: document.getElementById('timer-btn-reset'),
+  stopBtn: document.getElementById('timer-btn-stop'),
+  kiwi,
+  kiwiAccessory,
+  setIsWorking: (v) => { isWorking = v; },
+  onPomodoroFinish: (mins) => {
+    recordCompanionStat('pomodoroDoneCount', 1);
+    const mpGain = statusHudModule.rollStatRecoveryAmount(12, 3);
+    petState.mood = Math.min(100, (typeof petState.mood === 'number' ? petState.mood : 100) + mpGain);
+    savePetState();
+    kiwi.classList.add('jumping');
+    setTimeout(() => kiwi.classList.remove('jumping'), 700);
+    if (!getIsAlarmActive()) {
+      showTempBubble(`🍅 專注 ${mins} 分鐘大成功！辛苦啦～起來伸個懶腰喝口水吧 ✨（心情 +${mpGain}）`);
+    }
+  },
+  onStopwatchStart: () => {
+    recordCompanionStat('stopwatchRuns', 1);
+  }
+});
+
+// 💧 啟動喝水計畫與互動提醒小卡 + 頭頂單一活躍卡片槽總控中心
+const { createHeadSlotManager } = require('./modules/head_slot');
+const waterCardEl = document.getElementById('water-reminder-card');
+const agentDrawerEl = document.getElementById('agent-hub-drawer');
+const headSlotManager = createHeadSlotManager();
+
+const waterReminderModule = require('./modules/water_reminder');
+waterReminderRef = waterReminderModule.init({
+  cardEl: waterCardEl,
+  badgeEl: document.getElementById('pet-water-badge'),
+  badgeTextEl: document.getElementById('pet-water-badge-text'),
+  progressTextEl: document.getElementById('water-progress-text'),
+  progressFillEl: document.getElementById('water-progress-fill'),
+  quickBtn: document.getElementById('water-quick-btn'),
+  customInput: document.getElementById('water-custom-input'),
+  submitBtn: document.getElementById('water-submit-btn'),
+  snoozeBtn: document.getElementById('water-snooze-btn'),
+  kiwi,
+  getPetState: () => petState,
+  savePetState,
+  showTempBubble,
+  getCurrentAction: () => currentAction,
+  onVisibilityChange: (visible) => {
+    if (wandering && typeof wandering.setWaterCardPaused === 'function') {
+      wandering.setWaterCardPaused(Boolean(visible));
+    }
+    headSlotManager.sync();
+  }
+});
+
+// 宣告式註冊所有頭頂浮動卡片（註冊即自動納入 MutationObserver 監聽，絕不遺漏）
+headSlotManager.register('chat', { el: chatBubble, priority: 100 });
+headSlotManager.register('water', {
+  el: waterCardEl,
+  priority: 80,
+  defaultDisplay: 'flex',
+  onSuppress: () => {
+    if (wandering && typeof wandering.setWaterCardPaused === 'function') {
+      wandering.setWaterCardPaused(false);
+    }
+    if (waterReminderRef && typeof waterReminderRef.showBadge === 'function') {
+      waterReminderRef.showBadge({ due: true });
+    }
+  }
+});
+headSlotManager.register('agentHub', {
+  el: agentDrawerEl,
+  priority: 60,
+  resumable: true,
+  defaultDisplay: 'flex',
+  ignoreWhen: (el) => el.classList.contains('is-overlay')
+});
+headSlotManager.register('monologue', { el: monologueBubble, priority: 40, defaultDisplay: 'flex' });
+
+ipcRenderer.on('test-water-reminder', () => {
+  if (waterReminderRef) waterReminderRef.showCard();
 });
 
 const SELF_FEED_LINES = [
@@ -754,6 +880,12 @@ spriteAnimatorRef = spriteAnimatorModule.init({
 
 ipcRenderer.on('preview-pet-pose', (_event, poseKey) => {
   if (!spriteAnimatorRef) return;
+  if (poseKey === 'watch_cursor') {
+    if (typeof spriteAnimatorRef.triggerWatchCursorSequence === 'function') {
+      spriteAnimatorRef.triggerWatchCursorSequence(8000, { force: true });
+    }
+    return;
+  }
   const duration = poseKey === 'sleep' ? 5000 : 3200;
   spriteAnimatorRef.triggerPosePreview(poseKey, duration);
 });
@@ -1049,6 +1181,30 @@ ipcRenderer.on('menu-action', (event, action) => {
     case 'toggle-focus':
       if (companionModeController) companionModeController.toggleMode();
       break;
+    case 'pomodoro':
+      if (timerWidgetRef) {
+        timerWidgetRef.startPomodoro(25);
+        showTempBubble('🍅 番茄鐘啟動！Wiki Wiki 陪你專注 25 分鐘，底部迷你膠囊可隨時暫停或結束！');
+      }
+      break;
+    case 'stopwatch':
+      if (timerWidgetRef) {
+        timerWidgetRef.startStopwatch();
+        showTempBubble('⏱️ 碼表已啟動！底部迷你膠囊可隨時暫停、歸零或結束喔～');
+      }
+      break;
+    case 'water':
+      if (waterReminderRef) waterReminderRef.showCard();
+      break;
+    case 'uuid': {
+      const id = crypto.randomUUID();
+      try {
+        const { clipboard } = require('electron');
+        if (clipboard) clipboard.writeText(id);
+      } catch (_) {}
+      showTempBubble(`🔑 已產生並複製隨機 UUID：<br><code>${id}</code>`);
+      break;
+    }
     case 'feed': document.getElementById('menu-feed')?.click(); break;
     case 'pet': document.getElementById('menu-pet')?.click(); break;
     case 'sleep': document.getElementById('menu-sleep')?.click(); break;

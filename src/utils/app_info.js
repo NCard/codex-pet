@@ -80,6 +80,16 @@ function formatSettingsSection(state) {
   const providerCfg = (s.providerConfigs && s.providerConfigs[provider]) || {};
   const hasKey = Boolean((s.apiKey && String(s.apiKey).trim()) || (providerCfg.apiKey && String(providerCfg.apiKey).trim()));
 
+  const masterSoundOn = s.enableAlarmSound !== false;
+  const chimeOn = s.enableHourlyChime !== false;
+  const chimeSoundOn = s.enableHourlyChimeSound !== false;
+  const soundVolumeVal = s.soundVolume ?? DEFAULT_SETTINGS.soundVolume;
+  const chimeSoundStatus = !chimeOn
+    ? '關閉'
+    : (masterSoundOn
+      ? (chimeSoundOn ? '開啟' : '關閉')
+      : (chimeSoundOn ? '靜音（因音效總開關已關閉，子選項雖勾選但不會發聲）' : '關閉'));
+
   return [
     '【目前啟用設定摘要（已自動遮罩所有金鑰）】',
     `- AI 服務商 / 模型：${provider} / ${model}（金鑰狀態：${hasKey ? '已設定' : '未設定或免金鑰'}）`,
@@ -88,7 +98,10 @@ function formatSettingsSection(state) {
     `- 對話氣泡尺寸：${s.chatSizeMode === 'manual' ? `手動 (${s.chatWidth || DEFAULT_SETTINGS.chatWidth}×${s.chatHeight || DEFAULT_SETTINGS.chatHeight} px)` : '依螢幕解析度自動調整'}`,
     `- 對話窗自動消失：${autoHide}（滑鼠停留暫停：${s.chatAutoHidePauseOnHover !== false ? '開啟' : '關閉'}）`,
     `- 自言自語：${s.enableMonologue !== false ? `開啟（${freqMap[s.monologueFrequency] || freqMap.normal}）` : '關閉'}｜睡覺夢話：${s.monologueSleepDream !== false ? '開啟' : '關閉'}`,
-    `- 角色外觀：大小 ${s.petScale || DEFAULT_SETTINGS.petScale}px｜接地陰影：${s.enablePetShadow !== false ? '開啟' : '關閉'}｜表情動作幀：${s.enableSpriteAnim !== false ? '開啟' : '關閉'}`,
+    `- 角色外觀：主題 ${s.theme || DEFAULT_SETTINGS.theme}｜大小 ${s.petScale || DEFAULT_SETTINGS.petScale}px｜接地陰影：${s.enablePetShadow !== false ? '開啟' : '關閉'}｜表情動作幀：${s.enableSpriteAnim !== false ? '開啟' : '關閉'}｜維持置頂：${s.keepAboveFullscreen !== false ? '開啟' : '關閉'}`,
+    `- 自由散步：${s.enableWandering !== false ? `開啟（頻率 ${s.wanderFrequency || DEFAULT_SETTINGS.wanderFrequency} / 速度 ${s.wanderSpeed ?? DEFAULT_SETTINGS.wanderSpeed} / 範圍 ${s.wanderRange || DEFAULT_SETTINGS.wanderRange}）` : '關閉'}`,
+    `- 音效與提醒：提示音效總開關 ${masterSoundOn ? `開啟（音量 ${soundVolumeVal}%）` : `關閉（所有鬧鐘與報時皆完全靜音；記憶音量 ${soundVolumeVal}%）`}｜整點文字報時：${chimeOn ? '開啟' : '關閉'}｜整點報時鐘聲：${chimeSoundStatus}｜鬧鐘跟隨：${s.enableAlarmStalking !== false ? `開啟（延遲 ${s.alarmStalkingDelay ?? DEFAULT_SETTINGS.alarmStalkingDelay} 秒）` : '關閉'}`,
+    `- 喝水計畫：${s.enableWaterReminder !== false ? `開啟（每 ${s.waterIntervalMinutes ?? DEFAULT_SETTINGS.waterIntervalMinutes} 分鐘提醒｜每日目標 ${s.waterDailyGoalMl ?? DEFAULT_SETTINGS.waterDailyGoalMl} ml｜單杯 ${s.waterCupMl ?? DEFAULT_SETTINGS.waterCupMl} ml｜體重 ${s.waterWeightKg ?? DEFAULT_SETTINGS.waterWeightKg} kg）` : '關閉'}`,
     `- 狀態條與生理機制：底部狀態條 ${s.showStatusBars !== false ? '顯示' : '隱藏'}（數值：${s.showStatusBarNumbers === true ? '顯示' : '隱藏'}）｜飢餓與心情系統 ${s.enableHungerSystem !== false ? '開啟' : '關閉'}｜高 CPU 流汗反應 ${s.enableCpuSweat !== false ? '開啟' : '關閉'}`,
     `- 隱私權限：讀取剪貼簿 ${s.enableClipboard ? '已開啟' : '關閉'}｜剪貼簿主動感知 ${s.enableClipboardSmartWatch ? '已開啟' : '關閉'}`,
     `- 召喚快捷鍵：${normalizeShortcutDisplay(s.summonShortcut)}`
@@ -126,7 +139,9 @@ function formatCommandsSection() {
     '【內建斜線指令（輸入框直接輸入）】',
     '- /help：顯示指令說明清單',
     '- /todo [事項]：快速新增一筆待辦事項',
-    '- /pomodoro [分鐘]：啟動番茄鐘專注倒數（預設 25 分鐘）',
+    '- /pomodoro [分鐘]：啟動番茄鐘迷你倒數膠囊（預設 25 分鐘）',
+    '- /stopwatch（或 /sw）：啟動桌面迷你碼表計時器',
+    '- /water [ml]：開啟互動喝水紀錄卡或直接記錄喝水量',
     '- /md5 [字串]：計算 MD5 雜湊並自動複製結果（未帶字串則讀取剪貼簿）',
     '- /base64 encode|decode [字串]：Base64 編碼或解碼',
     '- /uuid：產生隨機 UUID',

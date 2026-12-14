@@ -297,6 +297,9 @@ describe('Sprite Animator & Japanese Picture-Book Assets UI Tests', () => {
     controller.setActionLoopPreview('curious');
     expect(controller.getCurrentSpriteKey()).toBe('curious');
 
+    controller.setActionLoopPreview('look_down');
+    expect(controller.getCurrentSpriteKey()).toBe('look_down');
+
     controller.setActionLoopPreview('sniff');
     expect(controller.getCurrentSpriteKey()).toBe('sniff');
     expect(kiwiWrapper.classList.contains('kiwi-sniffing')).toBe(true);
@@ -373,5 +376,54 @@ describe('Sprite Animator & Japanese Picture-Book Assets UI Tests', () => {
     // Ends after duration and resumes wandering
     jest.advanceTimersByTime(600);
     expect(watchStates).toEqual([true, false]);
+
+    // Force-triggering from Settings pose preview overrides active static pose and stops cleanly on clear
+    controller.triggerPosePreview('sleep', 5000);
+    expect(controller.getCurrentSpriteKey()).toBe('sleep');
+    expect(controller.triggerWatchCursorSequence(8000, { force: true })).toBe(true);
+    expect(watchStates).toEqual([true, false, true]);
+    controller.triggerPosePreview('clear');
+    expect(watchStates).toEqual([true, false, true, false]);
+  });
+
+  test('applies vertical gaze (up/level/down) during both standing and chasing laser red-dot phases', () => {
+    const laser = require('../../src/views/main/modules/laser');
+
+    // Pure helper checks
+    expect(laser.resolveLaserGazePose(-90, { chasing: false }).action).toBe('laser-look-up');
+    expect(laser.resolveLaserGazePose(90, { chasing: false }).action).toBe('laser-look-down');
+    expect(laser.resolveLaserGazePose(10, { chasing: false }).action).toBe('laser-look-level');
+    expect(laser.resolveLaserGazePose(-90, { chasing: true }).action).toBe('laser-chase-up');
+    expect(laser.resolveLaserGazePose(90, { chasing: true }).action).toBe('laser-chase-down');
+    expect(laser.resolveLaserGazePose(10, { chasing: true }).action).toBe('chasing');
+
+    // Standing laser gaze
+    currentAction = 'laser-look-up';
+    controller.tick(true);
+    expect(controller.getCurrentSpriteKey()).toBe('curious');
+
+    currentAction = 'laser-look-down';
+    controller.tick(true);
+    expect(controller.getCurrentSpriteKey()).toBe('look_down');
+
+    currentAction = 'laser-look-level';
+    controller.tick(true);
+    expect(controller.getCurrentSpriteKey()).toBe('idle');
+
+    // Chasing laser gaze takes priority over kiwi-chasing/walking classes for up/down,
+    // while level chasing falls through to walking stride cycle
+    kiwiWrapper.classList.add('kiwi-chasing', 'walking');
+
+    currentAction = 'laser-chase-up';
+    controller.tick(true);
+    expect(controller.getCurrentSpriteKey()).toBe('curious');
+
+    currentAction = 'laser-chase-down';
+    controller.tick(true);
+    expect(controller.getCurrentSpriteKey()).toBe('look_down');
+
+    currentAction = 'chasing';
+    controller.tick(true);
+    expect(controller.getCurrentState()).toBe('walking');
   });
 });

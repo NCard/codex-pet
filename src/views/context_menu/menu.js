@@ -5,35 +5,46 @@ window.addEventListener('DOMContentLoaded', () => {
   hydrateUiIcons(document);
   const wrapper = document.getElementById('app-wrapper');
   const menuRoot = document.getElementById('menu-root');
-  const trigger = document.getElementById('submenu-trigger');
-  const sidePanel = document.getElementById('side-panel');
+  const submenuTriggers = Array.from(document.querySelectorAll('[data-submenu]'));
+  const sidePanels = Array.from(document.querySelectorAll('.side-panel'));
   let hideTimer = null;
 
-  // 顯示側邊子選單，並動態對齊「互動玩耍」觸發列（同時確保不超出主選單底部）
-  const showPanel = () => {
+  const hideAllPanels = () => {
+    submenuTriggers.forEach((t) => t.classList.remove('active'));
+    sidePanels.forEach((p) => p.classList.remove('visible'));
+  };
+
+  // 顯示對應側邊子選單，並動態對齊觸發列（同時確保不超出主選單底部）
+  const showPanel = (triggerEl) => {
+    const panelId = triggerEl.getAttribute('data-submenu');
+    const targetPanel = panelId ? document.getElementById(panelId) : null;
+    if (!targetPanel) return;
     clearTimeout(hideTimer);
-    trigger.classList.add('active');
-    sidePanel.classList.add('visible');
-    const triggerTop = trigger.offsetTop;
+    hideAllPanels();
+    triggerEl.classList.add('active');
+    targetPanel.classList.add('visible');
+    const triggerTop = triggerEl.offsetTop;
     const rootHeight = menuRoot ? menuRoot.offsetHeight : 0;
-    const panelHeight = sidePanel.offsetHeight || 0;
+    const panelHeight = targetPanel.offsetHeight || 0;
     const maxOffset = rootHeight > panelHeight ? rootHeight - panelHeight : triggerTop;
     const alignedTop = Math.max(0, Math.min(triggerTop - 8, maxOffset));
-    sidePanel.style.marginTop = `${alignedTop}px`;
+    targetPanel.style.marginTop = `${alignedTop}px`;
   };
 
   // 隱藏側邊子選單（帶延遲，讓滑鼠移到子選單時不閃爍）
   const scheduleHide = () => {
-    hideTimer = setTimeout(() => {
-      trigger.classList.remove('active');
-      sidePanel.classList.remove('visible');
-    }, 120);
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(hideAllPanels, 120);
   };
 
-  trigger.addEventListener('mouseenter', showPanel);
-  trigger.addEventListener('mouseleave', scheduleHide);
-  sidePanel.addEventListener('mouseenter', () => clearTimeout(hideTimer));
-  sidePanel.addEventListener('mouseleave', scheduleHide);
+  submenuTriggers.forEach((triggerEl) => {
+    triggerEl.addEventListener('mouseenter', () => showPanel(triggerEl));
+    triggerEl.addEventListener('mouseleave', scheduleHide);
+  });
+  sidePanels.forEach((panelEl) => {
+    panelEl.addEventListener('mouseenter', () => clearTimeout(hideTimer));
+    panelEl.addEventListener('mouseleave', scheduleHide);
+  });
 
   // 動態追蹤整體尺寸（含子選單展開後）
   const resizeObserver = new ResizeObserver(() => {
@@ -53,8 +64,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // 接收重置選單狀態指令（隱藏時背景收合子選單，下次開啟零閃爍）
   ipcRenderer.on('reset-menu', () => {
     clearTimeout(hideTimer);
-    trigger.classList.remove('active');
-    sidePanel.classList.remove('visible');
+    hideAllPanels();
   });
 
   // 同步陪伴模式顯示文字（日常陪伴 <-> 專注陪伴）

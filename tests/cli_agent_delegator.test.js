@@ -261,4 +261,93 @@ test('CLI Agent Delegator Unit Tests', async (t) => {
     assert.equal(res.agentName, 'Codex');
     assert.equal(writtenStdin, '請分析架構');
   });
+
+  await t.test('extractUnsupportedCodexModel, getFallbackCodexModel, and auto-fallback retry on unsupported model', async () => {
+    assert.equal(
+      delegator.extractUnsupportedCodexModel("ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account."),
+      'gpt-6.3-astra'
+    );
+    assert.equal(delegator.getFallbackCodexModel('gpt-6.3-astra'), 'gpt-6.2-sol');
+    assert.equal(delegator.getFallbackCodexModel('gpt-6.2-sol'), 'gpt-6.2-astra');
+
+    const hint = delegator.buildCliErrorHint("ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.", 'codex');
+    assert.match(hint, /gpt-6\.2-sol/);
+
+    const fakeExecFile = (_bin, _args, _opts, cb) => cb(null, 'C:\\Program Files\\nodejs\\codex.cmd\r\n');
+    let callCount = 0;
+    const seenArgs = [];
+
+    const fakeSpawn = (_cmd, args) => {
+      callCount++;
+      seenArgs.push(args.join(' '));
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.stdin = { write: () => {}, end: () => {} };
+      child.kill = () => {};
+
+      const joined = args.join(' ');
+      const m = joined.match(/"-o"\s+"([^"]+)"/);
+      const outPath = m ? m[1] : null;
+
+      setTimeout(() => {
+        if (callCount === 1) {
+          child.stderr.emit('data', Buffer.from("ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.\n"));
+          child.emit('close', 1);
+        } else {
+          child.stdout.emit('data', Buffer.from('model: gpt-6.2-sol\n'));
+          if (outPath) fs.writeFileSync(outPath, '自動降級為 gpt-6.2-sol 成功！', 'utf8');
+          child.emit('close', 0);
+        }
+      }, 10);
+
+      return child;
+    };
+
+    const res = await delegator.runDelegatedTask(
+      { agentId: 'codex', prompt: '測試自動降級' },
+      { execFile: fakeExecFile, spawn: fakeSpawn }
+    );
+    assert.equal(callCount, 2);
+    assert.equal(res.ok, true);
+    assert.equal(res.model, 'gpt-6.2-sol');
+    assert.equal(res.fallbackFrom, 'gpt-6.3-astra');
+    assert.match(seenArgs[1], /gpt-6\.2-sol/);
+  });
+
+  await t.test('resolveDelegationConfig isolates settings independently per CLI agent (codex vs antigravity)', () => {
+    const sharedSettings = {
+      enableHighTierAgent: true,
+      highTierAgent: 'antigravity',
+      highTierModel: 'gpt-6.2-sol', // 舊欄位殘留 codex 模型
+      highTierAgentConfigs: {
+        codex: { model: 'gpt-6.2-sol', effort: 'high', sandbox: 'workspace-write', workdir: 'D:\\repo-a', binaryPath: 'C:\\codex.cmd' },
+        antigravity: { model: '', effort: 'low', sandbox: 'read-only', workdir: 'D:\\repo-b', binaryPath: 'C:\\agy.cmd' }
+      }
+    };
+
+    const agyCfg = delegator.resolveDelegationConfig(sharedSettings);
+    assert.equal(agyCfg.highTierAgent, 'antigravity');
+    assert.equal(agyCfg.highTierModel, ''); // 絕不能誤帶入 codex 的 gpt-6.2-sol
+    assert.equal(agyCfg.highTierEffort, 'low');
+    assert.equal(agyCfg.highTierSandbox, 'read-only');
+    assert.equal(agyCfg.highTierWorkdir, 'D:\\repo-b');
+    assert.equal(agyCfg.highTierBinaryPath, 'C:\\agy.cmd');
+
+    const codexCfg = delegator.resolveDelegationConfig({ ...sharedSettings, highTierAgent: 'codex' });
+    assert.equal(codexCfg.highTierAgent, 'codex');
+    assert.equal(codexCfg.highTierModel, 'gpt-6.2-sol');
+    assert.equal(codexCfg.highTierEffort, 'high');
+    assert.equal(codexCfg.highTierSandbox, 'workspace-write');
+    assert.equal(codexCfg.highTierWorkdir, 'D:\\repo-a');
+    assert.equal(codexCfg.highTierBinaryPath, 'C:\\codex.cmd');
+
+    // 跨代理殘留的不相容模型（例如 antigravity 內殘留 gpt-6.2-sol 或 codex 內殘留 gemini-3.5-pro）會自動清除
+    const polluted = delegator.sanitizeAgentConfigsMap({
+      antigravity: { model: 'gpt-6.2-sol' },
+      codex: { model: 'gemini-3.5-pro' }
+    });
+    assert.equal(polluted.antigravity.model, '');
+    assert.equal(polluted.codex.model, '');
+  });
 });

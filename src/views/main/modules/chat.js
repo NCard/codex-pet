@@ -4,6 +4,10 @@ const { recordUsage, getUsageSummary } = require('../../../utils/usage_tracker')
 const { getDialogue } = require('../../../utils/dialogues');
 const { buildScenarioPrompt } = require('../../../utils/scenarios');
 const { createChatInputHistory } = require('../../../utils/chat_input_history');
+const { filterSlashSkills } = require('../../../utils/slash_skills');
+const { getUiIconSvg } = require('../../../utils/ui_icons');
+const { parseProposalPreview } = require('../../../utils/settings_patch');
+const { renderApprovalCardHtml } = require('../../../utils/approval_card');
 
 let bubbleTimeout = null;
 let chatAutoHideTimer = null;
@@ -22,6 +26,7 @@ let lastReasoningTrajectory = null;
 let pendingMonologueContext = '';
 const MAX_HISTORY_MESSAGES = 20;
 const inputHistory = createChatInputHistory();
+const pendingApprovalsById = new Map();
 
 function createSessionId(prefix = 'ctx') {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -31,6 +36,7 @@ function resetActiveSession() {
   sessionContext = [];
   currentSessionId = '';
   currentSessionTurns = [];
+  pendingApprovalsById.clear();
   lastRealReply = '';
   lastRealReplyRaw = '';
   lastReasoningTrajectory = null;
@@ -53,7 +59,9 @@ function pushSessionTurn(turn) {
     category: turn.category || 'ai',
     model: turn.model || '',
     agentName: turn.agentName || '',
-    images: Array.isArray(turn.images) ? turn.images.slice() : []
+    images: Array.isArray(turn.images) ? turn.images.slice() : [],
+    pendingApproval: turn.pendingApproval || null,
+    reasoningTrajectory: turn.reasoningTrajectory || null
   });
   if (currentSessionTurns.length > MAX_HISTORY_MESSAGES * 2) {
     currentSessionTurns.shift();
@@ -98,6 +106,30 @@ function getToolStatusHint(toolName) {
       return '正在用力計算雜湊與轉換... 🔐';
     case 'get_app_info':
       return '正在翻閱我的版本檔案與使用說明... 📖';
+    case 'propose_settings_change':
+      return '正在整理設定變更預覽清單... ⚙️';
+    case 'apply_settings_change':
+      return '正在為主人套用已確認的設定... ✨';
+    case 'log_water_intake':
+      return '正在幫主人記錄喝水量... 💧';
+    case 'get_water_progress':
+      return '正在查詢今日喝水進度... 💧';
+    case 'control_timer':
+      return '正在操作桌面計時膠囊... ⏱️';
+    case 'set_companion_mode':
+      return '正在切換陪伴模式... 🎯';
+    case 'get_companion_stats':
+      return '正在翻閱陪伴統計與成就紀錄... 🏆';
+    case 'interact_pet':
+      return '收到主人的互動指令囉！🥝';
+    case 'generate_uuid':
+      return '正在產生精準 UUID v4... 🆔';
+    case 'evaluate_math':
+      return '正在精準計算數學算式... 🧮';
+    case 'search_chat_history':
+      return '正在翻找歷史回憶錄... 🔍';
+    case 'get_api_usage_summary':
+      return '正在查詢今日 API 用量與額度... 📊';
     default:
       return `正在執行 ${toolName}... (•ө•)و`;
   }
@@ -124,7 +156,8 @@ function init({
   getIsWorking, setIsWorking,
   laser, ai, getAI, mcpClient, getMcpClient, geminiTools, getGeminiTools, crypto,
   saveChatHistory, clearChatHistory, resetIdle, ipcRenderer,
-  onThinkingChange, onSpeakBurst
+  onThinkingChange, onSpeakBurst,
+  getTimerWidget, getWaterReminder, getCompanionMode, onPetInteract, onStatIncrement
 }) {
   const resolveAI = () => (typeof getAI === 'function' ? getAI() : ai);
   const resolveMcpClient = () => (typeof getMcpClient === 'function' ? getMcpClient() : mcpClient);
@@ -918,17 +951,145 @@ function init({
       const end = Math.min(snap.selectionEnd ?? start, snap.value.length);
       chatInput.setSelectionRange(start, end);
     }
+    updateSlashSkillMenu();
     if (bubbleKind === 'chat') {
       scheduleChatAutoHide();
     }
   }
 
-  // 監聽輸入框快捷鍵（Ctrl+Z / Ctrl+Shift+Z、上下鍵帶入同上下文歷史、Tab 補全、Enter 送出）
+  // ⚡ `/` 技能下拉選單控制器（優先攔截上下鍵與 Enter，避免被輸入記憶搶走）
+  const slashSkillPopover = typeof document !== 'undefined' ? document.getElementById('slash-skill-popover') : null;
+  let slashMenuItems = [];
+  let slashMenuActiveIndex = -1;
+
+  function isSlashMenuOpen() {
+    return Boolean(slashSkillPopover && slashMenuItems.length > 0 && slashSkillPopover.style.display !== 'none');
+  }
+
+  function closeSlashSkillMenu() {
+    slashMenuItems = [];
+    slashMenuActiveIndex = -1;
+    if (slashSkillPopover) {
+      slashSkillPopover.style.display = 'none';
+      slashSkillPopover.innerHTML = '';
+    }
+  }
+
+  function selectSlashSkill(skill) {
+    if (!skill) return;
+    chatInput.value = skill.insertText || `${skill.cmd} `;
+    const pos = chatInput.value.length;
+    if (typeof chatInput.setSelectionRange === 'function') {
+      chatInput.setSelectionRange(pos, pos);
+    }
+    inputHistory.pushEdit(chatInput.value, pos, pos);
+    closeSlashSkillMenu();
+    if (typeof chatInput.focus === 'function') chatInput.focus();
+  }
+
+  function renderSlashSkillMenu() {
+    if (!slashSkillPopover) return;
+    if (slashMenuItems.length === 0) {
+      closeSlashSkillMenu();
+      return;
+    }
+    slashSkillPopover.innerHTML = '';
+    const header = document.createElement('div');
+    header.className = 'slash-skill-header';
+    header.textContent = '⚡ 技能選單（↓ 選擇・Enter / Tab 填入・繼續輸入可篩選）';
+    slashSkillPopover.appendChild(header);
+
+    slashMenuItems.forEach((skill, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `slash-skill-item${idx === slashMenuActiveIndex ? ' is-active' : ''}`;
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', idx === slashMenuActiveIndex ? 'true' : 'false');
+      btn.innerHTML = `
+        <span class="slash-skill-icon">${getUiIconSvg(skill.iconName || 'ai', { size: 15 })}</span>
+        <span class="slash-skill-main">
+          <span class="slash-skill-top">
+            <span class="slash-skill-cmd">${skill.cmd}</span>
+            <span class="slash-skill-name">${skill.name}</span>
+          </span>
+          <span class="slash-skill-desc">${skill.desc}</span>
+        </span>
+      `;
+      btn.addEventListener('mousedown', (ev) => {
+        // 避免 mousedown 先搶走 textarea 焦點
+        ev.preventDefault();
+        selectSlashSkill(skill);
+      });
+      slashSkillPopover.appendChild(btn);
+    });
+    slashSkillPopover.style.display = 'flex';
+
+    if (slashMenuActiveIndex >= 0) {
+      const activeEl = slashSkillPopover.querySelectorAll('.slash-skill-item')[slashMenuActiveIndex];
+      if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+        activeEl.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  }
+
+  function updateSlashSkillMenu() {
+    if (!slashSkillPopover) return;
+    const matches = filterSlashSkills(chatInput.value);
+    if (matches.length === 0) {
+      closeSlashSkillMenu();
+      return;
+    }
+    slashMenuItems = matches;
+    if (slashMenuActiveIndex >= slashMenuItems.length) {
+      slashMenuActiveIndex = slashMenuItems.length - 1;
+    }
+    renderSlashSkillMenu();
+  }
+
+  chatInput.addEventListener('input', () => {
+    updateSlashSkillMenu();
+  });
+
+  // 監聽輸入框快捷鍵（`/` 技能選單優先、Ctrl+Z / Ctrl+Shift+Z、上下鍵帶入同上下文歷史、Tab 補全、Enter 送出）
   chatInput.addEventListener('keydown', async (e) => {
     if (e.isComposing) return;
 
     const isMod = Boolean(e.ctrlKey || e.metaKey);
     const keyLower = String(e.key || '').toLowerCase();
+
+    // `/` 技能下拉選單開啟時，優先處理方向鍵、Tab、Enter 與 Escape，絕不被輸入記憶搶走
+    if (isSlashMenuOpen() && !isMod && !e.altKey) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        slashMenuActiveIndex = slashMenuActiveIndex < 0 ? 0 : (slashMenuActiveIndex + 1) % slashMenuItems.length;
+        renderSlashSkillMenu();
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        slashMenuActiveIndex = slashMenuActiveIndex <= 0 ? slashMenuItems.length - 1 : slashMenuActiveIndex - 1;
+        renderSlashSkillMenu();
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeSlashSkillMenu();
+        return;
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        selectSlashSkill(slashMenuItems[Math.max(0, slashMenuActiveIndex)]);
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey && slashMenuActiveIndex >= 0) {
+        e.preventDefault();
+        selectSlashSkill(slashMenuItems[slashMenuActiveIndex]);
+        return;
+      }
+    }
 
     // Ctrl+Z 復原 / Ctrl+Shift+Z (或 Ctrl+Y) 重做
     if (isMod && !e.altKey && keyLower === 'z') {
@@ -975,7 +1136,7 @@ function init({
       const text = chatInput.value;
       if (text.startsWith('/')) {
         e.preventDefault(); // 防止失去焦點
-        const commands = ['/help', '/pro', '/cd', '/laser', '/md5', '/base64', '/uuid', '/calc', '/pomodoro', '/todo', '/clear'];
+        const commands = ['/help', '/pro', '/cd', '/laser', '/md5', '/base64', '/uuid', '/calc', '/pomodoro', '/stopwatch', '/sw', '/water', '/todo', '/clear'];
         const match = commands.find(c => c.startsWith(text));
         if (match) {
           chatInput.value = match + ' ';
@@ -987,6 +1148,7 @@ function init({
 
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault(); // 防止 textarea 換行
+      closeSlashSkillMenu();
       const text = chatInput.value.trim();
       if (!text && pendingImages.length === 0) return;
       await sendMessage(text || '請幫我看看這張截圖並說明重點！');
@@ -994,8 +1156,21 @@ function init({
   });
 
   async function sendMessage(text) {
+    const originalDraftText = typeof text === 'string' ? text : '';
     const attachedImages = pendingImages.slice();
     if (!text && attachedImages.length === 0) return;
+
+    function restoreDraftOnFailure() {
+      if (chatInput && !chatInput.value.trim() && originalDraftText) {
+        chatInput.value = originalDraftText;
+        inputHistory.pushEdit(chatInput.value, chatInput.value.length, chatInput.value.length);
+      }
+      if (attachedImages.length > 0 && pendingImages.length === 0) {
+        pendingImages = attachedImages.slice();
+      }
+      renderPendingImages();
+    }
+
     clearPendingImages();
 
     if (isAlarmActive) {
@@ -1009,7 +1184,7 @@ function init({
     const isLocalPetToolIntent = Boolean(
       currentAI &&
       !isExplicitProCmd &&
-      /(鬧鐘|提醒我|待辦|todo|換裝|戴上|穿上|脫下|摘掉|全部脫掉)/i.test(text)
+      /(鬧鐘|提醒我|待辦|todo|換裝|戴上|穿上|脫下|摘掉|全部脫掉|喝水|飲水|補水|番茄鐘|碼表|計時|專注模式|勿擾|餵食|奇異果|摸摸|睡覺|起床|成就|陪伴統計|額度|歷史對話|回憶錄|uuid)/i.test(text)
     );
     const canRouteHighTier = Boolean(ipcRenderer && typeof ipcRenderer.invoke === 'function') && !isLocalPetToolIntent && (
       attachedImages.length > 0 || isExplicitProCmd || (isHighTierEnabled() && (useHighTierMode || !currentAI))
@@ -1080,6 +1255,9 @@ function init({
       category: turnCategory,
       images: savedImageFiles
     });
+    if (!isOtherSlashCmd && typeof onStatIncrement === 'function') {
+      onStatIncrement('chatCount', 1);
+    }
     if (!isOtherSlashCmd) {
       pushSessionTurn({
         role: 'user',
@@ -1100,14 +1278,16 @@ function init({
         if (cmd === '/help') {
           reply = 'Wiki Wiki 指令模式喵！<br>' +
                   '<b>/help</b> : 顯示這個說明<br>' +
-                  '<b>/pro [問題]</b> : 委由本機高階 CLI 代理（Codex / Antigravity）深度回答 🧠<br>' +
+                  '<b>/pro [問題]</b> : 委由本機高階 CLI 代理（Codex / Antigravity）深度回答 ✦<br>' +
                   '<b>/cd [clear]</b> : 快速切換（或清除）深度思考的工作目錄 📁<br>' +
                   '<b>/laser</b> : 開啟/關閉雷射筆追逐遊戲 🔴<br>' +
                   '<b>/md5 [字串]</b> : 轉成 md5 32碼（未帶字串則自動取剪貼簿並複製）<br>' +
                   '<b>/base64 [encode/decode] [字串]</b> : base64 轉換<br>' +
                   '<b>/uuid</b> : 產生隨機 UUID<br>' +
                   '<b>/calc [算式]</b> : 幫你算數學 (例如 1+1)<br>' +
-                  '<b>/pomodoro [分鐘]</b> : 啟動番茄鐘 (預設25分)<br>' +
+                  '<b>/pomodoro [分鐘]</b> : 啟動番茄鐘迷你倒數膠囊 (預設25分) 🍅<br>' +
+                  '<b>/stopwatch</b>（或 <b>/sw</b>）: 啟動桌面迷你碼表 ⏱️<br>' +
+                  '<b>/water [ml]</b> : 開啟喝水紀錄卡或直接記錄喝水量 💧<br>' +
                   '<b>/todo [事項]</b> : 新增待辦事項<br>' +
                   '<b>/clear</b> : 清除歷史對話紀錄';
         } else if (cmd === '/laser') {
@@ -1189,27 +1369,52 @@ function init({
           }
           reply = '☀️ 已切回「日常陪伴」模式！又可以自由散步跟聊天啦～🥝';
         } else if (cmd === '/pomodoro') {
-          let mins = parseInt(argStr) || 25;
-          reply = `番茄鐘啟動！Wiki Wiki 會陪你專注 ${mins} 分鐘！加油！(๑•̀ㅂ•́)و✧`;
-          
-        setIsWorking(true);
-          kiwiAccessory.innerText = '⏳';
-          kiwiAccessory.style.display = 'block';
-          clearTimeout(pomodoroTimer);
-          
-          pomodoroTimer = setTimeout(() => {
-            setIsWorking(false);
-            kiwiAccessory.style.display = 'none';
-            if (isAlarmActive) return; // 不覆蓋進行中的鬧鐘
-            cancelChatAutoHide();
-            if (bubbleTimeout) {
-              clearTimeout(bubbleTimeout);
-              bubbleTimeout = null;
-            }
-            bubbleKind = 'reminder';
-            chatBubble.style.display = 'block';
-            chatContent.innerHTML = `${namePrefix}${getDialogue('system', 'pomodoro', mins)}`;
-          }, mins * 60 * 1000);
+          const mins = Math.max(1, Math.min(180, parseInt(argStr, 10) || 25));
+          reply = `🍅 番茄鐘啟動！Wiki Wiki 會陪你專注 ${mins} 分鐘，底部迷你膠囊可隨時暫停或結束！(๑•̀ㅂ•́)و✧`;
+          const tw = typeof getTimerWidget === 'function' ? getTimerWidget() : null;
+          if (tw && typeof tw.startPomodoro === 'function') {
+            tw.startPomodoro(mins);
+          } else {
+            setIsWorking(true);
+            kiwiAccessory.innerText = '⏳';
+            kiwiAccessory.style.display = 'block';
+            clearTimeout(pomodoroTimer);
+            pomodoroTimer = setTimeout(() => {
+              setIsWorking(false);
+              kiwiAccessory.style.display = 'none';
+              if (isAlarmActive) return;
+              cancelChatAutoHide();
+              if (bubbleTimeout) {
+                clearTimeout(bubbleTimeout);
+                bubbleTimeout = null;
+              }
+              bubbleKind = 'reminder';
+              chatBubble.style.display = 'block';
+              chatContent.innerHTML = `${namePrefix}${getDialogue('system', 'pomodoro', mins)}`;
+            }, mins * 60 * 1000);
+          }
+        } else if (cmd === '/stopwatch' || cmd === '/sw') {
+          const tw = typeof getTimerWidget === 'function' ? getTimerWidget() : null;
+          if (tw && typeof tw.startStopwatch === 'function') {
+            tw.startStopwatch();
+            reply = '⏱️ 碼表已啟動！底部迷你膠囊會即時顯示經過時間，可隨時暫停、歸零或關閉喔～';
+          } else {
+            reply = '⏱️ 碼表元件尚未就緒，請稍後再試！';
+          }
+        } else if (cmd === '/water') {
+          const wr = typeof getWaterReminder === 'function' ? getWaterReminder() : null;
+          const ml = parseInt(argStr, 10);
+          if (wr && Number.isFinite(ml) && ml > 0) {
+            wr.logWater(ml);
+            isAIThinking = false;
+            return;
+          } else if (wr && typeof wr.showCard === 'function') {
+            wr.showCard();
+            isAIThinking = false;
+            return;
+          } else {
+            reply = '💧 請在設定中心開啟喝水計畫，或輸入 `/water 250` 直接記錄喝水量喔！';
+          }
         } else if (cmd === '/todo') {
           if (!argStr) {
             reply = '喵？請告訴我要記下什麼待辦事項喔！例如 `/todo 買牛奶`';
@@ -1400,13 +1605,18 @@ ${scenarioText}
               console.error('[HighTierAgent]', delegateRes.error);
             }
             const code = delegateRes && delegateRes.errorCode;
-            let personaError = `咕啾…剛才請 ${agentLabel} 幫忙想的時候好像卡住了 😵‍💫 要不要再試一次，或到設定裡點一下「測試委託」看看呢？`;
+            const rawErr = String((delegateRes && delegateRes.error) || '');
+            let personaError = `咕啾…剛才請 ${agentLabel} 幫忙想的時候好像卡住了 😵‍💫 已幫你保留原本的文字與附圖，調好後可直接按 Enter 重送！`;
             if (code === 'canceled' || (delegateRes && delegateRes.canceled)) {
-              personaError = '好喔！已經停下來不繼續想囉～ (•ө•)';
+              personaError = '好喔！已經停下來不繼續想囉～已保留剛才的文字與附圖 (•ө•)';
             } else if (code === 'missing_cli') {
-              personaError = `咕啾？我好像還沒找到本機的 ${agentLabel} 幫手耶 🐥 主人可以先到「設定中心 › 深度思考代理」確認看看喔！`;
+              personaError = `咕啾？我好像還沒找到本機的 ${agentLabel} 幫手耶 🐥 主人可以先到「設定中心 › 深度思考代理」確認看看喔！（原文字與附圖已保留）`;
             } else if (code === 'timeout') {
-              personaError = '呼～這題太燒腦，想太久超時啦 😵‍💫 主人可以縮短一點問題或調低推理強度再問我一次喔！';
+              personaError = '呼～這題太燒腦，想太久超時啦 😵‍💫 已幫你保留原本的文字與附圖，可以調整後再重送喔！';
+            } else if (delegateRes && delegateRes.hint) {
+              personaError = `咕啾…剛才請 ${agentLabel} 處理失敗了 😵‍💫\n💡 建議：${delegateRes.hint}\n（原本的文字與附圖已幫你保留，調好後可直接按 Enter 重送！）`;
+            } else if (/not supported when using Codex with a ChatGPT account/i.test(rawErr)) {
+              personaError = '目前的 Codex 模型不支援 ChatGPT 帳號登入喔！請到「設定中心 › 深度思考代理」改選支援的模型，原本的文字與附圖已幫你保留，改完就能直接按 Enter 重送！⚙️';
             }
             chatContent.innerHTML = `${namePrefix}${escapeHtml(personaError)}`;
           }
@@ -1414,6 +1624,9 @@ ${scenarioText}
           chatInput.style.display = 'block';
           if (typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
           syncChatModeBar();
+          if (!delegateRes || !delegateRes.ok) {
+            restoreDraftOnFailure();
+          }
           chatInput.disabled = false;
           chatInput.placeholder = '對話... (Shift+Enter 換行)';
           chatInput.focus();
@@ -1435,7 +1648,12 @@ ${scenarioText}
    - 使用者說「全部脫掉/脫光」時，mode 請用 "clear"。
 5. 當主人要求計算 MD5、SHA256、雜湊值 (Hash) 或進行字串編碼轉換時，嚴禁自行心算或臆測雜湊值，必須優先呼叫 compute_hash 工具以保證 100% 精準。若主人說「把剪貼簿的內容轉成 MD5」，請先呼叫 read_clipboard 取得文字，再呼叫 compute_hash。
 6. 當主人詢問「你是什麼版本」「有哪些功能」「怎麼使用」「有哪些斜線指令或快捷鍵」「目前設定是什麼（例如哪個模型、資料存在哪裡）」等關於 Wiki Wiki 自身資訊與教學時，務必優先呼叫 get_app_info 工具取得真實資訊後再回覆，嚴禁憑空臆測版本號或不存在的功能。
-7. 完成所有步驟後，請完全依你的性格自然且清晰地回覆執行結果。`;
+7. 當主人要求調整 Wiki Wiki 的任何設定（例如換主題、調大小、調整喝水計畫目標、開關散步／自言自語／音量／整點報時等）時，必須嚴格遵守兩段式確認流程：
+   - 第一步：先呼叫 propose_settings_change(changes) 產生變更清單與 proposalId，將「項目：目前值 → 變更後」完整列出給主人，並明確詢問「確定要套用以上變更嗎？」。
+   - 第二步：嚴禁在同一輪直接呼叫 apply_settings_change！必須等主人在下一則訊息明確同意（例如「好」「同意」「確定」）後，才能呼叫 apply_settings_change(proposalId, userConfirmed=true) 正式寫入並生效。
+8. 當主人說「喝水 300」「剛喝了一杯水」「記錄喝水 500ml」是在記錄本次喝水，請直接呼叫 log_water_intake（不要誤呼叫 propose_settings_change）；詢問今日喝水量時請呼叫 get_water_progress。
+9. 當主人要求開番茄鐘／碼表／計時（control_timer）、切換專注或勿擾模式（set_companion_mode）、餵食／摸摸／睡覺／叫醒（interact_pet）、查陪伴成就（get_companion_stats）、查 API 額度（get_api_usage_summary）、找過去歷史對話（search_chat_history）、產生 UUID（generate_uuid）或做精準數學計算（evaluate_math）時，請優先呼叫對應工具，不要自行心算或編造 UUID。
+10. 完成所有步驟後，請完全依你的性格自然且清晰地回覆執行結果。`;
         
         sessionContext.push({ role: 'user', parts: [{ text: text }] });
         
@@ -1476,6 +1694,8 @@ ${scenarioText}
         broadcastLiveInspector('');
 
         let stepCount = 0;
+        let proposedSettingsThisTurn = false;
+        let latestProposalForTurn = null;
         let finalResponseText = '';
 
         while (stepCount < maxAgentSteps) {
@@ -1643,6 +1863,19 @@ ${scenarioText}
               continue;
             }
 
+            if (call.name === 'propose_settings_change') {
+              proposedSettingsThisTurn = true;
+            }
+            if (call.name === 'apply_settings_change' && proposedSettingsThisTurn) {
+              const blockMsg = '❌ 安全攔截：禁止在同一輪對話中未經主人回覆同意就直接套用設定！請先將 propose_settings_change 的變更清單呈現給主人並詢問是否同意，等主人下一輪同意後再呼叫 apply_settings_change。';
+              stepRecord.responses.push({ name: call.name, result: blockMsg });
+              broadcastLiveInspector('');
+              const fnResp = { name: call.name, response: { result: blockMsg } };
+              if (call.id) fnResp.id = call.id;
+              functionResponses.push({ functionResponse: fnResp });
+              continue;
+            }
+
             try {
               if (!activeMcpClient) {
                 throw new Error("MCP Client 尚未連線或未初始化完成");
@@ -1664,8 +1897,17 @@ ${scenarioText}
 
               functionResponses.push({ functionResponse: fnResp });
 
+              // 擷取設定提案結構，讓對話氣泡與檢閱板呈現「允許 / 拒絕 / 其他」代理核准卡
+              if (call.name === 'propose_settings_change') {
+                const parsedProposal = parseProposalPreview(textResult);
+                if (parsedProposal) {
+                  latestProposalForTurn = parsedProposal;
+                  pendingApprovalsById.set(parsedProposal.proposalId, parsedProposal);
+                }
+              }
+
               // 即時反映本地狀態更新
-              if (call.name === 'add_todo' || call.name === 'update_todo' || call.name === 'delete_todo' || call.name === 'change_outfit') {
+              if (call.name === 'add_todo' || call.name === 'update_todo' || call.name === 'delete_todo' || call.name === 'change_outfit' || call.name === 'apply_settings_change' || call.name === 'log_water_intake') {
                 loadPetState();
                 if (call.name === 'change_outfit') {
                   if (typeof applyOutfitPos === 'function') {
@@ -1673,10 +1915,45 @@ ${scenarioText}
                   }
                   ipcRenderer.send('update-outfit', petState.outfits || []);
                 }
+                if (call.name === 'apply_settings_change' && textResult.startsWith('✅')) {
+                  ipcRenderer.send('settings-changed', petState.settings || {});
+                }
                 ipcRenderer.send('pet-state-changed');
               }
               if (call.name === 'add_alarm' || call.name === 'update_alarm' || call.name === 'delete_alarm') {
                 ipcRenderer.send('alarms-changed');
+              }
+              if (call.name === 'control_timer') {
+                const tw = typeof getTimerWidget === 'function' ? getTimerWidget() : null;
+                const tAction = call.args && call.args.action;
+                if (tw) {
+                  if (tAction === 'start_pomodoro' && typeof tw.startPomodoro === 'function') {
+                    tw.startPomodoro(Math.max(1, Math.min(180, Math.round(Number(call.args.minutes) || 25))));
+                  } else if (tAction === 'start_stopwatch' && typeof tw.startStopwatch === 'function') {
+                    tw.startStopwatch();
+                  } else if ((tAction === 'pause' || tAction === 'resume') && typeof tw.togglePause === 'function') {
+                    const snap = typeof tw.getSnapshot === 'function' ? tw.getSnapshot() : null;
+                    if (!snap || (tAction === 'pause' && snap.running) || (tAction === 'resume' && !snap.running)) {
+                      tw.togglePause();
+                    }
+                  } else if (tAction === 'reset' && typeof tw.reset === 'function') {
+                    tw.reset();
+                  } else if (tAction === 'stop' && typeof tw.stop === 'function') {
+                    tw.stop();
+                  }
+                }
+              }
+              if (call.name === 'set_companion_mode') {
+                const cm = typeof getCompanionMode === 'function' ? getCompanionMode() : null;
+                if (cm && typeof cm.setMode === 'function' && call.args && call.args.mode) {
+                  cm.setMode(call.args.mode, {
+                    durationMins: call.args.durationMins ? Number(call.args.durationMins) : undefined,
+                    silent: true
+                  });
+                }
+              }
+              if (call.name === 'interact_pet' && typeof onPetInteract === 'function' && call.args && call.args.action) {
+                onPetInteract(call.args.action);
               }
             } catch (e) {
               console.error(`[Agent Step ${stepCount}] Tool execution error:`, e);
@@ -1747,9 +2024,10 @@ ${scenarioText}
         // 確保不超過 MAX_HISTORY_MESSAGES 並維持 context 合法性
         trimSessionContext(sessionContext, MAX_HISTORY_MESSAGES);
   
-        // 格式化 Markdown 排版（支援加粗、代碼塊、清單、段落分行）
+        // 格式化 Markdown 排版（支援加粗、代碼塊、清單、段落分行），若有待核准設定提案則附上互動核准卡
         lastRealReplyRaw = finalResponseText || "";
-        const formattedHtml = renderMarkdown(lastRealReplyRaw);
+        const approvalCardHtml = latestProposalForTurn ? renderApprovalCardHtml(latestProposalForTurn) : '';
+        const formattedHtml = renderMarkdown(lastRealReplyRaw) + approvalCardHtml;
         lastRealReply = formattedHtml;
         chatContent.innerHTML = formattedHtml;
         
@@ -1760,7 +2038,9 @@ ${scenarioText}
           text: finalResponseText || '',
           timestamp: Date.now(),
           category: 'ai',
-          model: activeModelForLog
+          model: activeModelForLog,
+          pendingApproval: latestProposalForTurn || null,
+          reasoningTrajectory: currentTrajectory ? JSON.parse(JSON.stringify(currentTrajectory)) : null
         });
         saveChatHistory('kiwi', finalResponseText || '', {
           sessionId: turnSessionId,
@@ -1780,7 +2060,12 @@ ${scenarioText}
         if (typeof onThinkingChange === 'function') onThinkingChange(false);
         if (typeof onSpeakBurst === 'function') onSpeakBurst(1800);
         bubbleKind = 'chat';
-        scheduleChatAutoHide();
+        if (latestProposalForTurn) {
+          // 等待主人點擊允許／拒絕／其他時，暫停自動隱藏氣泡
+          cancelChatAutoHide();
+        } else {
+          scheduleChatAutoHide();
+        }
         
         // 收到回答後開心地跳躍
         kiwi.classList.add('jumping');
@@ -1820,6 +2105,7 @@ ${scenarioText}
         chatInput.style.display = 'block';
         if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
         syncChatModeBar();
+        restoreDraftOnFailure();
         chatInput.disabled = false;
         chatInput.placeholder = '對話... (Shift+Enter 換行)';
         chatInput.focus();
@@ -1827,6 +2113,202 @@ ${scenarioText}
         scheduleChatAutoHide();
       }
     }
+
+  function syncInspectorStateSnapshot(content = '') {
+    if (!ipcRenderer || typeof ipcRenderer.send !== 'function') return;
+    try {
+      ipcRenderer.send('update-inspector-live', {
+        title: 'Wiki Wiki 對話展開檢閱',
+        content: content || lastRealReplyRaw || '',
+        sessionId: currentSessionId,
+        conversationTurns: currentSessionTurns.slice(),
+        reasoningTrajectory: lastReasoningTrajectory,
+        timestamp: Date.now()
+      });
+    } catch (_) {}
+  }
+
+  function refreshApprovalCardInChatBubble(proposal) {
+    if (!chatContent || !proposal || !proposal.proposalId) return;
+    const existingCard = chatContent.querySelector(`.agent-approval-card[data-proposal-id="${proposal.proposalId}"]`);
+    if (existingCard) {
+      const tempWrap = document.createElement('div');
+      tempWrap.innerHTML = renderApprovalCardHtml(proposal).trim();
+      const nextCard = tempWrap.firstElementChild;
+      if (nextCard) {
+        existingCard.replaceWith(nextCard);
+        lastRealReply = chatContent.innerHTML;
+      }
+    }
+  }
+
+  async function handleApprovalAction({ proposalId, action, customText = '' } = {}) {
+    if (!proposalId) return;
+    const proposal = pendingApprovalsById.get(proposalId);
+    if (!proposal || proposal.status !== 'pending') return;
+
+    const turnSessionId = ensureActiveSessionId();
+    const activeModelForLog = petState.settings?.aiModel || 'gemini-3.5-flash-lite';
+
+    if (action === 'approve') {
+      proposal.status = 'applying';
+      refreshApprovalCardInChatBubble(proposal);
+      syncInspectorStateSnapshot();
+
+      try {
+        const activeMcpClient = resolveMcpClient();
+        if (!activeMcpClient) {
+          throw new Error('MCP Client 尚未連線完成');
+        }
+        const result = await activeMcpClient.callTool({
+          name: 'apply_settings_change',
+          arguments: { proposalId, userConfirmed: true }
+        });
+        const textResult = result && result.content
+          ? result.content.map((c) => c.text).join('\n')
+          : '✅ 已套用設定變更';
+
+        if (textResult.startsWith('✅')) {
+          proposal.status = 'approved';
+          loadPetState();
+          if (ipcRenderer && typeof ipcRenderer.send === 'function') {
+            ipcRenderer.send('settings-changed', petState.settings || {});
+            ipcRenderer.send('pet-state-changed');
+          }
+          const summaryMsg = textResult;
+          sessionContext.push({ role: 'user', parts: [{ text: `我已點擊「允許」套用設定變更（${proposalId}）。` }] });
+          sessionContext.push({ role: 'model', parts: [{ text: summaryMsg }] });
+          trimSessionContext(sessionContext, MAX_HISTORY_MESSAGES);
+          pushSessionTurn({
+            role: 'kiwi',
+            text: summaryMsg,
+            timestamp: Date.now(),
+            category: 'ai',
+            model: activeModelForLog
+          });
+          saveChatHistory('kiwi', summaryMsg, {
+            sessionId: turnSessionId,
+            category: 'ai',
+            model: activeModelForLog
+          });
+          refreshApprovalCardInChatBubble(proposal);
+          lastRealReplyRaw = summaryMsg;
+          syncInspectorStateSnapshot(summaryMsg);
+          if (kiwi) {
+            kiwi.classList.add('jumping');
+            setTimeout(() => { kiwi.classList.remove('jumping'); }, 500);
+          }
+          scheduleChatAutoHide();
+        } else {
+          proposal.status = 'error';
+          proposal.errorMessage = textResult;
+          refreshApprovalCardInChatBubble(proposal);
+          syncInspectorStateSnapshot();
+        }
+      } catch (err) {
+        proposal.status = 'error';
+        proposal.errorMessage = err.message || '套用失敗';
+        refreshApprovalCardInChatBubble(proposal);
+        syncInspectorStateSnapshot();
+      }
+      return;
+    }
+
+    if (action === 'reject') {
+      proposal.status = 'rejected';
+      const cancelMsg = '好的，已取消這項設定變更，不會更動任何設定喔！👌';
+      sessionContext.push({ role: 'user', parts: [{ text: `我已點擊「拒絕」，取消設定變更（${proposalId}）。` }] });
+      sessionContext.push({ role: 'model', parts: [{ text: cancelMsg }] });
+      trimSessionContext(sessionContext, MAX_HISTORY_MESSAGES);
+      pushSessionTurn({
+        role: 'kiwi',
+        text: cancelMsg,
+        timestamp: Date.now(),
+        category: 'ai',
+        model: activeModelForLog
+      });
+      saveChatHistory('kiwi', cancelMsg, {
+        sessionId: turnSessionId,
+        category: 'ai',
+        model: activeModelForLog
+      });
+      refreshApprovalCardInChatBubble(proposal);
+      lastRealReplyRaw = cancelMsg;
+      syncInspectorStateSnapshot(cancelMsg);
+      scheduleChatAutoHide();
+      return;
+    }
+
+    if (action === 'other') {
+      const trimmed = String(customText || '').trim();
+      if (!trimmed) return;
+      proposal.status = 'custom';
+      proposal.customText = trimmed;
+      refreshApprovalCardInChatBubble(proposal);
+      syncInspectorStateSnapshot();
+      await sendMessage(trimmed);
+    }
+  }
+
+  // 桌面對話氣泡內的代理核准卡片互動委派
+  if (chatContent) {
+    function submitBubbleApprovalOther(proposalId) {
+      const input = chatContent.querySelector(`.agent-approval-other-input[data-other-input="${proposalId}"]`);
+      if (!input) return;
+      const customText = input.value.trim();
+      if (!customText) {
+        input.focus();
+        return;
+      }
+      handleApprovalAction({ proposalId, action: 'other', customText });
+    }
+
+    chatContent.addEventListener('click', (e) => {
+      const approvalBtn = e.target.closest('[data-approval-action]');
+      if (!approvalBtn) return;
+      e.stopPropagation();
+      const action = approvalBtn.getAttribute('data-approval-action');
+      const proposalId = approvalBtn.getAttribute('data-proposal-id');
+      if (!proposalId) return;
+      if (action === 'toggle-other') {
+        const box = chatContent.querySelector(`.agent-approval-other-box[data-other-box="${proposalId}"]`);
+        if (box) {
+          const isHidden = box.style.display === 'none';
+          box.style.display = isHidden ? 'flex' : 'none';
+          if (isHidden) {
+            const input = box.querySelector('.agent-approval-other-input');
+            if (input) input.focus();
+          }
+        }
+        return;
+      }
+      if (action === 'submit-other') {
+        submitBubbleApprovalOther(proposalId);
+        return;
+      }
+      if (action === 'approve' || action === 'reject') {
+        handleApprovalAction({ proposalId, action });
+      }
+    });
+
+    chatContent.addEventListener('keydown', (e) => {
+      const input = e.target.closest('.agent-approval-other-input');
+      if (!input || e.isComposing) return;
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const proposalId = input.getAttribute('data-other-input');
+        if (proposalId) submitBubbleApprovalOther(proposalId);
+      }
+    });
+  }
+
+  // 監聽來自檢閱板的代理核准卡片操作
+  if (ipcRenderer && typeof ipcRenderer.on === 'function') {
+    ipcRenderer.on('agent-approval-action', (_event, payload) => {
+      handleApprovalAction(payload || {});
+    });
+  }
 
   function openChat() {
     // 鬧鐘響起期間，點擊奇異鳥不應該隱藏鬧鐘，而是跳躍提醒使用者注意鬧鐘

@@ -8,6 +8,7 @@
  */
 
 const { rollStatRecoveryAmount } = require('./status_hud');
+const { incrementCompanionStat } = require('../../../utils/companion_stats');
 
 const FETCH_MP_REWARD = 12;
 const FETCH_MP_SPREAD = 3; // 每次撿球回復 9~15 點 MP
@@ -144,6 +145,7 @@ function init({
     const mpGain = rollStatRecoveryAmount(FETCH_MP_REWARD, FETCH_MP_SPREAD);
     const prevMood = typeof petState.mood === 'number' ? petState.mood : 100;
     petState.mood = Math.min(100, prevMood + mpGain);
+    petState.stats = incrementCompanionStat(petState.stats, 'ballCatchCount', 1);
     if (typeof savePetState === 'function') savePetState();
 
     kiwi.classList.remove('kiwi-chasing', 'walking');

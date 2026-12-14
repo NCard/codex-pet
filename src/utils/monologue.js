@@ -1,8 +1,32 @@
 /**
  * Wiki Wiki 自言自語語料與防重複引擎 (monologue.js)
- * 結合多維度語料庫（性格 × 時段 × 星期 × 情境 × 即時狀態 × 飾品 × 夢話）、
+ * 結合多維度語料庫（性格 × 時段 × 星期 × 情境 × 即時狀態 × 飾品 × 近期版本新功能 × 夢話）、
  * 動態組合句生成器與 40 句不重複滑動視窗，大幅提升豐富度並降低重複機率。
  */
+
+const {
+  RECENT_RELEASE_WINDOW,
+  RELEASE_FEATURE_MONOLOGUES,
+  collectRecentReleaseFeatureLines
+} = require('./release_monologues');
+
+/**
+ * 自言自語正式分類定義（集中管理所有分類鍵與語意說明）
+ */
+const MONOLOGUE_CATEGORIES = Object.freeze({
+  general: { id: 'general', label: '日常觀察' },
+  combo: { id: 'combo', label: '動態組合句' },
+  time: { id: 'time', label: '時段問候' },
+  weekday: { id: 'weekday', label: '星期彩蛋' },
+  scenario: { id: 'scenario', label: '使用情境' },
+  release_feature: { id: 'release_feature', label: '近期版本新功能' },
+  hungry: { id: 'hungry', label: '飢餓提醒' },
+  lowMood: { id: 'lowMood', label: '討摸摸心情' },
+  highCpu: { id: 'highCpu', label: '系統忙碌流汗' },
+  todo: { id: 'todo', label: '待辦事項提醒' },
+  outfit: { id: 'outfit', label: '飾品穿戴互動' },
+  dream: { id: 'dream', label: '睡覺夢話' }
+});
 
 const FREQUENCY_PRESETS = {
   quiet: { id: 'quiet', label: '安靜（約 8~14 分鐘）', minMs: 480000, maxMs: 840000 },
@@ -765,6 +789,14 @@ class MonologuePicker {
       addBucket('outfit', 12, outfitLines);
     }
 
+    // 近期版本新功能彩蛋（僅抽取最近 RECENT_RELEASE_WINDOW 個版本，避免舊版洗版）
+    const releaseFeatureLines = collectRecentReleaseFeatureLines(voice, {
+      maxVersions: (context && context.recentReleaseWindow) || RECENT_RELEASE_WINDOW
+    });
+    if (releaseFeatureLines.length > 0) {
+      addBucket('release_feature', 14, releaseFeatureLines);
+    }
+
     // 優先過濾掉「完全沒有未說過句子的分類」與「剛說過的同分類」
     const recentSet = new Set(this.recentTexts);
     let freshBuckets = buckets
@@ -865,6 +897,10 @@ function buildAIMonologuePrompt(context = {}) {
 }
 
 module.exports = {
+  MONOLOGUE_CATEGORIES,
+  RECENT_RELEASE_WINDOW,
+  RELEASE_FEATURE_MONOLOGUES,
+  collectRecentReleaseFeatureLines,
   FREQUENCY_PRESETS,
   OUTFIT_REACTIONS,
   GENERAL_LINES,

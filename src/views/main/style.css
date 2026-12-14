@@ -73,13 +73,29 @@ body, html {
 }
 
 /* 桌寵 HUD 待辦小徽章：與狀態條統一暖褐暗玻璃質感，一點直開待辦視窗 */
-.pet-todo-badge {
+.pet-mini-dock {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  margin-top: 3px;
-  padding: 3.5px 10px;
+  margin-top: 4px;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.pet-mini-dock > * {
+  pointer-events: auto;
+}
+
+.pet-todo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 0;
+  padding: 3px 9px;
   border-radius: 999px;
   background: linear-gradient(160deg, rgba(44, 32, 24, 0.82) 0%, rgba(24, 17, 13, 0.86) 100%);
   border: 1px solid rgba(255, 232, 188, 0.34);
@@ -1805,3 +1821,566 @@ body, html {
 }
 
 
+
+/* 🍅 桌面迷你計時膠囊（番茄鐘倒數 / 碼表） */
+.pet-timer-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(34, 28, 22, 0.88);
+  border: 1.5px solid rgba(255, 213, 128, 0.55);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  color: #fff8eb;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  user-select: none;
+  z-index: 40;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.timer-capsule-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  margin-left: 0;
+  transition: max-width 0.2s ease, opacity 0.16s ease, margin-left 0.18s ease;
+}
+
+.pet-timer-capsule:hover .timer-capsule-controls,
+.pet-timer-capsule:focus-within .timer-capsule-controls {
+  max-width: 84px;
+  opacity: 1;
+  margin-left: 2px;
+}
+
+.pet-water-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(160deg, rgba(15, 42, 62, 0.88) 0%, rgba(12, 30, 48, 0.92) 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.72);
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.28);
+  color: #e0f2fe;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--theme-font-main);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  user-select: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.pet-water-badge:hover {
+  transform: translateY(-1px) scale(1.04);
+  border-color: rgba(125, 211, 252, 0.95);
+  box-shadow: 0 5px 14px rgba(14, 165, 233, 0.42);
+}
+
+.pet-water-badge.is-due {
+  animation: waterBadgePulse 2s ease-in-out infinite;
+}
+
+.water-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.9);
+  flex-shrink: 0;
+}
+
+.water-badge-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #7dd3fc;
+}
+
+@keyframes waterBadgePulse {
+  0%, 100% { box-shadow: 0 4px 12px rgba(2, 132, 199, 0.28); }
+  50% { box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22), 0 4px 14px rgba(14, 165, 233, 0.48); }
+}
+
+.pet-timer-capsule.is-stopwatch {
+  border-color: rgba(129, 212, 250, 0.65);
+}
+
+.pet-timer-capsule.is-paused {
+  opacity: 0.78;
+}
+
+.timer-capsule-icon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.timer-capsule-time {
+  min-width: 44px;
+  text-align: center;
+  letter-spacing: 0.4px;
+}
+
+.timer-capsule-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff8eb;
+  font-size: 10px;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.timer-capsule-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+  transform: scale(1.08);
+}
+
+.timer-capsule-btn.timer-btn-danger:hover {
+  background: rgba(239, 83, 80, 0.85);
+}
+
+/* 💧 喝水提醒互動小卡 */
+.water-reminder-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 236px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1.5px solid rgba(56, 189, 248, 0.72);
+  box-shadow: 0 8px 22px rgba(2, 132, 199, 0.2), 0 2px 6px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(8px);
+  color: #0f172a;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  z-index: 48;
+  animation: popIn 0.26s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.water-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.water-card-title {
+  font-weight: 800;
+  color: #0284c7;
+}
+
+.water-progress-text {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.water-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  overflow: hidden;
+}
+
+.water-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #0284c7);
+  transition: width 0.28s ease;
+}
+
+.water-card-actions,
+.water-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.water-btn {
+  border: none;
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.water-btn:hover {
+  transform: translateY(-1px);
+}
+
+.water-btn-primary {
+  flex: 1;
+  background: linear-gradient(135deg, #38bdf8, #0284c7);
+  color: #ffffff;
+}
+
+.water-btn-accent {
+  background: #0ea5e9;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.water-btn-ghost {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.water-custom-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1.5px solid #bae6fd;
+  border-radius: 8px;
+  font-size: 11.5px;
+  outline: none;
+  color: #0f172a;
+  background: #f8fafc;
+}
+
+.water-custom-input:focus {
+  border-color: #0284c7;
+  background: #ffffff;
+}
+
+/* ⚡ `/` 技能下拉選單 */
+.slash-skill-popover {
+  display: flex;
+  flex-direction: column;
+  width: var(--chat-width, 350px);
+  max-height: 176px;
+  overflow-y: auto;
+  margin-bottom: 6px;
+  padding: 5px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1.5px solid rgba(129, 199, 132, 0.78);
+  box-shadow: 0 8px 22px rgba(46, 125, 50, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  z-index: 60;
+  gap: 2px;
+  box-sizing: border-box;
+}
+
+.slash-skill-header {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+  padding: 2px 8px 4px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  margin-bottom: 2px;
+  user-select: none;
+}
+
+.slash-skill-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  padding: 5px 8px;
+  text-align: left;
+  cursor: pointer;
+  color: #1e293b;
+  font-family: var(--theme-font-main);
+  transition: background 0.12s ease;
+}
+
+.slash-skill-item:hover,
+.slash-skill-item.is-active {
+  background: #e8f5e9;
+  color: #1b5e20;
+}
+
+.slash-skill-icon {
+  font-size: 14px;
+  width: 18px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.slash-skill-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.slash-skill-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.slash-skill-cmd {
+  font-size: 12px;
+  font-weight: 800;
+  color: #2e7d32;
+}
+
+.slash-skill-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.slash-skill-desc {
+  font-size: 10.5px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 對話氣泡內代理核准卡片 (Agent Approval Card) ── */
+.agent-approval-card {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1.5px solid #c7d9b7;
+  background: linear-gradient(180deg, #f9fcf6 0%, #f1f7ec 100%);
+  box-shadow: 0 2px 6px rgba(45, 74, 34, 0.08);
+  text-align: left;
+}
+
+.agent-approval-card.status-approved {
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+
+.agent-approval-card.status-rejected {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.agent-approval-card.status-custom {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.agent-approval-card.status-error {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+
+.agent-approval-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.agent-approval-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #2f5233;
+}
+
+.agent-approval-icon {
+  display: inline-flex;
+  align-items: center;
+  color: #4d7c0f;
+}
+
+.agent-approval-status {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  white-space: nowrap;
+}
+
+.agent-approval-card.status-approved .agent-approval-status {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.agent-approval-card.status-rejected .agent-approval-status {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.agent-approval-card.status-custom .agent-approval-status {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.agent-approval-diffs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.agent-approval-diff-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  flex-wrap: wrap;
+}
+
+.agent-approval-diff-label {
+  font-weight: 600;
+  color: #334155;
+}
+
+.agent-approval-diff-values {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 11px;
+}
+
+.agent-approval-val-from {
+  color: #64748b;
+  text-decoration: line-through;
+}
+
+.agent-approval-val-arrow {
+  color: #94a3b8;
+}
+
+.agent-approval-val-to {
+  color: #15803d;
+  font-weight: 700;
+  background: #dcfce7;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.agent-approval-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.agent-approval-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.agent-approval-btn:active {
+  transform: scale(0.97);
+}
+
+.agent-approval-btn.approve {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.agent-approval-btn.approve:hover {
+  background: #15803d;
+}
+
+.agent-approval-btn.reject {
+  background: #ffffff;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+
+.agent-approval-btn.reject:hover {
+  background: #fef2f2;
+  border-color: #ef4444;
+}
+
+.agent-approval-btn.other {
+  background: #ffffff;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+.agent-approval-btn.other:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.agent-approval-other-box {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.agent-approval-other-input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 11.5px;
+  outline: none;
+}
+
+.agent-approval-other-input:focus {
+  border-color: #3b82f6;
+}
+
+.agent-approval-btn.submit-other {
+  background: #2563eb;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.agent-approval-btn.submit-other:hover {
+  background: #1d4ed8;
+}
+
+.agent-approval-result-note {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #334155;
+}

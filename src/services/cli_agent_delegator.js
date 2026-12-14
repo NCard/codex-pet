@@ -60,25 +60,109 @@ function sanitizeBinaryPathsMap(rawMap) {
   return clean;
 }
 
+const CODEX_SUGGESTED_MODELS = Object.freeze([
+  { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra' },
+  { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
+  { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' },
+  { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
+  { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
+  { id: 'gpt-6-astra', label: 'GPT-6 Astra' },
+  { id: 'gpt-6-sol', label: 'GPT-6 Sol' },
+  { id: 'gpt-6-luna', label: 'GPT-6 Luna' },
+  { id: 'gpt-5.6-luna', label: 'GPT-5.6 Luna' }
+]);
+
+function extractUnsupportedCodexModel(rawErr) {
+  const m = String(rawErr || '').match(/The\s+['"`]([a-z0-9._-]+)['"`]\s+model is not supported/i)
+    || String(rawErr || '').match(/Model metadata for\s+['"`]([a-z0-9._-]+)['"`]\s+not found/i);
+  return m ? m[1].toLowerCase() : '';
+}
+
+function getFallbackCodexModel(failedModel) {
+  const norm = String(failedModel || '').trim().toLowerCase();
+  const ids = CODEX_SUGGESTED_MODELS.map((m) => m.id);
+  const idx = ids.indexOf(norm);
+  if (idx >= 0 && idx + 1 < ids.length) {
+    return ids[idx + 1];
+  }
+  if (norm && norm !== 'gpt-6.2-sol') {
+    return 'gpt-6.2-sol';
+  }
+  return '';
+}
+
+const AGENT_SUGGESTED_MODELS = Object.freeze({
+  codex: CODEX_SUGGESTED_MODELS,
+  antigravity: Object.freeze([
+    { id: 'gemini-3.5-pro', label: 'Gemini 3.5 Pro' },
+    { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' }
+  ])
+});
+
+function isModelIncompatibleWithAgent(agentId, modelName) {
+  const m = String(modelName || '').trim().toLowerCase();
+  if (!m) return false;
+  if (agentId === 'antigravity' && /^(gpt-|o[1-9]|codex)/i.test(m)) return true;
+  if (agentId === 'codex' && /^gemini-/i.test(m)) return true;
+  return false;
+}
+
+function sanitizeAgentConfigsMap(raw) {
+  const clean = {};
+  if (!raw || typeof raw !== 'object') return clean;
+  for (const agentId of Object.keys(CLI_AGENT_PRESETS)) {
+    const entry = raw[agentId];
+    if (!entry || typeof entry !== 'object') continue;
+    const rawModel = typeof entry.model === 'string' ? entry.model.trim() : '';
+    clean[agentId] = {
+      model: isModelIncompatibleWithAgent(agentId, rawModel) ? '' : rawModel,
+      effort: ['low', 'medium', 'high'].includes(entry.effort) ? entry.effort : DEFAULT_DELEGATION_SETTINGS.highTierEffort,
+      sandbox: ['read-only', 'workspace-write'].includes(entry.sandbox) ? entry.sandbox : DEFAULT_DELEGATION_SETTINGS.highTierSandbox,
+      workdir: typeof entry.workdir === 'string' ? entry.workdir.trim() : '',
+      binaryPath: typeof entry.binaryPath === 'string' ? entry.binaryPath.trim() : ''
+    };
+  }
+  return clean;
+}
+
 function resolveDelegationConfig(settings = {}) {
   const enableHighTierAgent = Boolean(settings.enableHighTierAgent);
   const highTierAgent = Object.prototype.hasOwnProperty.call(CLI_AGENT_PRESETS, settings.highTierAgent)
     ? settings.highTierAgent
     : DEFAULT_DELEGATION_SETTINGS.highTierAgent;
-  const highTierEffort = ['low', 'medium', 'high'].includes(settings.highTierEffort)
+
+  const highTierAgentConfigs = sanitizeAgentConfigsMap(settings.highTierAgentConfigs);
+  const agentCfg = highTierAgentConfigs[highTierAgent] || null;
+  const hasAnyPerAgentConfig = Object.keys(highTierAgentConfigs).length > 0;
+
+  const fallbackEffort = ['low', 'medium', 'high'].includes(settings.highTierEffort)
     ? settings.highTierEffort
     : DEFAULT_DELEGATION_SETTINGS.highTierEffort;
-  const highTierSandbox = ['read-only', 'workspace-write'].includes(settings.highTierSandbox)
+  const fallbackSandbox = ['read-only', 'workspace-write'].includes(settings.highTierSandbox)
     ? settings.highTierSandbox
     : DEFAULT_DELEGATION_SETTINGS.highTierSandbox;
-  const highTierModel = typeof settings.highTierModel === 'string' ? settings.highTierModel.trim() : '';
-  const highTierWorkdir = typeof settings.highTierWorkdir === 'string' ? settings.highTierWorkdir.trim() : '';
+  const fallbackModel = typeof settings.highTierModel === 'string' ? settings.highTierModel.trim() : '';
+  const fallbackWorkdir = typeof settings.highTierWorkdir === 'string' ? settings.highTierWorkdir.trim() : '';
+
+  const highTierEffort = agentCfg
+    ? agentCfg.effort
+    : (hasAnyPerAgentConfig ? DEFAULT_DELEGATION_SETTINGS.highTierEffort : fallbackEffort);
+  const highTierSandbox = agentCfg
+    ? agentCfg.sandbox
+    : (hasAnyPerAgentConfig ? DEFAULT_DELEGATION_SETTINGS.highTierSandbox : fallbackSandbox);
+  const highTierModel = agentCfg
+    ? agentCfg.model
+    : (hasAnyPerAgentConfig ? '' : fallbackModel);
+  const highTierWorkdir = agentCfg
+    ? agentCfg.workdir
+    : (hasAnyPerAgentConfig ? '' : fallbackWorkdir);
+
   const highTierBinaryPaths = sanitizeBinaryPathsMap(settings.highTierBinaryPaths);
   const directCustomPath = typeof settings.highTierBinaryPath === 'string' ? settings.highTierBinaryPath.trim() : '';
   if (directCustomPath && !highTierBinaryPaths[highTierAgent]) {
     highTierBinaryPaths[highTierAgent] = directCustomPath;
   }
-  const highTierBinaryPath = highTierBinaryPaths[highTierAgent] || '';
+  const highTierBinaryPath = (agentCfg && agentCfg.binaryPath) || highTierBinaryPaths[highTierAgent] || '';
 
   return {
     enableHighTierAgent,
@@ -89,7 +173,8 @@ function resolveDelegationConfig(settings = {}) {
     highTierSandbox,
     highTierWorkdir,
     highTierBinaryPaths,
-    highTierBinaryPath
+    highTierBinaryPath,
+    highTierAgentConfigs
   };
 }
 
@@ -585,7 +670,8 @@ async function runDelegatedTask({
   model = '',
   binaryPath = '',
   imagePaths = [],
-  timeoutMs = 120000
+  timeoutMs = 120000,
+  _fallbackAttempted = false
 } = {}, deps = {}) {
   const spawnFn = deps.spawn || spawn;
   const execFileFn = deps.execFile || execFile;
@@ -737,11 +823,62 @@ async function runDelegatedTask({
         : (model || 'Antigravity Default');
 
       if (code !== 0 && !finalMessage) {
-        const errDetail = (stderr || stdout || `Exit code ${code}`).trim().slice(0, 260);
+        const rawErr = (stderr || stdout || `Exit code ${code}`).trim();
+        // Codex 遇到 ChatGPT 帳號不支援當前模型時，自動降一版模型重試一次（例如 gpt-6.3-astra -> gpt-6.2-sol）
+        const isUnsupportedModel = agentId === 'codex'
+          && !_fallbackAttempted
+          && /not supported when using Codex with a ChatGPT account|model.*not found/i.test(rawErr);
+        if (isUnsupportedModel) {
+          const failedModel = extractUnsupportedCodexModel(rawErr) || model || detectedModel;
+          const fallbackModel = getFallbackCodexModel(failedModel);
+          if (fallbackModel && fallbackModel !== failedModel) {
+            clearTimeout(timer);
+            if (activeChildProcess === child) activeChildProcess = null;
+            if (activeCancelFinish === finish) activeCancelFinish = null;
+            cleanupTemp();
+            settled = true;
+            runDelegatedTask({
+              agentId,
+              prompt,
+              workdir,
+              sandboxMode,
+              effort,
+              model: fallbackModel,
+              binaryPath,
+              imagePaths,
+              timeoutMs,
+              _fallbackAttempted: true
+            }, deps).then((retryRes) => {
+              if (retryRes && retryRes.ok) {
+                resolve({
+                  ...retryRes,
+                  model: retryRes.model || fallbackModel,
+                  fallbackFrom: failedModel,
+                  elapsedMs: Date.now() - startTime
+                });
+              } else {
+                resolve(retryRes);
+              }
+            }).catch((retryErr) => {
+              resolve({ ok: false, errorCode: 'exec_failed', error: retryErr.message || String(retryErr) });
+            });
+            return;
+          }
+        }
+
+        // Codex 會在 stderr 最上方印出版本與設定橫幅，真正的錯誤訊息在尾端，改取錯誤關鍵行與尾端 420 字元
+        const lines = rawErr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const errorLines = lines.filter((l) => /(error|failed|denied|unauthorized|limit|quota|not found|invalid|exception|timed out)/i.test(l));
+        const tailText = errorLines.length > 0
+          ? errorLines.slice(-4).join('\n')
+          : rawErr.slice(-420);
+        const errDetail = tailText.slice(-420);
+        const hint = buildCliErrorHint(rawErr, agentId);
         finish({
           ok: false,
           errorCode: 'exec_failed',
           model: detectedModel,
+          hint,
           error: `${preset.name} 執行失敗（代碼 ${code}）：${errDetail}`
         });
         return;
@@ -775,10 +912,35 @@ async function runDelegatedTask({
   });
 }
 
+function buildCliErrorHint(rawErr, agentId = 'codex') {
+  const text = String(rawErr || '');
+  if (/not supported when using Codex with a ChatGPT account/i.test(text)) {
+    const failed = extractUnsupportedCodexModel(text);
+    const suggested = getFallbackCodexModel(failed) || 'gpt-6.2-sol';
+    return `ChatGPT 訂閱帳號登入的 Codex 不支援「${failed || '目前指定的模型'}」。建議改用下方建議清單中的「${suggested}」，或檢查 ~/.codex/config.toml 的預設 model 設定。`;
+  }
+  if (/(usage limit|rate limit|too many requests|429|quota)/i.test(text)) {
+    return '目前本機 CLI 代理已達使用頻率或額度上限，請稍候再試，或暫時切換成另一個代理／一般 API 模式。';
+  }
+  if (/(unauthorized|not logged in|please login|authentication|invalid api key|401)/i.test(text)) {
+    const loginCmd = agentId === 'codex' ? 'codex login' : '重新登入對應 CLI 帳號';
+    return `本機 CLI 尚未登入或憑證已過期，請先於終端機執行「${loginCmd}」後再測試。`;
+  }
+  if (/(model.*not found|unknown model|invalid model)/i.test(text)) {
+    return '找不到指定的模型名稱，請檢查「模型覆寫」是否拼寫正確，或留空改用 CLI 預設模型。';
+  }
+  return '';
+}
+
 module.exports = {
   CLI_AGENT_PRESETS,
+  CODEX_SUGGESTED_MODELS,
+  AGENT_SUGGESTED_MODELS,
   DEFAULT_DELEGATION_SETTINGS,
+  sanitizeAgentConfigsMap,
   resolveDelegationConfig,
+  extractUnsupportedCodexModel,
+  getFallbackCodexModel,
   locateBinary,
   locateAgentBinary,
   getDesktopCandidatePaths,
@@ -786,6 +948,7 @@ module.exports = {
   detectAgents,
   buildDelegationPrompt,
   buildCodexExecArgs,
+  buildCliErrorHint,
   parseModelFromCodexOutput,
   runDelegatedTask,
   cancelCurrentTask

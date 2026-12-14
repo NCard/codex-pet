@@ -1,4 +1,4 @@
-const { ipcRenderer, shell } = require('electron');
+const { ipcRenderer, shell, clipboard } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const {
@@ -16,7 +16,9 @@ const { getAdaptiveChatSize, resolveChatSize } = require('../../utils/chat_sizin
 const { playAlarmChirp, playHourlyChime } = require('../../utils/audio');
 const { resolveThemeId } = require('../../utils/themes');
 const { createDefaultSettings, normalizeShortcutDisplay } = require('../../utils/default_settings');
-const { hydrateUiIcons } = require('../../utils/ui_icons');
+const { calculateRecommendedWaterMl, normalizeWaterLog, getLocalDateKey } = require('../../utils/wellness_tracker');
+const { normalizeCompanionStats, evaluateAchievements } = require('../../utils/companion_stats');
+const { hydrateUiIcons, getUiIconSvg } = require('../../utils/ui_icons');
 require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 const { AIProviderFactory } = require('../../services/ai_provider');
 
@@ -25,27 +27,46 @@ hydrateUiIcons(document);
 // 預設設定（引用單一真相來源 src/utils/default_settings.js）
 const defaultSettings = createDefaultSettings();
 
+function cloneSettingsObject(obj) {
+  try {
+    return JSON.parse(JSON.stringify(obj || {}));
+  } catch (_) {
+    return { ...(obj || {}) };
+  }
+}
+
 let petState = {};
+let committedSettings = { ...defaultSettings };
+let draftSettings = { ...defaultSettings };
 let isDirty = false;
 let isBedEditing = false;
 let pendingClose = false;
 let workingProviderConfigs = {};
 let activeProviderId = 'gemini';
 
-try {
-  if (fs.existsSync(statePath)) {
-    petState = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-    if (petState.settings && petState.settings.summonShortcut) {
-      petState.settings.summonShortcut = normalizeShortcutDisplay(petState.settings.summonShortcut);
+function loadCommittedStateFromDisk() {
+  try {
+    if (fs.existsSync(statePath)) {
+      const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        petState = parsed;
+      }
     }
+  } catch (e) {
+    console.error('Error reading state:', e);
   }
-} catch (e) {
-  console.error('Error reading state:', e);
+  if (!petState.settings || typeof petState.settings !== 'object') {
+    petState.settings = { ...defaultSettings };
+  }
+  if (petState.settings.summonShortcut) {
+    petState.settings.summonShortcut = normalizeShortcutDisplay(petState.settings.summonShortcut);
+  }
+  committedSettings = cloneSettingsObject(petState.settings);
+  draftSettings = cloneSettingsObject(committedSettings);
+  petState.settings = draftSettings;
 }
 
-if (!petState.settings) {
-  petState.settings = { ...defaultSettings };
-}
+loadCommittedStateFromDisk();
 
 const els = {
   theme: document.getElementById('setting-theme'),
@@ -106,6 +127,12 @@ const els = {
   soundOptionsGroup: document.getElementById('sound-options-group'),
   enableHourlyChime: document.getElementById('setting-enableHourlyChime'),
   enableHourlyChimeSound: document.getElementById('setting-enableHourlyChimeSound'),
+  enableWaterReminder: document.getElementById('setting-enableWaterReminder'),
+  waterIntervalMinutes: document.getElementById('setting-waterIntervalMinutes'),
+  waterWeightKg: document.getElementById('setting-waterWeightKg'),
+  waterActivityLevel: document.getElementById('setting-waterActivityLevel'),
+  waterDailyGoalMl: document.getElementById('setting-waterDailyGoalMl'),
+  waterCupMl: document.getElementById('setting-waterCupMl'),
   enableAgentHub: document.getElementById('setting-enableAgentHub'),
   enableAgentHubApproval: document.getElementById('setting-enableAgentHubApproval'),
   agentHubCompletedHideMode: document.getElementById('setting-agentHubCompletedHideMode')
@@ -337,33 +364,22 @@ function initUI() {
   if (els.enableHighTierAgent) {
     els.enableHighTierAgent.checked = s.enableHighTierAgent !== undefined ? Boolean(s.enableHighTierAgent) : defaultSettings.enableHighTierAgent;
   }
+  const initHighTierAgent = s.highTierAgent || defaultSettings.highTierAgent;
+  activeHighTierAgentId = initHighTierAgent;
   if (els.highTierAgent) {
-    els.highTierAgent.value = s.highTierAgent || defaultSettings.highTierAgent;
-  }
-  if (els.highTierEffort) {
-    els.highTierEffort.value = s.highTierEffort || defaultSettings.highTierEffort;
-  }
-  if (els.highTierModel) {
-    els.highTierModel.value = s.highTierModel || defaultSettings.highTierModel;
-  }
-  if (els.highTierSandbox) {
-    els.highTierSandbox.value = s.highTierSandbox || defaultSettings.highTierSandbox;
-  }
-  if (els.highTierWorkdir) {
-    els.highTierWorkdir.value = s.highTierWorkdir || defaultSettings.highTierWorkdir;
+    els.highTierAgent.value = initHighTierAgent;
   }
   workingBinaryPaths = (s.highTierBinaryPaths && typeof s.highTierBinaryPaths === 'object')
     ? { ...s.highTierBinaryPaths }
     : {};
-  if (els.highTierBinaryPath) {
-    const activeAgent = els.highTierAgent ? els.highTierAgent.value : defaultSettings.highTierAgent;
-    els.highTierBinaryPath.value = workingBinaryPaths[activeAgent] || '';
-  }
+  workingHighTierConfigs = buildInitialHighTierConfigs(s, initHighTierAgent);
+  loadHighTierInputsForAgent(initHighTierAgent);
   workingRecentWorkdirs = Array.isArray(s.highTierRecentWorkdirs)
     ? [...new Set(s.highTierRecentWorkdirs.map((d) => String(d || '').trim()).filter(Boolean))].slice(0, 5)
     : [];
-  if (s.highTierWorkdir && !workingRecentWorkdirs.includes(s.highTierWorkdir.trim())) {
-    workingRecentWorkdirs = [s.highTierWorkdir.trim(), ...workingRecentWorkdirs].slice(0, 5);
+  const activeWorkdirVal = (workingHighTierConfigs[initHighTierAgent]?.workdir || '').trim();
+  if (activeWorkdirVal && !workingRecentWorkdirs.includes(activeWorkdirVal)) {
+    workingRecentWorkdirs = [activeWorkdirVal, ...workingRecentWorkdirs].slice(0, 5);
   }
   renderRecentWorkdirsList();
   renderHighTierDetectBadge();
@@ -482,6 +498,26 @@ function initUI() {
   if (els.enableHourlyChimeSound) {
     els.enableHourlyChimeSound.checked = s.enableHourlyChimeSound !== undefined ? Boolean(s.enableHourlyChimeSound) : defaultSettings.enableHourlyChimeSound;
   }
+  if (els.enableWaterReminder) {
+    els.enableWaterReminder.checked = s.enableWaterReminder !== undefined ? Boolean(s.enableWaterReminder) : defaultSettings.enableWaterReminder;
+  }
+  if (els.waterIntervalMinutes) {
+    els.waterIntervalMinutes.value = String(s.waterIntervalMinutes ?? defaultSettings.waterIntervalMinutes);
+  }
+  if (els.waterWeightKg) {
+    els.waterWeightKg.value = String(s.waterWeightKg ?? defaultSettings.waterWeightKg);
+  }
+  if (els.waterActivityLevel) {
+    els.waterActivityLevel.value = s.waterActivityLevel || defaultSettings.waterActivityLevel;
+  }
+  if (els.waterDailyGoalMl) {
+    els.waterDailyGoalMl.value = String(s.waterDailyGoalMl ?? defaultSettings.waterDailyGoalMl);
+  }
+  if (els.waterCupMl) {
+    els.waterCupMl.value = String(s.waterCupMl ?? defaultSettings.waterCupMl);
+  }
+  updateWaterRecommendBanner();
+  renderCompanionStatsCard();
   if (els.enableAgentHub) {
     els.enableAgentHub.checked = s.enableAgentHub !== undefined ? Boolean(s.enableAgentHub) : defaultSettings.enableAgentHub;
   }
@@ -1333,6 +1369,126 @@ function updateWanderOptionsUI() {
 let cachedCliDetection = null;
 let workingRecentWorkdirs = [];
 let workingBinaryPaths = {};
+let workingHighTierConfigs = {};
+let activeHighTierAgentId = 'codex';
+
+const HIGH_TIER_MODEL_SUGGESTIONS = {
+  codex: [
+    { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra' },
+    { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol（推薦）' },
+    { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' },
+    { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
+    { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
+    { id: 'gpt-6-astra', label: 'GPT-6 Astra' },
+    { id: 'gpt-6-sol', label: 'GPT-6 Sol' },
+    { id: 'gpt-6-luna', label: 'GPT-6 Luna' },
+    { id: 'gpt-5.6-luna', label: 'GPT-5.6 Luna' }
+  ],
+  antigravity: [
+    { id: 'gemini-3.5-pro', label: 'Gemini 3.5 Pro' },
+    { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' }
+  ]
+};
+
+function createEmptyHighTierAgentConfig(agentId = 'codex') {
+  return {
+    model: '',
+    effort: defaultSettings.highTierEffort,
+    sandbox: defaultSettings.highTierSandbox,
+    workdir: '',
+    binaryPath: workingBinaryPaths[agentId] || ''
+  };
+}
+
+function sanitizeModelForHighTierAgent(agentId, modelVal) {
+  const m = typeof modelVal === 'string' ? modelVal.trim() : '';
+  if (!m) return '';
+  if (agentId === 'antigravity' && /^(gpt-|o[1-9]|codex)/i.test(m)) return '';
+  if (agentId === 'codex' && /^gemini-/i.test(m)) return '';
+  return m;
+}
+
+function buildInitialHighTierConfigs(settingsObj = {}, activeAgent = 'codex') {
+  const rawMap = (settingsObj.highTierAgentConfigs && typeof settingsObj.highTierAgentConfigs === 'object')
+    ? settingsObj.highTierAgentConfigs
+    : {};
+  const hasSavedMap = Object.keys(rawMap).length > 0;
+  const result = {};
+  for (const agentId of ['codex', 'antigravity']) {
+    const saved = rawMap[agentId];
+    if (saved && typeof saved === 'object') {
+      result[agentId] = {
+        model: sanitizeModelForHighTierAgent(agentId, saved.model),
+        effort: saved.effort || defaultSettings.highTierEffort,
+        sandbox: saved.sandbox || defaultSettings.highTierSandbox,
+        workdir: typeof saved.workdir === 'string' ? saved.workdir.trim() : '',
+        binaryPath: (typeof saved.binaryPath === 'string' && saved.binaryPath.trim())
+          ? saved.binaryPath.trim()
+          : (workingBinaryPaths[agentId] || '')
+      };
+    } else if (!hasSavedMap && agentId === activeAgent) {
+      // 舊版設定移轉：僅套用到原本選取的那一個代理，並排除跨代理不相容模型
+      result[agentId] = {
+        model: sanitizeModelForHighTierAgent(agentId, settingsObj.highTierModel || defaultSettings.highTierModel),
+        effort: settingsObj.highTierEffort || defaultSettings.highTierEffort,
+        sandbox: settingsObj.highTierSandbox || defaultSettings.highTierSandbox,
+        workdir: settingsObj.highTierWorkdir || defaultSettings.highTierWorkdir,
+        binaryPath: workingBinaryPaths[agentId] || ''
+      };
+    } else {
+      result[agentId] = createEmptyHighTierAgentConfig(agentId);
+    }
+  }
+  return result;
+}
+
+function snapshotCurrentHighTierInputs(targetAgentId) {
+  const agentId = targetAgentId || activeHighTierAgentId || 'codex';
+  const prev = workingHighTierConfigs[agentId] || createEmptyHighTierAgentConfig(agentId);
+  const binVal = els.highTierBinaryPath ? els.highTierBinaryPath.value.trim() : prev.binaryPath;
+  workingHighTierConfigs[agentId] = {
+    model: els.highTierModel ? els.highTierModel.value.trim() : prev.model,
+    effort: els.highTierEffort ? els.highTierEffort.value : prev.effort,
+    sandbox: els.highTierSandbox ? els.highTierSandbox.value : prev.sandbox,
+    workdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : prev.workdir,
+    binaryPath: binVal
+  };
+  if (binVal) {
+    workingBinaryPaths[agentId] = binVal;
+  } else {
+    delete workingBinaryPaths[agentId];
+  }
+}
+
+function populateHighTierModelDatalist(agentId) {
+  const datalist = document.getElementById('high-tier-model-list');
+  if (!datalist) return;
+  const list = HIGH_TIER_MODEL_SUGGESTIONS[agentId] || [];
+  datalist.innerHTML = '';
+  list.forEach((item) => {
+    const opt = document.createElement('option');
+    opt.value = item.id;
+    opt.textContent = item.label;
+    datalist.appendChild(opt);
+  });
+}
+
+function loadHighTierInputsForAgent(agentId) {
+  const id = agentId || 'codex';
+  const cfg = workingHighTierConfigs[id] || createEmptyHighTierAgentConfig(id);
+  workingHighTierConfigs[id] = cfg;
+  if (els.highTierModel) {
+    els.highTierModel.value = sanitizeModelForHighTierAgent(id, cfg.model);
+    els.highTierModel.placeholder = id === 'antigravity'
+      ? '留空則使用 Antigravity CLI 預設模型（可選 Gemini 清單）'
+      : '留空則自動使用 Codex CLI 預設模型（不支援時會自動降一版重試）';
+  }
+  if (els.highTierEffort) els.highTierEffort.value = cfg.effort || defaultSettings.highTierEffort;
+  if (els.highTierSandbox) els.highTierSandbox.value = cfg.sandbox || defaultSettings.highTierSandbox;
+  if (els.highTierWorkdir) els.highTierWorkdir.value = cfg.workdir || '';
+  if (els.highTierBinaryPath) els.highTierBinaryPath.value = cfg.binaryPath || workingBinaryPaths[id] || '';
+  populateHighTierModelDatalist(id);
+}
 
 function getWorkdirShortName(dirPath) {
   const clean = String(dirPath || '').trim().replace(/[\\/]+$/, '');
@@ -1517,9 +1673,14 @@ function updateLabels() {
 }
 
 function checkDirty() {
-  const s = petState.settings;
+  const s = committedSettings;
   const current = getFormValues();
+  const bedChanged = (
+    (draftSettings.bedX !== undefined && draftSettings.bedX !== s.bedX) ||
+    (draftSettings.bedY !== undefined && draftSettings.bedY !== s.bedY)
+  );
   const hasChanged = (
+    bedChanged ||
     current.theme !== resolveThemeId(s.theme ?? defaultSettings.theme) ||
     current.petScale !== (s.petScale ?? defaultSettings.petScale) ||
     current.enablePetShadow !== (s.enablePetShadow ?? defaultSettings.enablePetShadow) ||
@@ -1558,6 +1719,7 @@ function checkDirty() {
     current.highTierWorkdir !== (s.highTierWorkdir ?? defaultSettings.highTierWorkdir) ||
     JSON.stringify(current.highTierRecentWorkdirs) !== JSON.stringify(Array.isArray(s.highTierRecentWorkdirs) ? s.highTierRecentWorkdirs : defaultSettings.highTierRecentWorkdirs) ||
     JSON.stringify(current.highTierBinaryPaths) !== JSON.stringify((s.highTierBinaryPaths && typeof s.highTierBinaryPaths === 'object') ? s.highTierBinaryPaths : defaultSettings.highTierBinaryPaths) ||
+    JSON.stringify(current.highTierAgentConfigs) !== JSON.stringify(buildInitialHighTierConfigs(s, s.highTierAgent || defaultSettings.highTierAgent)) ||
     current.aiScenario !== (s.aiScenario ?? defaultSettings.aiScenario) ||
     current.aiCustomScenario !== (s.aiCustomScenario ?? defaultSettings.aiCustomScenario) ||
     current.aiPersonality !== (s.aiPersonality ?? defaultSettings.aiPersonality) ||
@@ -1573,6 +1735,12 @@ function checkDirty() {
     current.soundVolume !== (s.soundVolume ?? defaultSettings.soundVolume) ||
     current.enableHourlyChime !== (s.enableHourlyChime ?? defaultSettings.enableHourlyChime) ||
     current.enableHourlyChimeSound !== (s.enableHourlyChimeSound ?? defaultSettings.enableHourlyChimeSound) ||
+    current.enableWaterReminder !== (s.enableWaterReminder ?? defaultSettings.enableWaterReminder) ||
+    current.waterIntervalMinutes !== (s.waterIntervalMinutes ?? defaultSettings.waterIntervalMinutes) ||
+    current.waterWeightKg !== (s.waterWeightKg ?? defaultSettings.waterWeightKg) ||
+    current.waterActivityLevel !== (s.waterActivityLevel ?? defaultSettings.waterActivityLevel) ||
+    current.waterDailyGoalMl !== (s.waterDailyGoalMl ?? defaultSettings.waterDailyGoalMl) ||
+    current.waterCupMl !== (s.waterCupMl ?? defaultSettings.waterCupMl) ||
     current.enableAgentHub !== (s.enableAgentHub ?? defaultSettings.enableAgentHub) ||
     current.enableAgentHubApproval !== (s.enableAgentHubApproval ?? defaultSettings.enableAgentHubApproval) ||
     current.agentHubCompletedHideMode !== (s.agentHubCompletedHideMode || defaultSettings.agentHubCompletedHideMode)
@@ -1591,6 +1759,9 @@ function setDirty(dirty) {
 function getFormValues() {
   const providerId = getActiveProviderId();
   snapshotCurrentProviderInputs(providerId);
+  const currentHighTierAgent = els.highTierAgent ? els.highTierAgent.value : activeHighTierAgentId;
+  snapshotCurrentHighTierInputs(currentHighTierAgent);
+  const activeAgentCfg = workingHighTierConfigs[currentHighTierAgent] || createEmptyHighTierAgentConfig(currentHighTierAgent);
   return {
     theme: els.theme ? resolveThemeId(els.theme.value) : defaultSettings.theme,
     petScale: els.petScale ? parseInt(els.petScale.value, 10) : defaultSettings.petScale,
@@ -1622,13 +1793,14 @@ function getFormValues() {
     providerConfigs: JSON.parse(JSON.stringify(workingProviderConfigs)),
     thinkingLevel: els.thinkingLevel ? els.thinkingLevel.value : 'medium',
     enableHighTierAgent: els.enableHighTierAgent ? Boolean(els.enableHighTierAgent.checked) : defaultSettings.enableHighTierAgent,
-    highTierAgent: els.highTierAgent ? els.highTierAgent.value : defaultSettings.highTierAgent,
-    highTierEffort: els.highTierEffort ? els.highTierEffort.value : defaultSettings.highTierEffort,
-    highTierModel: els.highTierModel ? els.highTierModel.value.trim() : defaultSettings.highTierModel,
-    highTierSandbox: els.highTierSandbox ? els.highTierSandbox.value : defaultSettings.highTierSandbox,
-    highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : defaultSettings.highTierWorkdir,
+    highTierAgent: currentHighTierAgent || defaultSettings.highTierAgent,
+    highTierEffort: activeAgentCfg.effort || defaultSettings.highTierEffort,
+    highTierModel: activeAgentCfg.model || '',
+    highTierSandbox: activeAgentCfg.sandbox || defaultSettings.highTierSandbox,
+    highTierWorkdir: activeAgentCfg.workdir || '',
     highTierRecentWorkdirs: [...workingRecentWorkdirs],
     highTierBinaryPaths: { ...workingBinaryPaths },
+    highTierAgentConfigs: cloneSettingsObject(workingHighTierConfigs),
     aiScenario: els.aiScenario ? els.aiScenario.value : 'general',
     aiCustomScenario: els.aiCustomScenario ? els.aiCustomScenario.value.trim() : '',
     aiPersonality: els.aiPersonality.value,
@@ -1644,43 +1816,64 @@ function getFormValues() {
     soundVolume: els.soundVolume ? parseInt(els.soundVolume.value, 10) : defaultSettings.soundVolume,
     enableHourlyChime: els.enableHourlyChime ? Boolean(els.enableHourlyChime.checked) : defaultSettings.enableHourlyChime,
     enableHourlyChimeSound: els.enableHourlyChimeSound ? Boolean(els.enableHourlyChimeSound.checked) : defaultSettings.enableHourlyChimeSound,
+    enableWaterReminder: els.enableWaterReminder ? Boolean(els.enableWaterReminder.checked) : defaultSettings.enableWaterReminder,
+    waterIntervalMinutes: els.waterIntervalMinutes ? parseInt(els.waterIntervalMinutes.value, 10) : defaultSettings.waterIntervalMinutes,
+    waterWeightKg: els.waterWeightKg ? (parseInt(els.waterWeightKg.value, 10) || defaultSettings.waterWeightKg) : defaultSettings.waterWeightKg,
+    waterActivityLevel: els.waterActivityLevel ? els.waterActivityLevel.value : defaultSettings.waterActivityLevel,
+    waterDailyGoalMl: els.waterDailyGoalMl ? (parseInt(els.waterDailyGoalMl.value, 10) || defaultSettings.waterDailyGoalMl) : defaultSettings.waterDailyGoalMl,
+    waterCupMl: els.waterCupMl ? (parseInt(els.waterCupMl.value, 10) || defaultSettings.waterCupMl) : defaultSettings.waterCupMl,
     enableAgentHub: els.enableAgentHub ? Boolean(els.enableAgentHub.checked) : defaultSettings.enableAgentHub,
     enableAgentHubApproval: els.enableAgentHubApproval ? Boolean(els.enableAgentHubApproval.checked) : defaultSettings.enableAgentHubApproval,
     agentHubCompletedHideMode: (els.agentHubCompletedHideMode && els.agentHubCompletedHideMode.value === 'manual') ? 'manual' : 'auto'
   };
 }
 
-// 即時預覽廣播（不寫入硬碟）
+// 即時預覽廣播（僅更新暫存草稿並通知預覽層，絕不寫入硬碟）
 function previewBroadcast() {
-  const values = getFormValues();
-  ipcRenderer.send('settings-preview', values);
+  draftSettings = {
+    ...cloneSettingsObject(committedSettings),
+    ...getFormValues()
+  };
+  petState.settings = draftSettings;
+  ipcRenderer.send('settings-preview', draftSettings);
 }
 
+// 正式套用並寫入磁碟（先重讀最新 pet_state.json，避免覆蓋主視窗期間變動的飢餓/心情/待辦/喝水資料）
 function saveSettings() {
   const formValues = getFormValues();
-  petState.settings = {
-    ...(petState.settings || {}),
+  let latestDiskState = {};
+  try {
+    if (fs.existsSync(statePath)) {
+      const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+      if (parsed && typeof parsed === 'object') latestDiskState = parsed;
+    }
+  } catch (e) {
+    console.error('Error reading latest state before saving:', e);
+    latestDiskState = { ...petState };
+  }
+
+  const nextSettings = {
+    ...(latestDiskState.settings || committedSettings || {}),
+    ...(draftSettings.bedX !== undefined ? { bedX: draftSettings.bedX } : {}),
+    ...(draftSettings.bedY !== undefined ? { bedY: draftSettings.bedY } : {}),
     ...formValues
   };
-  fs.writeFileSync(statePath, JSON.stringify(petState, null, 2));
-  ipcRenderer.send('settings-changed', petState.settings);
+  latestDiskState.settings = nextSettings;
+  fs.writeFileSync(statePath, JSON.stringify(latestDiskState, null, 2), 'utf8');
+
+  petState = latestDiskState;
+  committedSettings = cloneSettingsObject(nextSettings);
+  draftSettings = cloneSettingsObject(committedSettings);
+  petState.settings = draftSettings;
+  ipcRenderer.send('settings-changed', committedSettings);
   setDirty(false);
 }
 
+// 放棄暫存草稿並還原預覽（不寫入硬碟、不覆寫 pet_state.json）
 function revertSettings() {
-  try {
-    if (fs.existsSync(statePath)) {
-      const savedState = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-      if (savedState.settings) {
-        if (savedState.settings.summonShortcut) {
-          savedState.settings.summonShortcut = normalizeShortcutDisplay(savedState.settings.summonShortcut);
-        }
-        petState.settings = savedState.settings;
-      }
-    }
-  } catch (e) {}
+  loadCommittedStateFromDisk();
   initUI();
-  ipcRenderer.send('settings-changed', petState.settings);
+  ipcRenderer.send('settings-preview-cancel');
   setDirty(false);
 }
 
@@ -1730,7 +1923,7 @@ function updateScenarioUI(scenarioId = 'general') {
   if (clipEl) clipEl.innerText = preset.clipboardFocus;
   if (thinkEl) {
     const rec = preset.recommendedThinking || 'medium';
-    thinkEl.innerText = `🧠 推薦思考層級：${THINKING_LABEL_MAP[rec] || rec}`;
+    thinkEl.innerHTML = `${getUiIconSvg('ai', { size: 13 })} 推薦思考層級：${THINKING_LABEL_MAP[rec] || rec}`;
   }
   if (applyThinkBtn) {
     const currentThink = els.thinkingLevel ? els.thinkingLevel.value : 'medium';
@@ -1892,6 +2085,80 @@ els.enableHourlyChimeSound?.addEventListener('change', () => {
   previewBroadcast();
 });
 
+function updateWaterRecommendBanner() {
+  const textEl = document.getElementById('water-recommend-text');
+  if (!textEl) return;
+  const weight = els.waterWeightKg ? parseInt(els.waterWeightKg.value, 10) : defaultSettings.waterWeightKg;
+  const act = els.waterActivityLevel ? els.waterActivityLevel.value : defaultSettings.waterActivityLevel;
+  const rec = calculateRecommendedWaterMl(weight, act);
+  textEl.textContent = `💡 依 ${rec.weightKg}kg（${rec.activityLabel}）推薦每日：${rec.recommendedMl} ml（建議 ${rec.minMl}～${rec.maxMl} ml）`;
+}
+
+function renderCompanionStatsCard() {
+  const statsGrid = document.getElementById('companion-stats-grid');
+  const achGrid = document.getElementById('companion-achievements-grid');
+  if (!statsGrid || !achGrid) return;
+  const stats = normalizeCompanionStats(petState?.stats);
+  const todayWater = normalizeWaterLog(petState?.waterLog, getLocalDateKey());
+  const tiles = [
+    { icon: getUiIconSvg('chat', { size: 15 }), label: '累計對話', val: `${stats.chatCount} 次` },
+    { icon: getUiIconSvg('ball', { size: 15 }), label: '追球/雷射', val: `${stats.ballCatchCount + stats.laserCatchCount} 次` },
+    { icon: getUiIconSvg('water', { size: 15 }), label: '今日喝水', val: `${todayWater.totalMl} ml` },
+    { icon: getUiIconSvg('pomodoro', { size: 15 }), label: '番茄鐘', val: `${stats.pomodoroDoneCount} 次` }
+  ];
+  statsGrid.innerHTML = tiles.map((t) => `
+    <div style="background: rgba(148,163,184,0.1); border-radius: 8px; padding: 7px 6px; text-align: center;">
+      <div style="font-size: 14px;">${t.icon}</div>
+      <div style="font-size: 12px; font-weight: 800; margin-top: 2px;">${t.val}</div>
+      <div style="font-size: 10px; color: #64748b;">${t.label}</div>
+    </div>
+  `).join('');
+
+  const achievements = evaluateAchievements(stats);
+  achGrid.innerHTML = achievements.map((a) => `
+    <div style="border: 1px solid ${a.unlocked ? '#86efac' : 'rgba(148,163,184,0.28)'}; background: ${a.unlocked ? 'rgba(220,252,231,0.45)' : 'rgba(148,163,184,0.06)'}; border-radius: 8px; padding: 6px 8px; font-size: 11px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; font-weight:700;">
+        <span>${a.icon} ${a.title}</span>
+        <span style="font-size:10px; color:${a.unlocked ? '#15803d' : '#64748b'};">${a.unlocked ? '已解鎖 ✨' : `${a.percent}%`}</span>
+      </div>
+      <div style="font-size: 10px; color: #64748b; margin-top: 2px;">${a.desc}（${a.value}/${a.target}）</div>
+    </div>
+  `).join('');
+}
+
+[els.enableWaterReminder, els.waterIntervalMinutes, els.waterDailyGoalMl, els.waterCupMl].forEach((el) => {
+  el?.addEventListener('change', () => {
+    checkDirty();
+    previewBroadcast();
+  });
+});
+
+[els.waterWeightKg, els.waterActivityLevel].forEach((el) => {
+  el?.addEventListener('input', () => {
+    updateWaterRecommendBanner();
+    checkDirty();
+  });
+  el?.addEventListener('change', () => {
+    updateWaterRecommendBanner();
+    checkDirty();
+    previewBroadcast();
+  });
+});
+
+document.getElementById('btn-apply-water-recommend')?.addEventListener('click', () => {
+  const weight = els.waterWeightKg ? parseInt(els.waterWeightKg.value, 10) : defaultSettings.waterWeightKg;
+  const act = els.waterActivityLevel ? els.waterActivityLevel.value : defaultSettings.waterActivityLevel;
+  const rec = calculateRecommendedWaterMl(weight, act);
+  if (els.waterDailyGoalMl) els.waterDailyGoalMl.value = String(rec.recommendedMl);
+  updateWaterRecommendBanner();
+  checkDirty();
+  previewBroadcast();
+});
+
+document.getElementById('btn-test-water-reminder')?.addEventListener('click', () => {
+  ipcRenderer.send('test-water-reminder');
+});
+
 document.getElementById('btn-test-alarm-sound')?.addEventListener('click', () => {
   const vol = els.soundVolume ? parseInt(els.soundVolume.value, 10) : defaultSettings.soundVolume;
   playAlarmChirp(0.25, vol);
@@ -2041,11 +2308,12 @@ els.enableHighTierAgent?.addEventListener('change', () => {
 });
 
 els.highTierAgent?.addEventListener('change', () => {
-  const activeAgent = els.highTierAgent.value || 'codex';
-  if (els.highTierBinaryPath) {
-    els.highTierBinaryPath.value = workingBinaryPaths[activeAgent] || '';
-  }
+  snapshotCurrentHighTierInputs(activeHighTierAgentId);
+  const nextAgent = els.highTierAgent.value || 'codex';
+  activeHighTierAgentId = nextAgent;
+  loadHighTierInputsForAgent(nextAgent);
   renderHighTierDetectBadge();
+  if (els.highTierTestStatus) els.highTierTestStatus.style.display = 'none';
   checkDirty();
   previewBroadcast();
 });
@@ -2155,22 +2423,57 @@ document.getElementById('btn-test-cli-agent')?.addEventListener('click', async (
     statusEl.textContent = '⏳ 正在呼叫本機高階 CLI 進行連線測試（約需數秒）...';
   }
   try {
+    const activeAgent = els.highTierAgent ? els.highTierAgent.value : 'codex';
+    snapshotCurrentHighTierInputs(activeAgent);
     const res = await ipcRenderer.invoke('cli-agent-test', {
-      highTierAgent: els.highTierAgent ? els.highTierAgent.value : 'codex',
+      highTierAgent: activeAgent,
       highTierModel: els.highTierModel ? els.highTierModel.value.trim() : '',
       highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : '',
-      highTierBinaryPaths: { ...workingBinaryPaths }
+      highTierBinaryPaths: { ...workingBinaryPaths },
+      highTierAgentConfigs: cloneSettingsObject(workingHighTierConfigs)
     });
     if (statusEl) {
       if (res && res.ok) {
         const sec = ((res.elapsedMs || 0) / 1000).toFixed(1);
         statusEl.style.background = '#ecfdf5';
         statusEl.style.color = '#065f46';
-        statusEl.textContent = `✅ 測試成功！使用模型：${res.model || 'Default'}（耗時 ${sec}s，回覆：${String(res.text || '').slice(0, 40)}）`;
+        statusEl.style.whiteSpace = 'pre-wrap';
+        let fallbackNote = '';
+        if (res.fallbackFrom && res.model) {
+          if (els.highTierModel) {
+            els.highTierModel.value = res.model;
+            checkDirty();
+            previewBroadcast();
+          }
+          fallbackNote = `（原 ${res.fallbackFrom} 不支援，已自動降級並填入下方「指定模型名稱」，按「儲存設定」即可固定使用）`;
+        }
+        statusEl.textContent = `✅ 測試成功！使用模型：${res.model || 'Default'}${fallbackNote}（耗時 ${sec}s，回覆：${String(res.text || '').slice(0, 40)}）`;
       } else {
         statusEl.style.background = '#fef2f2';
         statusEl.style.color = '#991b1b';
-        statusEl.textContent = `❌ 測試失敗：${(res && res.error) || '未知錯誤'}`;
+        statusEl.style.whiteSpace = 'pre-wrap';
+        statusEl.style.userSelect = 'text';
+        const errMsg = (res && res.error) || '未知錯誤';
+        const hintLine = (res && res.hint) ? `\n💡 建議：${res.hint}` : '';
+        const fullText = `❌ 測試失敗：${errMsg}${hintLine}`;
+        statusEl.innerHTML = '';
+        const textSpan = document.createElement('div');
+        textSpan.style.userSelect = 'text';
+        textSpan.style.cursor = 'text';
+        textSpan.textContent = fullText;
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.textContent = '📋 複製錯誤訊息';
+        copyBtn.style.cssText = 'margin-top: 6px; padding: 3px 9px; font-size: 11px; border-radius: 5px; border: 1px solid #fca5a5; background: #ffffff; color: #991b1b; cursor: pointer; font-weight: 600;';
+        copyBtn.addEventListener('click', () => {
+          try {
+            clipboard.writeText(fullText);
+            copyBtn.textContent = '✅ 已複製！';
+            setTimeout(() => { copyBtn.textContent = '📋 複製錯誤訊息'; }, 1500);
+          } catch (_) {}
+        });
+        statusEl.appendChild(textSpan);
+        statusEl.appendChild(copyBtn);
       }
     }
   } catch (err) {
@@ -2231,20 +2534,28 @@ document.getElementById('btn-reset-chat-size')?.addEventListener('click', () => 
   previewBroadcast();
 });
 
-// 桌面對話框縮放時收到的廣播
+// 桌面對話框縮放或床位拖曳時收到的廣播（僅更新暫存草稿，不直接寫入硬碟）
 ipcRenderer.on('update-settings-ui', (event, data) => {
+  if (!data || typeof data !== 'object') return;
   if (data.chatSizeMode !== undefined && els.chatSizeMode) {
     els.chatSizeMode.value = data.chatSizeMode;
-    petState.settings.chatSizeMode = data.chatSizeMode;
+    draftSettings.chatSizeMode = data.chatSizeMode;
   }
   if (data.chatWidth !== undefined && els.chatWidth) {
     els.chatWidth.value = data.chatWidth;
-    petState.settings.chatWidth = data.chatWidth;
+    draftSettings.chatWidth = data.chatWidth;
   }
   if (data.chatHeight !== undefined && els.chatHeight) {
     els.chatHeight.value = data.chatHeight;
-    petState.settings.chatHeight = data.chatHeight;
+    draftSettings.chatHeight = data.chatHeight;
   }
+  if (data.bedX !== undefined) {
+    draftSettings.bedX = data.bedX;
+  }
+  if (data.bedY !== undefined) {
+    draftSettings.bedY = data.bedY;
+  }
+  petState.settings = draftSettings;
   updateChatSizeInfoBanner();
   updateLabels();
   checkDirty();
@@ -2272,10 +2583,12 @@ document.getElementById('btn-save-all').addEventListener('click', () => {
 });
 
 document.getElementById('btn-reset').addEventListener('click', () => {
-  if (confirm('確定要將所有設定還原為預設值嗎？')) {
-    petState.settings = { ...defaultSettings };
+  if (confirm('確定要將所有設定還原為預設值嗎？（會先套用到暫存草稿，點擊「儲存設定」才會正式寫入）')) {
+    draftSettings = cloneSettingsObject(defaultSettings);
+    petState.settings = draftSettings;
     initUI();
-    saveSettings();
+    previewBroadcast();
+    setDirty(true);
   }
 });
 
@@ -2352,19 +2665,9 @@ btnModalCancel.addEventListener('click', () => {
 ipcRenderer.on('reload-data', () => {
   pendingClose = false;
   if (confirmModal) confirmModal.style.display = 'none';
-  try {
-    if (fs.existsSync(statePath)) {
-      const savedState = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-      if (savedState && typeof savedState === 'object') {
-        petState = savedState;
-        if (!petState.settings) petState.settings = { ...defaultSettings };
-        if (petState.settings.summonShortcut) {
-          petState.settings.summonShortcut = normalizeShortcutDisplay(petState.settings.summonShortcut);
-        }
-      }
-    }
-  } catch (_) {}
+  loadCommittedStateFromDisk();
   initUI();
+  setDirty(false);
 });
 
 // ── 多 Agent 桌面監控狀態顯示與導覽頁跳轉 (AgentHub) ──

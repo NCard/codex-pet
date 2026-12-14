@@ -74,6 +74,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   highTierWorkdir: '',
   highTierRecentWorkdirs: Object.freeze([]),
   highTierBinaryPaths: Object.freeze({}),
+  highTierAgentConfigs: Object.freeze({}),
   aiScenario: 'general',
   aiCustomScenario: '',
   aiPersonality: 'default',
@@ -88,6 +89,12 @@ const DEFAULT_SETTINGS = Object.freeze({
   enableAlarmSound: true,
   soundVolume: DEFAULT_SOUND_VOLUME,
   enableHourlyChime: true,
+  enableWaterReminder: true,
+  waterIntervalMinutes: 60,
+  waterWeightKg: 65,
+  waterActivityLevel: 'normal',
+  waterDailyGoalMl: 2150,
+  waterCupMl: 250,
   enableHourlyChimeSound: true,
   enableAgentHub: true,
   enableAgentHubApproval: false,
@@ -99,7 +106,8 @@ function createDefaultSettings() {
     ...DEFAULT_SETTINGS,
     providerConfigs: {},
     highTierRecentWorkdirs: [],
-    highTierBinaryPaths: {}
+    highTierBinaryPaths: {},
+    highTierAgentConfigs: {}
   };
 }
 

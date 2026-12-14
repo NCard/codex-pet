@@ -76,6 +76,33 @@ function getResolutionScale() {
   }
 }
 
+function resolveLaserGazePose(dy, { upThreshold = -55, downThreshold = 55, chasing = false } = {}) {
+  if (dy < upThreshold) {
+    return {
+      action: chasing ? 'laser-chase-up' : 'laser-look-up',
+      sprite: '../../../assets/images/kiwi_curious.png'
+    };
+  }
+  if (dy > downThreshold) {
+    return {
+      action: chasing ? 'laser-chase-down' : 'laser-look-down',
+      sprite: '../../../assets/images/kiwi_look_down.png'
+    };
+  }
+  return {
+    action: chasing ? 'chasing' : 'laser-look-level',
+    sprite: '../../../assets/images/kiwi.png'
+  };
+}
+
+function applyLaserGaze(dy, { chasing = false } = {}) {
+  const pose = resolveLaserGazePose(dy, { chasing });
+  if (typeof setCurrentAction === 'function') {
+    setCurrentAction(pose.action);
+  }
+  return pose;
+}
+
 function updateLaserPhysicsLoop() {
   if (!isLaserGameActive) return;
 
@@ -129,9 +156,12 @@ function updateLaserPhysicsLoop() {
 
           const kiwiRect = kiwi.getBoundingClientRect();
           const kiwiCenterX = currentPos.x + kiwiRect.left + kiwiRect.width / 2;
+          const kiwiCenterY = currentPos.y + kiwiRect.top + kiwiRect.height / 2;
           const direction = (globalMouse.x - kiwiCenterX) < 0 ? -1 : 1;
-          document.getElementById('kiwi-wrapper').style.setProperty('--flip', direction);
+          const wrapper = document.getElementById('kiwi-wrapper');
+          if (wrapper) wrapper.style.setProperty('--flip', direction);
           kiwi.classList.remove('kiwi-chasing', 'walking');
+          applyLaserGaze(globalMouse.y - kiwiCenterY, { chasing: false });
 
           laserAnimFrame = requestAnimationFrame(updateLaserPhysicsLoop);
           return;
@@ -142,7 +172,14 @@ function updateLaserPhysicsLoop() {
           const mouseDistFromPounce = Math.hypot(globalMouse.x - pouncedMouseX, globalMouse.y - pouncedMouseY);
           const thresholdLeave = 70 * scale;
           if (mouseDistFromPounce < thresholdLeave) {
+            const kiwiRect = kiwi.getBoundingClientRect();
+            const kiwiCenterX = currentPos.x + kiwiRect.left + kiwiRect.width / 2;
+            const kiwiCenterY = currentPos.y + kiwiRect.top + kiwiRect.height / 2;
+            const direction = (globalMouse.x - kiwiCenterX) < 0 ? -1 : 1;
+            const wrapper = document.getElementById('kiwi-wrapper');
+            if (wrapper) wrapper.style.setProperty('--flip', direction);
             kiwi.classList.remove('kiwi-chasing', 'walking');
+            applyLaserGaze(globalMouse.y - kiwiCenterY, { chasing: false });
             laserAnimFrame = requestAnimationFrame(updateLaserPhysicsLoop);
             return;
           } else {
@@ -181,7 +218,8 @@ function updateLaserPhysicsLoop() {
         const distance = Math.sqrt(dx * dx + dy * dy);
 
         const direction = dx < 0 ? -1 : 1;
-        document.getElementById('kiwi-wrapper').style.setProperty('--flip', direction);
+        const wrapper = document.getElementById('kiwi-wrapper');
+        if (wrapper) wrapper.style.setProperty('--flip', direction);
 
         const pounceDist = 55 * scale;
         if (distance < pounceDist && now - lastPounceTime > 800) {
@@ -194,6 +232,7 @@ function updateLaserPhysicsLoop() {
 
           kiwi.classList.remove('kiwi-chasing', 'walking');
           kiwi.classList.add('kiwi-pouncing');
+          applyLaserGaze(dy, { chasing: false });
 
           showTempBubble(getDialogue('laser', 'catch', laserScore));
 
@@ -202,7 +241,7 @@ function updateLaserPhysicsLoop() {
           }, 450);
         } else if (distance >= pounceDist && !kiwi.classList.contains('kiwi-pouncing')) {
           kiwi.classList.add('kiwi-chasing', 'walking');
-          setCurrentAction('chasing');
+          applyLaserGaze(dy, { chasing: true });
 
           const kiwiCenterOffsetX = kiwiRect.left + kiwiRect.width / 2;
           const kiwiCenterOffsetY = kiwiRect.top + kiwiRect.height / 2;
@@ -229,6 +268,7 @@ function updateLaserPhysicsLoop() {
           }
         } else if (distance < pounceDist) {
           kiwi.classList.remove('kiwi-chasing', 'walking');
+          applyLaserGaze(dy, { chasing: false });
         }
       }
     }
@@ -302,5 +342,6 @@ function getIsLaserGameActive() {
 module.exports = {
   init,
   toggleLaserGame,
-  getIsLaserGameActive
+  getIsLaserGameActive,
+  resolveLaserGazePose
 };

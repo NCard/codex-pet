@@ -112,7 +112,7 @@ function init({
   let isDestroyed = false;
 
   const WALK_CYCLE = ['idle', 'walk1', 'walk2', 'walk1'];
-  const ALLOWED_ACTION_LOOPS = new Set(['walking', 'eating', 'happy', 'sniff', 'curious', 'talking']);
+  const ALLOWED_ACTION_LOOPS = new Set(['walking', 'eating', 'happy', 'sniff', 'curious', 'look_down', 'talking']);
 
   function getSettings() {
     const s = typeof getPetState === 'function' ? getPetState() : {};
@@ -186,6 +186,10 @@ function init({
     const alarmActive = typeof getIsAlarmActive === 'function' && getIsAlarmActive();
     if (alarmActive) return 'talking';
     if (now < talkUntil) return 'talking';
+
+    if (action === 'laser-chase-up' || action === 'laser-look-up') return 'curious';
+    if (action === 'laser-chase-down' || action === 'laser-look-down') return 'look_down';
+    if (action === 'laser-look-level') return 'idle';
 
     if (
       action === 'moving' ||
@@ -548,9 +552,28 @@ function init({
     if (!skipTick) tick(true);
   }
 
-  function triggerWatchCursorSequence(durationMs) {
+  function triggerWatchCursorSequence(durationMs, { force = false } = {}) {
     if (isDestroyed || !isSpriteAnimEnabled()) return false;
     if (typeof getCursorPos !== 'function' || typeof getKiwiCenter !== 'function') return false;
+    if (force) {
+      if (previewTimer) {
+        clearTimeout(previewTimer);
+        previewTimer = null;
+      }
+      previewPose = null;
+      if (isCurious) {
+        isCurious = false;
+        if (curiousEndTimer) { clearTimeout(curiousEndTimer); curiousEndTimer = null; }
+      }
+      if (idleSniffPhase) {
+        idleSniffPhase = null;
+        if (sniffPhaseTimer) { clearTimeout(sniffPhaseTimer); sniffPhaseTimer = null; }
+      }
+      if (watchCursorActive) {
+        stopWatchCursor({ skipTick: true });
+      }
+      currentVisualState = resolveVisualState(Date.now());
+    }
     if (currentVisualState !== 'idle' || previewPose || previewActionLoop) return false;
     if (isCurious || idleSniffPhase || watchCursorActive) return false;
 
@@ -614,6 +637,9 @@ function init({
     if (previewTimer) {
       clearTimeout(previewTimer);
       previewTimer = null;
+    }
+    if (watchCursorActive) {
+      stopWatchCursor({ skipTick: true });
     }
     if (!poseKey || poseKey === 'clear' || !SPRITE_ASSETS[poseKey]) {
       previewPose = null;

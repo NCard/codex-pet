@@ -2,8 +2,17 @@ const fs = require('fs');
 const { petStatePath: statePath, historyPath } = require('../../utils/paths');
 const cryptoUtils = require('../../utils/crypto_utils');
 
+function cloneSettings(obj) {
+  try {
+    return JSON.parse(JSON.stringify(obj || {}));
+  } catch (_) {
+    return { ...(obj || {}) };
+  }
+}
+
 class StateManager {
-  constructor() {
+  constructor(customStatePath = null) {
+    this.statePath = customStatePath || statePath;
     this.petState = {
       hunger: 100,
       mood: 100,
@@ -12,12 +21,15 @@ class StateManager {
       todos: [],
       settings: {}
     };
+    // 永久設定真相（永遠只存放磁碟已套用或正式儲存的設定，絕不受未儲存預覽污染）
+    this.committedSettings = {};
+    this.isPreviewingSettings = false;
   }
 
   loadPetState() {
     try {
-      if (fs.existsSync(statePath)) {
-        const data = fs.readFileSync(statePath, 'utf8');
+      if (fs.existsSync(this.statePath)) {
+        const data = fs.readFileSync(this.statePath, 'utf8');
         const parsedData = JSON.parse(data);
         // Preserve object reference for UI bindings
         Object.assign(this.petState, parsedData);
@@ -52,15 +64,65 @@ class StateManager {
         if (this.petState.settings.enableClipboardSmartWatch === undefined) {
           this.petState.settings.enableClipboardSmartWatch = false;
         }
+        this.committedSettings = cloneSettings(this.petState.settings);
+        this.isPreviewingSettings = false;
       }
     } catch (e) {
       console.error('載入寵物狀態失敗:', e);
     }
   }
 
+  /**
+   * 僅在記憶體中套用暫存預覽設定，絕不修改 committedSettings 也不寫入硬碟。
+   * 即使預覽期間觸發背景 savePetState()（如飽食度衰減、互動、待辦獎勵），
+   * 磁碟上仍會維持 committedSettings，避免意外重啟或當機導致強迫寫入。
+   */
+  applyPreviewSettings(previewPatch) {
+    if (!this.isPreviewingSettings) {
+      this.committedSettings = cloneSettings(this.petState.settings);
+      this.isPreviewingSettings = true;
+    }
+    this.petState.settings = {
+      ...cloneSettings(this.committedSettings),
+      ...cloneSettings(previewPatch)
+    };
+    return this.petState.settings;
+  }
+
+  /**
+   * 正式套用設定：將暫存變更合併進 committedSettings 並解除預覽狀態。
+   */
+  commitSettings(newSettings) {
+    const base = this.isPreviewingSettings
+      ? cloneSettings(this.committedSettings)
+      : cloneSettings(this.petState.settings);
+    const merged = {
+      ...base,
+      ...cloneSettings(newSettings)
+    };
+    this.committedSettings = cloneSettings(merged);
+    this.petState.settings = merged;
+    this.isPreviewingSettings = false;
+    return this.petState.settings;
+  }
+
+  /**
+   * 取消暫存預覽：立刻還原為最後一次正式套用的 committedSettings（不寫入磁碟）。
+   */
+  cancelPreviewSettings() {
+    if (this.isPreviewingSettings) {
+      this.petState.settings = cloneSettings(this.committedSettings);
+      this.isPreviewingSettings = false;
+    }
+    return this.petState.settings;
+  }
+
   savePetState() {
     try {
-      fs.writeFileSync(statePath, JSON.stringify(this.petState, null, 2), 'utf8');
+      const payload = this.isPreviewingSettings
+        ? { ...this.petState, settings: cloneSettings(this.committedSettings) }
+        : this.petState;
+      fs.writeFileSync(this.statePath, JSON.stringify(payload, null, 2), 'utf8');
     } catch (e) {
       console.error('儲存寵物狀態失敗:', e);
     }
@@ -119,4 +181,6 @@ class StateManager {
   }
 }
 
-module.exports = new StateManager();
+const defaultInstance = new StateManager();
+defaultInstance.StateManager = StateManager;
+module.exports = defaultInstance;
