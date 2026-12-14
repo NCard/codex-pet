@@ -18,7 +18,7 @@ const { resolveThemeId } = require('../../utils/themes');
 const { createDefaultSettings, normalizeShortcutDisplay } = require('../../utils/default_settings');
 const { calculateRecommendedWaterMl, normalizeWaterLog, getLocalDateKey } = require('../../utils/wellness_tracker');
 const { normalizeCompanionStats, evaluateAchievements } = require('../../utils/companion_stats');
-const { hydrateUiIcons } = require('../../utils/ui_icons');
+const { hydrateUiIcons, getUiIconSvg } = require('../../utils/ui_icons');
 require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 const { AIProviderFactory } = require('../../services/ai_provider');
 
@@ -1770,7 +1770,7 @@ function updateScenarioUI(scenarioId = 'general') {
   if (clipEl) clipEl.innerText = preset.clipboardFocus;
   if (thinkEl) {
     const rec = preset.recommendedThinking || 'medium';
-    thinkEl.innerText = `🧠 推薦思考層級：${THINKING_LABEL_MAP[rec] || rec}`;
+    thinkEl.innerHTML = `${getUiIconSvg('ai', { size: 13 })} 推薦思考層級：${THINKING_LABEL_MAP[rec] || rec}`;
   }
   if (applyThinkBtn) {
     const currentThink = els.thinkingLevel ? els.thinkingLevel.value : 'medium';
@@ -1948,10 +1948,10 @@ function renderCompanionStatsCard() {
   const stats = normalizeCompanionStats(petState?.stats);
   const todayWater = normalizeWaterLog(petState?.waterLog, getLocalDateKey());
   const tiles = [
-    { icon: '💬', label: '累計對話', val: `${stats.chatCount} 次` },
-    { icon: '🎾', label: '追球/雷射', val: `${stats.ballCatchCount + stats.laserCatchCount} 次` },
-    { icon: '💧', label: '今日喝水', val: `${todayWater.totalMl} ml` },
-    { icon: '🍅', label: '番茄鐘', val: `${stats.pomodoroDoneCount} 次` }
+    { icon: getUiIconSvg('chat', { size: 15 }), label: '累計對話', val: `${stats.chatCount} 次` },
+    { icon: getUiIconSvg('ball', { size: 15 }), label: '追球/雷射', val: `${stats.ballCatchCount + stats.laserCatchCount} 次` },
+    { icon: getUiIconSvg('water', { size: 15 }), label: '今日喝水', val: `${todayWater.totalMl} ml` },
+    { icon: getUiIconSvg('pomodoro', { size: 15 }), label: '番茄鐘', val: `${stats.pomodoroDoneCount} 次` }
   ];
   statsGrid.innerHTML = tiles.map((t) => `
     <div style="background: rgba(148,163,184,0.1); border-radius: 8px; padding: 7px 6px; text-align: center;">

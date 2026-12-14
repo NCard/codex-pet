@@ -4,6 +4,7 @@
  */
 
 const { createTimerEngine } = require('../../../utils/timer_engine');
+const { getUiIconSvg } = require('../../../utils/ui_icons');
 
 function init({
   capsuleEl,
@@ -39,7 +40,7 @@ function init({
     capsuleEl.classList.toggle('is-stopwatch', snap.mode === 'stopwatch');
     capsuleEl.classList.toggle('is-paused', !snap.running);
 
-    if (iconEl) iconEl.textContent = snap.mode === 'pomodoro' ? '🍅' : '⏱️';
+    if (iconEl) iconEl.innerHTML = getUiIconSvg(snap.mode === 'pomodoro' ? 'pomodoro' : 'stopwatch', { size: 14 });
     if (timeEl) timeEl.textContent = snap.display;
     if (pauseBtn) {
       pauseBtn.textContent = snap.running ? '⏸' : '▶';

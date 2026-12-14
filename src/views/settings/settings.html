@@ -46,7 +46,7 @@
     <!-- 子分頁 1：模型與 API -->
     <div id="subtab-model" class="subtab-content active">
       <div class="section" data-search-path="AI 助手 › 模型 API" data-search-keywords="api key 金鑰 模型 model provider 服務商 gemini groq openrouter openai deepseek anthropic claude ollama custom base url 端點 測試 連線 思考層級 thinking">
-        <div class="section-title">🗝️ API 設置 (Provider, API Key & Model)</div>
+        <div class="section-title"><span data-ui-icon="key" data-ui-size="15"></span> API 設置 (Provider, API Key & Model)</div>
         <div class="control-group">
           <label>AI 服務商 (Provider)</label>
           <div style="display: flex; gap: 8px; margin-top: 5px; align-items: center;">
@@ -362,7 +362,7 @@
     <!-- 子分頁 3：情境、個性與記憶 -->
     <div id="subtab-personality" class="subtab-content">
       <div class="section" data-search-path="AI 助手 › 情境個性" data-search-keywords="使用情境 專注 模式 scenario 開發 程式 辦公 學習 翻譯 寫作 療癒 陪伴 自訂 思考">
-        <div class="section-title">🎯 使用情境專注模式 (Usage Scenario)</div>
+        <div class="section-title"><span data-ui-icon="focus" data-ui-size="15"></span> 使用情境專注模式 (Usage Scenario)</div>
         <div style="font-size: 11px; color: #64748b; margin-bottom: 10px;">
           選擇最貼近您目前需求的使用情境，讓 Wiki Wiki 自動調整專業回答深度與剪貼簿主動感知重點。
         </div>
@@ -444,14 +444,14 @@
             <span id="scenario-detail-clipboard" class="detail-val">均衡偵測報錯、代碼、英文翻譯與一般文字。</span>
           </div>
           <div class="scenario-detail-footer">
-            <span id="scenario-detail-thinking">🧠 推薦思考層級：Medium</span>
+            <span id="scenario-detail-thinking"><span data-ui-icon="ai" data-ui-size="13"></span> 推薦思考層級：Medium</span>
             <button type="button" id="btn-apply-scenario-thinking" class="btn-mini">套用推薦層級</button>
           </div>
         </div>
       </div>
 
       <div class="section" data-search-path="AI 助手 › 情境個性" data-search-keywords="個性 語氣 personality 吟遊詩人 傲嬌 自訂 記憶 上下文 context timeout 時間">
-        <div class="section-title">💬 AI 個性與記憶 (Personality & Memory)</div>
+        <div class="section-title"><span data-ui-icon="chat" data-ui-size="15"></span> AI 個性與記憶 (Personality & Memory)</div>
         <div class="control-group">
           <label>選擇語氣與個性</label>
           <select id="ai-personality">
@@ -469,7 +469,7 @@
         </div>
 
         <div class="control-group" style="margin-top: 14px;">
-          <label>🧠 上下文記憶時間</label>
+          <label><span data-ui-icon="ai" data-ui-size="13"></span> 上下文記憶時間</label>
           <select id="setting-contextTimeout" style="width: 100%; padding: 6px; border-radius: 5px; border: 1px solid #ccc; margin-top: 5px;">
             <option value="1">1 分鐘</option>
             <option value="5" selected>5 分鐘（預設）</option>
@@ -487,14 +487,14 @@
   <!-- 隱私權設定頁籤（拆分為 2 大子頁籤：權限與快捷、資料與快取） -->
   <div id="tab-privacy" class="tab-content">
     <div class="sub-tabs">
-      <button class="sub-tab-btn active" data-subtab="subtab-permissions" type="button">🛡️ 權限與快捷</button>
-      <button class="sub-tab-btn" data-subtab="subtab-data" type="button">🗄️ 資料與快取</button>
+      <button class="sub-tab-btn active" data-subtab="subtab-permissions" type="button"><span data-ui-icon="shield" data-ui-size="13"></span> 權限與快捷</button>
+      <button class="sub-tab-btn" data-subtab="subtab-data" type="button"><span data-ui-icon="database" data-ui-size="13"></span> 資料與快取</button>
     </div>
 
     <!-- 隱私權子分頁 A：權限規範與全域快捷鍵 -->
     <div id="subtab-permissions" class="subtab-content active">
       <div class="section" data-search-path="隱私權 › 權限與快捷" data-search-keywords="隱私 權限 剪貼簿 主動感知 燈泡 複製 報錯 翻譯 privacy permission clipboard watcher">
-        <div class="section-title">🛡️ 系統權限規範 (Agent Permissions)</div>
+        <div class="section-title"><span data-ui-icon="shield" data-ui-size="15"></span> 系統權限規範 (Agent Permissions)</div>
         <div style="font-size: 12px; color: #555; line-height: 1.6; margin-bottom: 12px;">
           為維護使用者隱私與系統資訊安全，所有高敏感系統功能預設皆為關閉狀態。請依您的日常工作需求開啟相應權限。
         </div>
@@ -521,7 +521,7 @@
       </div>
 
       <div class="section" data-search-path="隱私權 › 權限與快捷" data-search-keywords="快捷鍵 召喚 咒語 熱鍵 shortcut hotkey ctrl shift k">
-        <div class="section-title">⌨️ 全域快捷鍵 (Shortcuts)</div>
+        <div class="section-title"><span data-ui-icon="keyboard" data-ui-size="15"></span> 全域快捷鍵 (Shortcuts)</div>
         <div class="control-group">
           <label>召喚咒語</label>
           <div style="display: flex; gap: 10px; margin-top: 5px;">
@@ -610,14 +610,14 @@
   <!-- 外觀設定頁籤（拆分為 2 大子頁籤：角色與動作、對話氣泡；未來主題功能亦置於此） -->
   <div id="tab-appearance" class="tab-content">
     <div class="sub-tabs">
-      <button class="sub-tab-btn active" data-subtab="subtab-pet-visual" type="button">🎨 角色與動作</button>
-      <button class="sub-tab-btn" data-subtab="subtab-chat-ui" type="button">💬 對話氣泡</button>
+      <button class="sub-tab-btn active" data-subtab="subtab-pet-visual" type="button"><span data-ui-icon="palette" data-ui-size="13"></span> 角色與動作</button>
+      <button class="sub-tab-btn" data-subtab="subtab-chat-ui" type="button"><span data-ui-icon="chat" data-ui-size="13"></span> 對話氣泡</button>
     </div>
 
     <!-- 外觀子分頁 B：對話氣泡尺寸、自動消失與自言自語 -->
     <div id="subtab-chat-ui" class="subtab-content">
       <div class="section" data-search-path="外觀 › 對話氣泡" data-search-keywords="對話 氣泡 尺寸 長寬 寬度 高度 手動 自動 切換 解析度 螢幕 大小 縮放 拖曳 chat bubble width height size resize auto manual">
-        <div class="section-title">💬 對話氣泡尺寸 (Chat Bubble Size)</div>
+        <div class="section-title"><span data-ui-icon="chat" data-ui-size="15"></span> 對話氣泡尺寸 (Chat Bubble Size)</div>
         <div id="chat-size-resolution-info" style="font-size: 11.5px; color: #2e7d32; background: #f1f8e9; border: 1px solid #c5e1a5; border-radius: 8px; padding: 7px 10px; margin-bottom: 10px; line-height: 1.45;">
           🖥️ 偵測目前螢幕：讀取中...
         </div>
@@ -649,7 +649,7 @@
       </div>
 
       <div class="section" data-search-path="外觀 › 對話氣泡" data-search-keywords="對話 對話窗 氣泡 自動 消失 關閉 隱藏 時間 秒數 倒數 滑鼠 停留 暫停 chat auto hide close timeout seconds hover">
-        <div class="section-title">⏱️ 對話窗自動消失 (Auto-Hide Chat)</div>
+        <div class="section-title"><span data-ui-icon="stopwatch" data-ui-size="15"></span> 對話窗自動消失 (Auto-Hide Chat)</div>
         <div class="control-group" style="margin-bottom: 10px;">
           <label>無操作自動關閉時間</label>
           <select id="setting-chatAutoHideSeconds" style="width: 100%; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; margin-top: 4px;">
@@ -717,7 +717,7 @@
     <!-- 外觀子分頁 A：主題風格、日系繪本角色外觀、散步與狀態條（預設顯示） -->
     <div id="subtab-pet-visual" class="subtab-content active">
       <div class="section" data-search-path="外觀 › 角色與動作" data-search-keywords="主題 配色 風格 深色 暗黑 夜間 櫻花 海洋 森林 暖秋 蜂蜜 護眼 theme dark mode color">
-        <div class="section-title">🎨 介面主題風格 (App Theme)</div>
+        <div class="section-title"><span data-ui-icon="palette" data-ui-size="15"></span> 介面主題風格 (App Theme)</div>
         <input type="hidden" id="setting-theme" value="kiwi">
         <div id="theme-picker-grid" class="theme-picker-grid">
           <button type="button" class="theme-card active" data-theme-id="kiwi">
@@ -752,7 +752,7 @@
       </div>
 
       <div class="section" data-search-path="外觀 › 角色與動作" data-search-keywords="角色 大小 縮放 繪本 美術 動畫 速度 呼吸 眨眼 陰影 主題 pet scale size shadow blink animation speed theme">
-        <div class="section-title">🎨 日系繪本角色外觀 (Visual & Motion)</div>
+        <div class="section-title"><span data-ui-icon="kiwi" data-ui-size="15"></span> 日系繪本角色外觀 (Visual & Motion)</div>
 
         <div class="control-group" style="margin-bottom: 10px;">
           <label>角色顯示大小 <span id="val-pet-scale">180px</span></label>
@@ -796,7 +796,7 @@
       </div>
 
       <div class="section" data-search-path="外觀 › 角色與動作" data-search-keywords="散步 走動 漫步 巡邏 移動 速度 範圍 頻率 水平 固定 不動 walk wander patrol speed range frequency">
-        <div class="section-title">🐾 桌面散步與活動範圍 (Wandering)</div>
+        <div class="section-title"><span data-ui-icon="paw" data-ui-size="15"></span> 桌面散步與活動範圍 (Wandering)</div>
 
         <div class="control-group" style="margin-bottom: 10px;">
           <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
@@ -836,7 +836,7 @@
       </div>
 
       <div class="section" data-search-path="外觀 › 角色與動作" data-search-keywords="狀態條 HP MP SP CPU 飢餓 飽食 心情 流汗 疲勞 負載 status bar hud hunger mood cpu sweat">
-        <div class="section-title">📊 狀態條與生理機制 (Status &amp; Reactions)</div>
+        <div class="section-title"><span data-ui-icon="quota" data-ui-size="15"></span> 狀態條與生理機制 (Status &amp; Reactions)</div>
 
         <div class="control-group" style="margin-bottom: 10px;">
           <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
@@ -880,7 +880,7 @@
       </div>
 
       <div class="section" data-search-path="外觀 › 角色與動作" data-search-keywords="床鋪 睡覺 一體化 睡姿 預覽 動作 姿勢 展演 滑鼠 追蹤 視線 bed sleep pose preview watch cursor">
-        <div class="section-title">🎬 一體化睡姿與動作展演 (Pose Preview)</div>
+        <div class="section-title"><span data-ui-icon="play" data-ui-size="15"></span> 一體化睡姿與動作展演 (Pose Preview)</div>
         <div style="font-size: 11.5px; color: #2e7d32; background: #f1f8e9; border: 1px solid #c5e1a5; border-radius: 8px; padding: 7px 10px; margin-bottom: 10px; line-height: 1.45;">
           ✨ 新版日系繪本睡姿已將奇異鳥與毛絨針織小窩完美整合為一體插畫，不再需要手動微調床鋪座標與圖層！
         </div>
@@ -906,14 +906,14 @@
   <!-- 音效提醒設定頁籤（拆分為 2 大子頁籤：音效與音量、鬧鐘與提醒） -->
   <div id="tab-audio-reminders" class="tab-content">
     <div class="sub-tabs">
-      <button class="sub-tab-btn active" data-subtab="subtab-sound" type="button">🔊 音效與音量</button>
-      <button class="sub-tab-btn" data-subtab="subtab-reminders" type="button">⏰ 鬧鐘與提醒</button>
+      <button class="sub-tab-btn active" data-subtab="subtab-sound" type="button"><span data-ui-icon="audio" data-ui-size="13"></span> 音效與音量</button>
+      <button class="sub-tab-btn" data-subtab="subtab-reminders" type="button"><span data-ui-icon="alarm" data-ui-size="13"></span> 鬧鐘與提醒</button>
     </div>
 
     <!-- 音效提醒子分頁 A：音效與音量 -->
     <div id="subtab-sound" class="subtab-content active">
       <div class="section" data-search-path="音效提醒 › 音效與音量" data-search-keywords="音量 音效 聲音 靜音 鳥鳴 鐘聲 試聽 volume sound audio mute chime">
-        <div class="section-title">🔊 音效與音量設定 (Sound &amp; Volume)</div>
+        <div class="section-title"><span data-ui-icon="audio" data-ui-size="15"></span> 音效與音量設定 (Sound &amp; Volume)</div>
         <div class="control-group" style="margin-bottom: 12px;">
           <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
             <span style="font-weight: bold;">🔊 啟用提示音效（總開關）</span>
@@ -953,7 +953,7 @@
     <!-- 音效提醒子分頁 B：鬧鐘與整點提醒 -->
     <div id="subtab-reminders" class="subtab-content">
       <div class="section" data-search-path="音效提醒 › 鬧鐘與提醒" data-search-keywords="鬧鐘 跟隨 催促 延遲 跨螢幕 跳躍 整點 報時 alarm stalking hourly chime">
-        <div class="section-title">⏰ 鬧鐘與整點提醒 (Alarm &amp; Chime)</div>
+        <div class="section-title"><span data-ui-icon="alarm" data-ui-size="15"></span> 鬧鐘與整點提醒 (Alarm &amp; Chime)</div>
         <div class="control-group" style="margin-bottom: 12px;">
           <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
             <span style="font-weight: bold;">🐣 鬧鐘逾時頑皮跟隨 (Alarm Stalking)</span>
@@ -995,7 +995,7 @@
       </div>
 
       <div class="section" data-search-path="提醒 › 喝水計畫" data-search-keywords="喝水 飲水 補水 計畫 推薦 體重 提醒 water hydration health">
-        <div class="section-title">💧 喝水計畫與定時補水提醒 (Hydration Plan)</div>
+        <div class="section-title"><span data-ui-icon="water" data-ui-size="15"></span> 喝水計畫與定時補水提醒 (Hydration Plan)</div>
         <div class="control-group" style="margin-bottom: 10px;">
           <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
             <span style="font-weight: bold;">開啟定時喝水提醒</span>
@@ -1067,13 +1067,13 @@
     </div>
 
     <div class="section" data-search-path="關於 › 陪伴成就" data-search-keywords="成就 統計 互動 徽章 喝水 番茄鐘 追球 雷射 stats achievements">
-      <div class="section-title">🏆 陪伴統計與成就 (Companion Stats)</div>
+      <div class="section-title"><span data-ui-icon="trophy" data-ui-size="15"></span> 陪伴統計與成就 (Companion Stats)</div>
       <div id="companion-stats-grid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px;"></div>
       <div id="companion-achievements-grid" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;"></div>
     </div>
 
     <div class="section" data-search-path="關於 › 新手導覽" data-search-keywords="初次 新手 導覽 指引 說明 教學 功能介紹 onboarding guide help">
-      <div class="section-title">📖 新手導覽與功能介紹 (Guide & Features)</div>
+      <div class="section-title"><span data-ui-icon="guide" data-ui-size="15"></span> 新手導覽與功能介紹 (Guide & Features)</div>
       <div style="display: flex; gap: 8px;">
         <button id="btn-open-onboarding" type="button" class="btn-secondary" style="flex: 1; padding: 8px; font-size: 12px; border-radius: 8px; cursor: pointer;">🚀 初次使用指引</button>
         <button id="btn-open-features" type="button" class="btn-secondary" style="flex: 1; padding: 8px; font-size: 12px; border-radius: 8px; cursor: pointer;">📖 完整功能介紹</button>
@@ -1081,7 +1081,7 @@
     </div>
 
     <div class="section" data-search-path="關於 › 系統更新" data-search-keywords="更新 檢查 新版本 update check">
-      <div class="section-title">🔄 系統更新 (System Updates)</div>
+      <div class="section-title"><span data-ui-icon="refresh" data-ui-size="15"></span> 系統更新 (System Updates)</div>
       <div class="control-group">
         <button id="btn-check-update" class="update-btn">手動檢查更新</button>
         <div id="update-msg" style="font-size: 12px; color: #555; margin-top: 8px; text-align: center; display: none;">正在檢查新版本...</div>

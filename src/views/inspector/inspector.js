@@ -3,6 +3,9 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { renderMarkdown } = require('../../utils/markdown');
 const { resolveChatImagePath } = require('../../utils/chat_image_store');
+const { hydrateUiIcons } = require('../../utils/ui_icons');
+
+hydrateUiIcons(document);
 
 const contentEl = document.getElementById('inspector-content');
 const lightboxEl = document.getElementById('img-lightbox');

@@ -14,7 +14,7 @@
       <!-- 💧 喝水提醒互動小卡（可一鍵喝一杯或輸入自訂 ml 喝水量） -->
       <div id="water-reminder-card" class="water-reminder-card" style="display: none;">
         <div class="water-card-header">
-          <span class="water-card-title">💧 補水時間！</span>
+          <span class="water-card-title" style="display:inline-flex;align-items:center;gap:5px;"><span data-ui-icon="water" data-ui-size="14"></span>補水時間！</span>
           <span id="water-progress-text" class="water-progress-text">0 / 2150 ml (0%)</span>
         </div>
         <div class="water-progress-track">
@@ -157,7 +157,7 @@
 
       <!-- 桌寵 HUD 迷你計時膠囊（番茄鐘倒數 / 碼表，啟動時自動顯示） -->
       <div id="pet-timer-capsule" class="pet-timer-capsule" style="display: none;" aria-label="計時器">
-        <span id="timer-capsule-icon" class="timer-capsule-icon">🍅</span>
+        <span id="timer-capsule-icon" class="timer-capsule-icon" data-ui-icon="pomodoro" data-ui-size="14"></span>
         <span id="timer-capsule-time" class="timer-capsule-time">25:00</span>
         <button type="button" id="timer-btn-pause" class="timer-capsule-btn" title="暫停">⏸</button>
         <button type="button" id="timer-btn-reset" class="timer-capsule-btn" title="歸零" style="display: none;">↺</button>

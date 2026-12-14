@@ -7,6 +7,7 @@ const SLASH_SKILLS = Object.freeze([
   {
     cmd: '/pomodoro',
     icon: '🍅',
+    iconName: 'pomodoro',
     name: '番茄鐘專注',
     usage: '/pomodoro [分鐘]',
     desc: '啟動迷你倒數膠囊（預設 25 分鐘）',
@@ -17,6 +18,7 @@ const SLASH_SKILLS = Object.freeze([
     cmd: '/stopwatch',
     aliases: ['/sw'],
     icon: '⏱️',
+    iconName: 'stopwatch',
     name: '桌面碼表',
     usage: '/stopwatch',
     desc: '開啟底部迷你碼表計時器',
@@ -26,6 +28,7 @@ const SLASH_SKILLS = Object.freeze([
   {
     cmd: '/water',
     icon: '💧',
+    iconName: 'water',
     name: '喝水紀錄',
     usage: '/water [ml]',
     desc: '彈出補水小卡或直接輸入 ml 記錄',
@@ -35,6 +38,7 @@ const SLASH_SKILLS = Object.freeze([
   {
     cmd: '/todo',
     icon: '📋',
+    iconName: 'todo',
     name: '新增待辦',
     usage: '/todo [事項]',
     desc: '快速記下一筆待辦事項',
@@ -43,7 +47,8 @@ const SLASH_SKILLS = Object.freeze([
   },
   {
     cmd: '/pro',
-    icon: '🧠',
+    icon: '✦',
+    iconName: 'ai',
     name: '深度思考代理',
     usage: '/pro [問題]',
     desc: '委由本機高階 CLI 代理深度回答',
@@ -53,6 +58,7 @@ const SLASH_SKILLS = Object.freeze([
   {
     cmd: '/cd',
     icon: '📁',
+    iconName: 'folder',
     name: '切換工作目錄',
     usage: '/cd [clear]',
     desc: '挑選或清除深度思考的專案資料夾',
@@ -62,6 +68,7 @@ const SLASH_SKILLS = Object.freeze([
   {
     cmd: '/laser',
     icon: '🔴',
+    iconName: 'laser',
     name: '雷射筆追逐',
     usage: '/laser',
     desc: '開啟／關閉雷射筆紅點追逐遊戲',
@@ -71,6 +78,7 @@ const SLASH_SKILLS = Object.freeze([
   {
     cmd: '/focus',
     icon: '🧘',
+    iconName: 'focus',
     name: '專注陪伴模式',
     usage: '/focus',
     desc: '暫停散步與碎碎念，安靜陪你專注',
@@ -80,6 +88,7 @@ const SLASH_SKILLS = Object.freeze([
   {
     cmd: '/daily',
     icon: '☀️',
+    iconName: 'daily',
     name: '日常陪伴模式',
     usage: '/daily',
     desc: '恢復自由散步與自言自語',
@@ -89,6 +98,7 @@ const SLASH_SKILLS = Object.freeze([
   {
     cmd: '/md5',
     icon: '🔐',
+    iconName: 'hash',
     name: 'MD5 雜湊',
     usage: '/md5 [字串]',
     desc: '計算 MD5 並複製（留空則取剪貼簿）',
@@ -98,6 +108,7 @@ const SLASH_SKILLS = Object.freeze([
   {
     cmd: '/base64',
     icon: '🔡',
+    iconName: 'code',
     name: 'Base64 編解碼',
     usage: '/base64 encode|decode [字串]',
     desc: '進行 Base64 編碼或解碼',
@@ -107,6 +118,7 @@ const SLASH_SKILLS = Object.freeze([
   {
     cmd: '/uuid',
     icon: '🔑',
+    iconName: 'key',
     name: '隨機 UUID',
     usage: '/uuid',
     desc: '產生一組隨機 UUID 並複製',
@@ -116,6 +128,7 @@ const SLASH_SKILLS = Object.freeze([
   {
     cmd: '/calc',
     icon: '🧮',
+    iconName: 'calc',
     name: '快速計算',
     usage: '/calc [算式]',
     desc: '即時計算數學算式（例 /calc 12*8）',
@@ -126,6 +139,7 @@ const SLASH_SKILLS = Object.freeze([
     cmd: '/quota',
     aliases: ['/usage'],
     icon: '📊',
+    iconName: 'quota',
     name: '查看 AI 用量',
     usage: '/quota',
     desc: '查看今日配額、Token 消耗與重置倒數',
@@ -135,6 +149,7 @@ const SLASH_SKILLS = Object.freeze([
   {
     cmd: '/clear',
     icon: '🧹',
+    iconName: 'clear',
     name: '清除歷史對話',
     usage: '/clear',
     desc: '清除目前加密對話紀錄',
@@ -144,6 +159,7 @@ const SLASH_SKILLS = Object.freeze([
   {
     cmd: '/help',
     icon: '📖',
+    iconName: 'guide',
     name: '技能說明',
     usage: '/help',
     desc: '列出所有可用技能與語法',

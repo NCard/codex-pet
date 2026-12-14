@@ -5,6 +5,7 @@ const { getDialogue } = require('../../../utils/dialogues');
 const { buildScenarioPrompt } = require('../../../utils/scenarios');
 const { createChatInputHistory } = require('../../../utils/chat_input_history');
 const { filterSlashSkills } = require('../../../utils/slash_skills');
+const { getUiIconSvg } = require('../../../utils/ui_icons');
 
 let bubbleTimeout = null;
 let chatAutoHideTimer = null;
@@ -979,7 +980,7 @@ function init({
       btn.setAttribute('role', 'option');
       btn.setAttribute('aria-selected', idx === slashMenuActiveIndex ? 'true' : 'false');
       btn.innerHTML = `
-        <span class="slash-skill-icon">${skill.icon}</span>
+        <span class="slash-skill-icon">${getUiIconSvg(skill.iconName || 'ai', { size: 15 })}</span>
         <span class="slash-skill-main">
           <span class="slash-skill-top">
             <span class="slash-skill-cmd">${skill.cmd}</span>
@@ -1238,7 +1239,7 @@ function init({
         if (cmd === '/help') {
           reply = 'Wiki Wiki 指令模式喵！<br>' +
                   '<b>/help</b> : 顯示這個說明<br>' +
-                  '<b>/pro [問題]</b> : 委由本機高階 CLI 代理（Codex / Antigravity）深度回答 🧠<br>' +
+                  '<b>/pro [問題]</b> : 委由本機高階 CLI 代理（Codex / Antigravity）深度回答 ✦<br>' +
                   '<b>/cd [clear]</b> : 快速切換（或清除）深度思考的工作目錄 📁<br>' +
                   '<b>/laser</b> : 開啟/關閉雷射筆追逐遊戲 🔴<br>' +
                   '<b>/md5 [字串]</b> : 轉成 md5 32碼（未帶字串則自動取剪貼簿並複製）<br>' +

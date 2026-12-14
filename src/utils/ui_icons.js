@@ -308,6 +308,55 @@ const ICON_PATHS = {
   ball: [
     '<circle cx="12" cy="12" r="8" fill="rgba(132, 204, 22, 0.25)" stroke="#65a30d" stroke-width="1.8"/>',
     '<path d="M5.4 9.2C8.5 7.2 15.5 7.2 18.6 9.2M5.4 14.8C8.5 16.8 15.5 16.8 18.6 14.8" stroke="#84cc16" stroke-width="1.6" stroke-linecap="round"/>'
+  ].join(''),
+
+  // ── 小工具、健康喝水、成就與技能專用雙色圖示 ──
+  toolbox: [
+    '<rect x="3.8" y="8" width="16.4" height="11.5" rx="2.6" fill="rgba(245, 158, 11, 0.18)" stroke="#b45309" stroke-width="1.8"/>',
+    '<path d="M8.8 8V6.2C8.8 5.2 9.6 4.5 10.6 4.5H13.4C14.4 4.5 15.2 5.2 15.2 6.2V8" stroke="#b45309" stroke-width="1.8" stroke-linecap="round"/>',
+    '<path d="M3.8 13H20.2M10.4 13V14.8H13.6V13" stroke="#d97706" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  pomodoro: [
+    '<circle cx="12" cy="13.4" r="6.8" fill="rgba(239, 68, 68, 0.18)" stroke="#dc2626" stroke-width="1.8"/>',
+    '<path d="M12 6.6C12 5 13 3.8 14.6 3.5M9.2 6.8C10.5 7.6 13.5 7.6 14.8 6.8" stroke="#16a34a" stroke-width="1.8" stroke-linecap="round"/>',
+    '<path d="M12 10.2V13.6L14.4 15" stroke="#ef4444" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  stopwatch: [
+    '<circle cx="12" cy="13.2" r="7.2" fill="rgba(56, 189, 248, 0.16)" stroke="#0284c7" stroke-width="1.8"/>',
+    '<path d="M9.6 3.6H14.4M12 3.6V6M17.2 7.6L18.8 6" stroke="#0ea5e9" stroke-width="1.8" stroke-linecap="round"/>',
+    '<path d="M12 13.2L15 10.4" stroke="#0284c7" stroke-width="1.9" stroke-linecap="round"/>'
+  ].join(''),
+
+  water: [
+    '<path d="M12 3.6C12 3.6 6.2 10.2 6.2 14.2C6.2 17.5 8.8 20.2 12 20.2C15.2 20.2 17.8 17.5 17.8 14.2C17.8 10.2 12 3.6 12 3.6Z" fill="rgba(56, 189, 248, 0.24)" stroke="#0284c7" stroke-width="1.8" stroke-linejoin="round"/>',
+    '<path d="M9.4 14.8C9.6 16.3 10.7 17.4 12.2 17.6" stroke="#38bdf8" stroke-width="1.7" stroke-linecap="round"/>'
+  ].join(''),
+
+  trophy: [
+    '<path d="M7.5 4.8H16.5V9.8C16.5 12.4 14.5 14.5 12 14.5C9.5 14.5 7.5 12.4 7.5 9.8V4.8Z" fill="rgba(250, 204, 21, 0.24)" stroke="#d97706" stroke-width="1.8" stroke-linejoin="round"/>',
+    '<path d="M7.5 6.8H5C5 9.4 6 11 7.5 11.2M16.5 6.8H19C19 9.4 18 11 16.5 11.2" stroke="#f59e0b" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<path d="M12 14.5V18.2M8.8 19.2H15.2" stroke="#b45309" stroke-width="1.8" stroke-linecap="round"/>'
+  ].join(''),
+
+  hash: [
+    '<rect x="4.5" y="4.5" width="15" height="15" rx="3" fill="rgba(99, 102, 241, 0.14)" stroke="#4f46e5" stroke-width="1.7"/>',
+    '<path d="M9.8 7.5L8.4 16.5M15.6 7.5L14.2 16.5M7 10.4H17M6.6 13.8H16.6" stroke="#6366f1" stroke-width="1.7" stroke-linecap="round"/>'
+  ].join(''),
+
+  calc: [
+    '<rect x="5" y="3.8" width="14" height="16.4" rx="2.8" fill="rgba(16, 185, 129, 0.14)" stroke="#059669" stroke-width="1.7"/>',
+    '<rect x="7.8" y="6.4" width="8.4" height="3.2" rx="1" fill="rgba(16, 185, 129, 0.28)" stroke="#10b981" stroke-width="1.3"/>',
+    '<circle cx="8.8" cy="13" r="1" fill="#059669"/><circle cx="12" cy="13" r="1" fill="#059669"/><circle cx="15.2" cy="13" r="1" fill="#059669"/>',
+    '<circle cx="8.8" cy="16.4" r="1" fill="#059669"/><circle cx="12" cy="16.4" r="1" fill="#059669"/><circle cx="15.2" cy="16.4" r="1" fill="#059669"/>'
+  ].join(''),
+
+  paw: [
+    '<circle cx="7.4" cy="9.2" r="1.7" fill="rgba(217, 119, 6, 0.24)" stroke="#b45309" stroke-width="1.5"/>',
+    '<circle cx="12" cy="7.4" r="1.8" fill="rgba(217, 119, 6, 0.24)" stroke="#b45309" stroke-width="1.5"/>',
+    '<circle cx="16.6" cy="9.2" r="1.7" fill="rgba(217, 119, 6, 0.24)" stroke="#b45309" stroke-width="1.5"/>',
+    '<path d="M8 15.8C8 13.4 9.8 11.8 12 11.8C14.2 11.8 16 13.4 16 15.8C16 17.4 14.6 18.4 12 18.4C9.4 18.4 8 17.4 8 15.8Z" fill="rgba(217, 119, 6, 0.24)" stroke="#b45309" stroke-width="1.7"/>'
   ].join('')
 };
 
