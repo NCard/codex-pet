@@ -754,6 +754,12 @@ spriteAnimatorRef = spriteAnimatorModule.init({
 
 ipcRenderer.on('preview-pet-pose', (_event, poseKey) => {
   if (!spriteAnimatorRef) return;
+  if (poseKey === 'watch_cursor') {
+    if (typeof spriteAnimatorRef.triggerWatchCursorSequence === 'function') {
+      spriteAnimatorRef.triggerWatchCursorSequence(8000, { force: true });
+    }
+    return;
+  }
   const duration = poseKey === 'sleep' ? 5000 : 3200;
   spriteAnimatorRef.triggerPosePreview(poseKey, duration);
 });

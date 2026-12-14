@@ -242,6 +242,10 @@ function closeSplashAndShowMain() {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.show();
       applyMainWindowTopmost({ forceSilentRaise: false });
+      // 開機交接時做一次性 moveTop() 保險，避免主視窗首次顯示被其他視窗遮住（日常運作仍維持零輪詢事件驅動）
+      if (keepAboveFullscreenEnabled && typeof mainWindow.moveTop === 'function') {
+        try { mainWindow.moveTop(); } catch (_) {}
+      }
     }
   }, remaining);
 }

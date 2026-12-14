@@ -376,6 +376,14 @@ describe('Sprite Animator & Japanese Picture-Book Assets UI Tests', () => {
     // Ends after duration and resumes wandering
     jest.advanceTimersByTime(600);
     expect(watchStates).toEqual([true, false]);
+
+    // Force-triggering from Settings pose preview overrides active static pose and stops cleanly on clear
+    controller.triggerPosePreview('sleep', 5000);
+    expect(controller.getCurrentSpriteKey()).toBe('sleep');
+    expect(controller.triggerWatchCursorSequence(8000, { force: true })).toBe(true);
+    expect(watchStates).toEqual([true, false, true]);
+    controller.triggerPosePreview('clear');
+    expect(watchStates).toEqual([true, false, true, false]);
   });
 
   test('applies vertical gaze (up/level/down) during both standing and chasing laser red-dot phases', () => {

@@ -552,9 +552,28 @@ function init({
     if (!skipTick) tick(true);
   }
 
-  function triggerWatchCursorSequence(durationMs) {
+  function triggerWatchCursorSequence(durationMs, { force = false } = {}) {
     if (isDestroyed || !isSpriteAnimEnabled()) return false;
     if (typeof getCursorPos !== 'function' || typeof getKiwiCenter !== 'function') return false;
+    if (force) {
+      if (previewTimer) {
+        clearTimeout(previewTimer);
+        previewTimer = null;
+      }
+      previewPose = null;
+      if (isCurious) {
+        isCurious = false;
+        if (curiousEndTimer) { clearTimeout(curiousEndTimer); curiousEndTimer = null; }
+      }
+      if (idleSniffPhase) {
+        idleSniffPhase = null;
+        if (sniffPhaseTimer) { clearTimeout(sniffPhaseTimer); sniffPhaseTimer = null; }
+      }
+      if (watchCursorActive) {
+        stopWatchCursor({ skipTick: true });
+      }
+      currentVisualState = resolveVisualState(Date.now());
+    }
     if (currentVisualState !== 'idle' || previewPose || previewActionLoop) return false;
     if (isCurious || idleSniffPhase || watchCursorActive) return false;
 
@@ -618,6 +637,9 @@ function init({
     if (previewTimer) {
       clearTimeout(previewTimer);
       previewTimer = null;
+    }
+    if (watchCursorActive) {
+      stopWatchCursor({ skipTick: true });
     }
     if (!poseKey || poseKey === 'clear' || !SPRITE_ASSETS[poseKey]) {
       previewPose = null;
