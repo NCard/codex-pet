@@ -60,7 +60,8 @@ function pushSessionTurn(turn) {
     model: turn.model || '',
     agentName: turn.agentName || '',
     images: Array.isArray(turn.images) ? turn.images.slice() : [],
-    pendingApproval: turn.pendingApproval || null
+    pendingApproval: turn.pendingApproval || null,
+    reasoningTrajectory: turn.reasoningTrajectory || null
   });
   if (currentSessionTurns.length > MAX_HISTORY_MESSAGES * 2) {
     currentSessionTurns.shift();
@@ -2017,7 +2018,8 @@ ${scenarioText}
           timestamp: Date.now(),
           category: 'ai',
           model: activeModelForLog,
-          pendingApproval: latestProposalForTurn || null
+          pendingApproval: latestProposalForTurn || null,
+          reasoningTrajectory: currentTrajectory ? JSON.parse(JSON.stringify(currentTrajectory)) : null
         });
         saveChatHistory('kiwi', finalResponseText || '', {
           sessionId: turnSessionId,

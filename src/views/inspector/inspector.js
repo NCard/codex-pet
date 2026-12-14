@@ -3,7 +3,7 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { renderMarkdown } = require('../../utils/markdown');
 const { resolveChatImagePath } = require('../../utils/chat_image_store');
-const { hydrateUiIcons } = require('../../utils/ui_icons');
+const { hydrateUiIcons, getUiIconSvg } = require('../../utils/ui_icons');
 const { renderApprovalCardHtml } = require('../../utils/approval_card');
 
 hydrateUiIcons(document);
@@ -37,43 +37,10 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-function renderReasoning(trajectory = {}) {
-  if (!reasoningBody) return;
-  const level = (trajectory.thinkingLevel || 'medium').toLowerCase();
-  
-  if (reasoningLevelBadge) {
-    reasoningLevelBadge.className = `reasoning-badge badge-${level}`;
-    reasoningLevelBadge.innerText = level.toUpperCase();
-  }
-
+function buildReasoningBodyHtml(trajectory = {}) {
   const status = trajectory.status || 'completed';
   const isRunning = status === 'running';
-  const isError = status === 'error';
-
-  if (reasoningStatusPill) {
-    if (isRunning) {
-      reasoningStatusPill.className = 'live-status-pill running';
-      reasoningStatusPill.innerHTML = '<span class="pulse-dot"></span> 執行中';
-    } else if (isError) {
-      reasoningStatusPill.className = 'live-status-pill error';
-      reasoningStatusPill.innerHTML = '<span class="pulse-dot"></span> 失敗';
-    } else {
-      reasoningStatusPill.className = 'live-status-pill completed';
-      reasoningStatusPill.innerHTML = '<span class="pulse-dot"></span> 完成';
-    }
-  }
-
-  const stepCount = trajectory.steps ? trajectory.steps.length : 0;
   const duration = typeof trajectory.durationMs === 'number' ? `${(trajectory.durationMs / 1000).toFixed(1)}s` : '';
-  
-  if (reasoningMeta) {
-    if (isRunning) {
-      reasoningMeta.innerText = `${stepCount} 輪決策 • 即時同步中...`;
-    } else {
-      reasoningMeta.innerText = `${stepCount} 輪決策${duration ? ' • ' + duration : ''}`;
-    }
-  }
-
   let html = '';
 
   // 模型思維鏈摘要
@@ -137,7 +104,88 @@ function renderReasoning(trajectory = {}) {
     });
   }
 
-  reasoningBody.innerHTML = html;
+  return html;
+}
+
+function buildTurnReasoningHtml(trajectory, { open = false } = {}) {
+  if (!trajectory || typeof trajectory !== 'object') return '';
+  const level = (trajectory.thinkingLevel || 'medium').toLowerCase();
+  const status = trajectory.status || 'completed';
+  const isRunning = status === 'running';
+  const isError = status === 'error';
+  const stepCount = trajectory.steps ? trajectory.steps.length : 0;
+  const duration = typeof trajectory.durationMs === 'number' ? `${(trajectory.durationMs / 1000).toFixed(1)}s` : '';
+
+  const statusPillHtml = isRunning
+    ? '<span class="live-status-pill running"><span class="pulse-dot"></span> 執行中</span>'
+    : (isError
+      ? '<span class="live-status-pill error"><span class="pulse-dot"></span> 失敗</span>'
+      : '<span class="live-status-pill completed"><span class="pulse-dot"></span> 完成</span>');
+
+  const metaText = isRunning
+    ? `${stepCount} 輪決策 • 即時同步中...`
+    : `${stepCount} 輪決策${duration ? ' • ' + duration : ''}`;
+
+  const iconSvg = getUiIconSvg('ai', { size: 13 });
+  return `
+    <details class="turn-reasoning-details" ${open ? 'open' : ''}>
+      <summary class="turn-reasoning-summary">
+        <div class="turn-reasoning-left">
+          <span class="turn-reasoning-icon">${iconSvg}</span>
+          <span class="turn-reasoning-title">思考與推理過程</span>
+          <span class="reasoning-badge badge-${escapeHtml(level)}">${escapeHtml(level.toUpperCase())}</span>
+          ${statusPillHtml}
+        </div>
+        <div class="turn-reasoning-right">
+          <span class="turn-reasoning-meta">${escapeHtml(metaText)}</span>
+          <span class="turn-reasoning-arrow">▼</span>
+        </div>
+      </summary>
+      <div class="turn-reasoning-body">
+        ${buildReasoningBodyHtml(trajectory)}
+      </div>
+    </details>
+  `;
+}
+
+function renderReasoning(trajectory = {}) {
+  if (!reasoningBody) return;
+  const level = (trajectory.thinkingLevel || 'medium').toLowerCase();
+  
+  if (reasoningLevelBadge) {
+    reasoningLevelBadge.className = `reasoning-badge badge-${level}`;
+    reasoningLevelBadge.innerText = level.toUpperCase();
+  }
+
+  const status = trajectory.status || 'completed';
+  const isRunning = status === 'running';
+  const isError = status === 'error';
+
+  if (reasoningStatusPill) {
+    if (isRunning) {
+      reasoningStatusPill.className = 'live-status-pill running';
+      reasoningStatusPill.innerHTML = '<span class="pulse-dot"></span> 執行中';
+    } else if (isError) {
+      reasoningStatusPill.className = 'live-status-pill error';
+      reasoningStatusPill.innerHTML = '<span class="pulse-dot"></span> 失敗';
+    } else {
+      reasoningStatusPill.className = 'live-status-pill completed';
+      reasoningStatusPill.innerHTML = '<span class="pulse-dot"></span> 完成';
+    }
+  }
+
+  const stepCount = trajectory.steps ? trajectory.steps.length : 0;
+  const duration = typeof trajectory.durationMs === 'number' ? `${(trajectory.durationMs / 1000).toFixed(1)}s` : '';
+  
+  if (reasoningMeta) {
+    if (isRunning) {
+      reasoningMeta.innerText = `${stepCount} 輪決策 • 即時同步中...`;
+    } else {
+      reasoningMeta.innerText = `${stepCount} 輪決策${duration ? ' • ' + duration : ''}`;
+    }
+  }
+
+  reasoningBody.innerHTML = buildReasoningBodyHtml(trajectory);
 }
 
 function formatTurnTime(ts) {
@@ -171,7 +219,7 @@ function renderTurnImagesHtml(images) {
   return `<div class="chat-img-gallery">${items.join('')}</div>`;
 }
 
-function renderConversationTurns(turns, isRunning) {
+function renderConversationTurns(turns, isRunning, runningTrajectory = null) {
   const parts = ['<div class="inspector-thread">'];
   turns.forEach((turn) => {
     const isKiwi = turn.role === 'kiwi';
@@ -181,6 +229,9 @@ function renderConversationTurns(turns, isRunning) {
     const sender = isKiwi ? 'Wiki Wiki' : '你';
     const badgeHtml = getTurnBadgeHtml(turn);
     const timeStr = formatTurnTime(turn.timestamp);
+    const reasoningHtml = isKiwi && turn.reasoningTrajectory
+      ? buildTurnReasoningHtml(turn.reasoningTrajectory, { open: false })
+      : '';
     const bodyHtml = isKiwi
       ? renderMarkdown(turn.text || '')
       : escapeHtml(turn.text || '').replace(/\n/g, '<br/>');
@@ -198,6 +249,7 @@ function renderConversationTurns(turns, isRunning) {
             ${badgeHtml}
             ${timeStr ? `<span class="inspector-turn-time">${escapeHtml(timeStr)}</span>` : ''}
           </div>
+          ${reasoningHtml}
           <div class="inspector-turn-body">${bodyHtml}${imagesHtml}${approvalHtml}</div>
         </div>
       </div>
@@ -205,6 +257,9 @@ function renderConversationTurns(turns, isRunning) {
   });
 
   if (isRunning) {
+    const liveReasoningHtml = runningTrajectory
+      ? buildTurnReasoningHtml(runningTrajectory, { open: true })
+      : '';
     parts.push(`
       <div class="inspector-turn kiwi">
         <div class="inspector-turn-avatar"><img src="../../../assets/images/kiwi_thinking.png" alt="Thinking" /></div>
@@ -213,6 +268,7 @@ function renderConversationTurns(turns, isRunning) {
             <span class="inspector-turn-sender">Wiki Wiki</span>
             <span class="inspector-turn-badge badge-ai">思考中</span>
           </div>
+          ${liveReasoningHtml}
           <div class="live-streaming-placeholder" style="padding: 4px 0;"><span class="pulse-dot"></span> 正在思考與整理回覆，完成後將即時顯示於此...</div>
         </div>
       </div>
@@ -243,7 +299,7 @@ function updateInspector(data = {}) {
 
   if (contentEl) {
     if (turns.length > 0) {
-      contentEl.innerHTML = renderConversationTurns(turns, isRunning);
+      contentEl.innerHTML = renderConversationTurns(turns, isRunning, isRunning ? trajectory : null);
       if (bodyEl) {
         bodyEl.scrollTop = bodyEl.scrollHeight;
       }
@@ -273,11 +329,14 @@ function updateInspector(data = {}) {
     }
   }
 
-  if (trajectory && reasoningContainer) {
-    renderReasoning(trajectory);
-    reasoningContainer.style.display = 'block';
-  } else if (reasoningContainer) {
-    reasoningContainer.style.display = 'none';
+  // 有對話列表時，每則 AI 氣泡已各自內嵌專屬「思考與推理過程」，隱藏頂部全域面板避免位置錯亂
+  if (reasoningContainer) {
+    if (turns.length === 0 && trajectory) {
+      renderReasoning(trajectory);
+      reasoningContainer.style.display = 'block';
+    } else {
+      reasoningContainer.style.display = 'none';
+    }
   }
 }
 
