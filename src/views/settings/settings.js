@@ -2320,9 +2320,15 @@ document.getElementById('btn-test-cli-agent')?.addEventListener('click', async (
         statusEl.style.background = '#ecfdf5';
         statusEl.style.color = '#065f46';
         statusEl.style.whiteSpace = 'pre-wrap';
-        const fallbackNote = res.fallbackFrom
-          ? `（原 ${res.fallbackFrom} 不支援，已自動降級為 ${res.model}）`
-          : '';
+        let fallbackNote = '';
+        if (res.fallbackFrom && res.model) {
+          if (els.highTierModel) {
+            els.highTierModel.value = res.model;
+            checkDirty();
+            previewBroadcast();
+          }
+          fallbackNote = `（原 ${res.fallbackFrom} 不支援，已自動降級並填入下方「指定模型名稱」，按「儲存設定」即可固定使用）`;
+        }
         statusEl.textContent = `✅ 測試成功！使用模型：${res.model || 'Default'}${fallbackNote}（耗時 ${sec}s，回覆：${String(res.text || '').slice(0, 40)}）`;
       } else {
         statusEl.style.background = '#fef2f2';
