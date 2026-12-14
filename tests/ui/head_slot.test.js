@@ -24,7 +24,13 @@ describe('Head Slot Declarative Manager (Single-Active-Card Registry)', () => {
     manager = createHeadSlotManager({ autoObserve: true });
     manager.register('chat', { el: chatBubble, priority: 100 });
     manager.register('water', { el: waterCard, priority: 80, defaultDisplay: 'flex', onSuppress: onWaterSuppressed });
-    manager.register('agentHub', { el: agentDrawer, priority: 60, resumable: true, defaultDisplay: 'block' });
+    manager.register('agentHub', {
+      el: agentDrawer,
+      priority: 60,
+      resumable: true,
+      defaultDisplay: 'flex',
+      ignoreWhen: (el) => el.classList.contains('is-overlay')
+    });
     manager.register('monologue', { el: monologueBubble, priority: 40, defaultDisplay: 'flex' });
   });
 
@@ -71,5 +77,18 @@ describe('Head Slot Declarative Manager (Single-Active-Card Registry)', () => {
     expect(agentDrawer.style.display).toBe('none');
     expect(agentDrawer.dataset.headSlotPaused).toBe('block');
     expect(manager.getActiveSlotId()).toBe('water');
+  });
+
+  test('agentDrawer in compact .is-overlay popover mode is NOT suppressed when chatBubble is open', async () => {
+    chatBubble.style.display = 'block';
+    manager.sync();
+
+    // Hovering compact ⚡ pill adds .is-overlay and shows drawer
+    agentDrawer.classList.add('is-overlay');
+    agentDrawer.style.display = 'flex';
+    await Promise.resolve();
+
+    expect(agentDrawer.style.display).toBe('flex');
+    expect(chatBubble.style.display).toBe('block');
   });
 });

@@ -792,7 +792,13 @@ headSlotManager.register('water', {
     }
   }
 });
-headSlotManager.register('agentHub', { el: agentDrawerEl, priority: 60, resumable: true, defaultDisplay: 'block' });
+headSlotManager.register('agentHub', {
+  el: agentDrawerEl,
+  priority: 60,
+  resumable: true,
+  defaultDisplay: 'flex',
+  ignoreWhen: (el) => el.classList.contains('is-overlay')
+});
 headSlotManager.register('monologue', { el: monologueBubble, priority: 40, defaultDisplay: 'flex' });
 
 ipcRenderer.on('test-water-reminder', () => {

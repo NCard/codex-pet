@@ -737,7 +737,14 @@ async function runDelegatedTask({
         : (model || 'Antigravity Default');
 
       if (code !== 0 && !finalMessage) {
-        const errDetail = (stderr || stdout || `Exit code ${code}`).trim().slice(0, 260);
+        const rawErr = (stderr || stdout || `Exit code ${code}`).trim();
+        // Codex 會在 stderr 最上方印出版本與設定橫幅，真正的錯誤訊息在尾端，改取錯誤關鍵行與尾端 420 字元
+        const lines = rawErr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const errorLines = lines.filter((l) => /(error|failed|denied|unauthorized|limit|quota|not found|invalid|exception|timed out)/i.test(l));
+        const tailText = errorLines.length > 0
+          ? errorLines.slice(-4).join('\n')
+          : rawErr.slice(-420);
+        const errDetail = tailText.slice(-420);
         finish({
           ok: false,
           errorCode: 'exec_failed',

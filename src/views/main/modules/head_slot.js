@@ -40,14 +40,15 @@ function createHeadSlotManager({ autoObserve = true } = {}) {
       priority: Number(config.priority) || 0,
       resumable: Boolean(config.resumable),
       defaultDisplay: config.defaultDisplay || 'block',
-      onSuppress: typeof config.onSuppress === 'function' ? config.onSuppress : null
+      onSuppress: typeof config.onSuppress === 'function' ? config.onSuppress : null,
+      ignoreWhen: typeof config.ignoreWhen === 'function' ? config.ignoreWhen : null
     };
     slots.set(entry.id, entry);
     rebuildOrder();
 
     const obs = ensureObserver();
     if (obs && entry.el) {
-      obs.observe(entry.el, { attributes: true, attributeFilter: ['style'] });
+      obs.observe(entry.el, { attributes: true, attributeFilter: ['style', 'class'] });
     }
     return entry;
   }
@@ -59,6 +60,13 @@ function createHeadSlotManager({ autoObserve = true } = {}) {
 
     try {
       for (const slot of sortedSlots) {
+        // 若卡片處於獨立浮動覆蓋模式（例如對話展開時滑鼠移入 ⚡ 膠囊向下展開），不列入頭頂互斥壓制
+        if (slot.ignoreWhen && slot.ignoreWhen(slot.el)) {
+          if (slot.el.dataset && slot.el.dataset.headSlotPaused) {
+            delete slot.el.dataset.headSlotPaused;
+          }
+          continue;
+        }
         const visible = isElementVisible(slot.el);
         const pausedDisplay = slot.el.dataset ? slot.el.dataset.headSlotPaused : '';
 
