@@ -769,7 +769,10 @@ waterReminderRef = waterReminderModule.init({
   savePetState,
   showTempBubble,
   getCurrentAction: () => currentAction,
-  onVisibilityChange: () => {
+  onVisibilityChange: (visible) => {
+    if (wandering && typeof wandering.setWaterCardPaused === 'function') {
+      wandering.setWaterCardPaused(Boolean(visible));
+    }
     headSlotManager.sync();
   }
 });
@@ -781,6 +784,9 @@ headSlotManager.register('water', {
   priority: 80,
   defaultDisplay: 'flex',
   onSuppress: () => {
+    if (wandering && typeof wandering.setWaterCardPaused === 'function') {
+      wandering.setWaterCardPaused(false);
+    }
     if (waterReminderRef && typeof waterReminderRef.showBadge === 'function') {
       waterReminderRef.showBadge({ due: true });
     }
