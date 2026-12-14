@@ -314,4 +314,32 @@ test('CLI Agent Delegator Unit Tests', async (t) => {
     assert.equal(res.fallbackFrom, 'gpt-6.3-astra');
     assert.match(seenArgs[1], /gpt-6\.2-sol/);
   });
+
+  await t.test('resolveDelegationConfig isolates settings independently per CLI agent (codex vs antigravity)', () => {
+    const sharedSettings = {
+      enableHighTierAgent: true,
+      highTierAgent: 'antigravity',
+      highTierModel: 'gpt-6.2-sol', // 舊欄位殘留 codex 模型
+      highTierAgentConfigs: {
+        codex: { model: 'gpt-6.2-sol', effort: 'high', sandbox: 'workspace-write', workdir: 'D:\\repo-a', binaryPath: 'C:\\codex.cmd' },
+        antigravity: { model: '', effort: 'low', sandbox: 'read-only', workdir: 'D:\\repo-b', binaryPath: 'C:\\agy.cmd' }
+      }
+    };
+
+    const agyCfg = delegator.resolveDelegationConfig(sharedSettings);
+    assert.equal(agyCfg.highTierAgent, 'antigravity');
+    assert.equal(agyCfg.highTierModel, ''); // 絕不能誤帶入 codex 的 gpt-6.2-sol
+    assert.equal(agyCfg.highTierEffort, 'low');
+    assert.equal(agyCfg.highTierSandbox, 'read-only');
+    assert.equal(agyCfg.highTierWorkdir, 'D:\\repo-b');
+    assert.equal(agyCfg.highTierBinaryPath, 'C:\\agy.cmd');
+
+    const codexCfg = delegator.resolveDelegationConfig({ ...sharedSettings, highTierAgent: 'codex' });
+    assert.equal(codexCfg.highTierAgent, 'codex');
+    assert.equal(codexCfg.highTierModel, 'gpt-6.2-sol');
+    assert.equal(codexCfg.highTierEffort, 'high');
+    assert.equal(codexCfg.highTierSandbox, 'workspace-write');
+    assert.equal(codexCfg.highTierWorkdir, 'D:\\repo-a');
+    assert.equal(codexCfg.highTierBinaryPath, 'C:\\codex.cmd');
+  });
 });

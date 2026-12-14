@@ -74,6 +74,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   highTierWorkdir: '',
   highTierRecentWorkdirs: Object.freeze([]),
   highTierBinaryPaths: Object.freeze({}),
+  highTierAgentConfigs: Object.freeze({}),
   aiScenario: 'general',
   aiCustomScenario: '',
   aiPersonality: 'default',
@@ -105,7 +106,8 @@ function createDefaultSettings() {
     ...DEFAULT_SETTINGS,
     providerConfigs: {},
     highTierRecentWorkdirs: [],
-    highTierBinaryPaths: {}
+    highTierBinaryPaths: {},
+    highTierAgentConfigs: {}
   };
 }
 

@@ -91,25 +91,69 @@ function getFallbackCodexModel(failedModel) {
   return '';
 }
 
+const AGENT_SUGGESTED_MODELS = Object.freeze({
+  codex: CODEX_SUGGESTED_MODELS,
+  antigravity: Object.freeze([
+    { id: 'gemini-3.5-pro', label: 'Gemini 3.5 Pro' },
+    { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' }
+  ])
+});
+
+function sanitizeAgentConfigsMap(raw) {
+  const clean = {};
+  if (!raw || typeof raw !== 'object') return clean;
+  for (const agentId of Object.keys(CLI_AGENT_PRESETS)) {
+    const entry = raw[agentId];
+    if (!entry || typeof entry !== 'object') continue;
+    clean[agentId] = {
+      model: typeof entry.model === 'string' ? entry.model.trim() : '',
+      effort: ['low', 'medium', 'high'].includes(entry.effort) ? entry.effort : DEFAULT_DELEGATION_SETTINGS.highTierEffort,
+      sandbox: ['read-only', 'workspace-write'].includes(entry.sandbox) ? entry.sandbox : DEFAULT_DELEGATION_SETTINGS.highTierSandbox,
+      workdir: typeof entry.workdir === 'string' ? entry.workdir.trim() : '',
+      binaryPath: typeof entry.binaryPath === 'string' ? entry.binaryPath.trim() : ''
+    };
+  }
+  return clean;
+}
+
 function resolveDelegationConfig(settings = {}) {
   const enableHighTierAgent = Boolean(settings.enableHighTierAgent);
   const highTierAgent = Object.prototype.hasOwnProperty.call(CLI_AGENT_PRESETS, settings.highTierAgent)
     ? settings.highTierAgent
     : DEFAULT_DELEGATION_SETTINGS.highTierAgent;
-  const highTierEffort = ['low', 'medium', 'high'].includes(settings.highTierEffort)
+
+  const highTierAgentConfigs = sanitizeAgentConfigsMap(settings.highTierAgentConfigs);
+  const agentCfg = highTierAgentConfigs[highTierAgent] || null;
+  const hasAnyPerAgentConfig = Object.keys(highTierAgentConfigs).length > 0;
+
+  const fallbackEffort = ['low', 'medium', 'high'].includes(settings.highTierEffort)
     ? settings.highTierEffort
     : DEFAULT_DELEGATION_SETTINGS.highTierEffort;
-  const highTierSandbox = ['read-only', 'workspace-write'].includes(settings.highTierSandbox)
+  const fallbackSandbox = ['read-only', 'workspace-write'].includes(settings.highTierSandbox)
     ? settings.highTierSandbox
     : DEFAULT_DELEGATION_SETTINGS.highTierSandbox;
-  const highTierModel = typeof settings.highTierModel === 'string' ? settings.highTierModel.trim() : '';
-  const highTierWorkdir = typeof settings.highTierWorkdir === 'string' ? settings.highTierWorkdir.trim() : '';
+  const fallbackModel = typeof settings.highTierModel === 'string' ? settings.highTierModel.trim() : '';
+  const fallbackWorkdir = typeof settings.highTierWorkdir === 'string' ? settings.highTierWorkdir.trim() : '';
+
+  const highTierEffort = agentCfg
+    ? agentCfg.effort
+    : (hasAnyPerAgentConfig ? DEFAULT_DELEGATION_SETTINGS.highTierEffort : fallbackEffort);
+  const highTierSandbox = agentCfg
+    ? agentCfg.sandbox
+    : (hasAnyPerAgentConfig ? DEFAULT_DELEGATION_SETTINGS.highTierSandbox : fallbackSandbox);
+  const highTierModel = agentCfg
+    ? agentCfg.model
+    : (hasAnyPerAgentConfig ? '' : fallbackModel);
+  const highTierWorkdir = agentCfg
+    ? agentCfg.workdir
+    : (hasAnyPerAgentConfig ? '' : fallbackWorkdir);
+
   const highTierBinaryPaths = sanitizeBinaryPathsMap(settings.highTierBinaryPaths);
   const directCustomPath = typeof settings.highTierBinaryPath === 'string' ? settings.highTierBinaryPath.trim() : '';
   if (directCustomPath && !highTierBinaryPaths[highTierAgent]) {
     highTierBinaryPaths[highTierAgent] = directCustomPath;
   }
-  const highTierBinaryPath = highTierBinaryPaths[highTierAgent] || '';
+  const highTierBinaryPath = (agentCfg && agentCfg.binaryPath) || highTierBinaryPaths[highTierAgent] || '';
 
   return {
     enableHighTierAgent,
@@ -120,7 +164,8 @@ function resolveDelegationConfig(settings = {}) {
     highTierSandbox,
     highTierWorkdir,
     highTierBinaryPaths,
-    highTierBinaryPath
+    highTierBinaryPath,
+    highTierAgentConfigs
   };
 }
 
@@ -881,7 +926,9 @@ function buildCliErrorHint(rawErr, agentId = 'codex') {
 module.exports = {
   CLI_AGENT_PRESETS,
   CODEX_SUGGESTED_MODELS,
+  AGENT_SUGGESTED_MODELS,
   DEFAULT_DELEGATION_SETTINGS,
+  sanitizeAgentConfigsMap,
   resolveDelegationConfig,
   extractUnsupportedCodexModel,
   getFallbackCodexModel,

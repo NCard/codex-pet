@@ -364,33 +364,22 @@ function initUI() {
   if (els.enableHighTierAgent) {
     els.enableHighTierAgent.checked = s.enableHighTierAgent !== undefined ? Boolean(s.enableHighTierAgent) : defaultSettings.enableHighTierAgent;
   }
+  const initHighTierAgent = s.highTierAgent || defaultSettings.highTierAgent;
+  activeHighTierAgentId = initHighTierAgent;
   if (els.highTierAgent) {
-    els.highTierAgent.value = s.highTierAgent || defaultSettings.highTierAgent;
-  }
-  if (els.highTierEffort) {
-    els.highTierEffort.value = s.highTierEffort || defaultSettings.highTierEffort;
-  }
-  if (els.highTierModel) {
-    els.highTierModel.value = s.highTierModel || defaultSettings.highTierModel;
-  }
-  if (els.highTierSandbox) {
-    els.highTierSandbox.value = s.highTierSandbox || defaultSettings.highTierSandbox;
-  }
-  if (els.highTierWorkdir) {
-    els.highTierWorkdir.value = s.highTierWorkdir || defaultSettings.highTierWorkdir;
+    els.highTierAgent.value = initHighTierAgent;
   }
   workingBinaryPaths = (s.highTierBinaryPaths && typeof s.highTierBinaryPaths === 'object')
     ? { ...s.highTierBinaryPaths }
     : {};
-  if (els.highTierBinaryPath) {
-    const activeAgent = els.highTierAgent ? els.highTierAgent.value : defaultSettings.highTierAgent;
-    els.highTierBinaryPath.value = workingBinaryPaths[activeAgent] || '';
-  }
+  workingHighTierConfigs = buildInitialHighTierConfigs(s, initHighTierAgent);
+  loadHighTierInputsForAgent(initHighTierAgent);
   workingRecentWorkdirs = Array.isArray(s.highTierRecentWorkdirs)
     ? [...new Set(s.highTierRecentWorkdirs.map((d) => String(d || '').trim()).filter(Boolean))].slice(0, 5)
     : [];
-  if (s.highTierWorkdir && !workingRecentWorkdirs.includes(s.highTierWorkdir.trim())) {
-    workingRecentWorkdirs = [s.highTierWorkdir.trim(), ...workingRecentWorkdirs].slice(0, 5);
+  const activeWorkdirVal = (workingHighTierConfigs[initHighTierAgent]?.workdir || '').trim();
+  if (activeWorkdirVal && !workingRecentWorkdirs.includes(activeWorkdirVal)) {
+    workingRecentWorkdirs = [activeWorkdirVal, ...workingRecentWorkdirs].slice(0, 5);
   }
   renderRecentWorkdirsList();
   renderHighTierDetectBadge();
@@ -1380,6 +1369,113 @@ function updateWanderOptionsUI() {
 let cachedCliDetection = null;
 let workingRecentWorkdirs = [];
 let workingBinaryPaths = {};
+let workingHighTierConfigs = {};
+let activeHighTierAgentId = 'codex';
+
+const HIGH_TIER_MODEL_SUGGESTIONS = {
+  codex: [
+    { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra' },
+    { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol（推薦）' },
+    { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' },
+    { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
+    { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
+    { id: 'gpt-6-astra', label: 'GPT-6 Astra' },
+    { id: 'gpt-6-sol', label: 'GPT-6 Sol' },
+    { id: 'gpt-6-luna', label: 'GPT-6 Luna' },
+    { id: 'gpt-5.6-luna', label: 'GPT-5.6 Luna' }
+  ],
+  antigravity: [
+    { id: 'gemini-3.5-pro', label: 'Gemini 3.5 Pro' },
+    { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' }
+  ]
+};
+
+function createEmptyHighTierAgentConfig(agentId = 'codex') {
+  return {
+    model: '',
+    effort: defaultSettings.highTierEffort,
+    sandbox: defaultSettings.highTierSandbox,
+    workdir: '',
+    binaryPath: workingBinaryPaths[agentId] || ''
+  };
+}
+
+function buildInitialHighTierConfigs(settingsObj = {}, activeAgent = 'codex') {
+  const rawMap = (settingsObj.highTierAgentConfigs && typeof settingsObj.highTierAgentConfigs === 'object')
+    ? settingsObj.highTierAgentConfigs
+    : {};
+  const hasSavedMap = Object.keys(rawMap).length > 0;
+  const result = {};
+  for (const agentId of ['codex', 'antigravity']) {
+    const saved = rawMap[agentId];
+    if (saved && typeof saved === 'object') {
+      result[agentId] = {
+        model: typeof saved.model === 'string' ? saved.model.trim() : '',
+        effort: saved.effort || defaultSettings.highTierEffort,
+        sandbox: saved.sandbox || defaultSettings.highTierSandbox,
+        workdir: typeof saved.workdir === 'string' ? saved.workdir.trim() : '',
+        binaryPath: (typeof saved.binaryPath === 'string' && saved.binaryPath.trim())
+          ? saved.binaryPath.trim()
+          : (workingBinaryPaths[agentId] || '')
+      };
+    } else if (!hasSavedMap && agentId === activeAgent) {
+      // 舊版設定移轉：僅套用到原本選取的那一個代理，不污染其他代理
+      result[agentId] = {
+        model: settingsObj.highTierModel || defaultSettings.highTierModel,
+        effort: settingsObj.highTierEffort || defaultSettings.highTierEffort,
+        sandbox: settingsObj.highTierSandbox || defaultSettings.highTierSandbox,
+        workdir: settingsObj.highTierWorkdir || defaultSettings.highTierWorkdir,
+        binaryPath: workingBinaryPaths[agentId] || ''
+      };
+    } else {
+      result[agentId] = createEmptyHighTierAgentConfig(agentId);
+    }
+  }
+  return result;
+}
+
+function snapshotCurrentHighTierInputs(targetAgentId) {
+  const agentId = targetAgentId || activeHighTierAgentId || 'codex';
+  const prev = workingHighTierConfigs[agentId] || createEmptyHighTierAgentConfig(agentId);
+  const binVal = els.highTierBinaryPath ? els.highTierBinaryPath.value.trim() : prev.binaryPath;
+  workingHighTierConfigs[agentId] = {
+    model: els.highTierModel ? els.highTierModel.value.trim() : prev.model,
+    effort: els.highTierEffort ? els.highTierEffort.value : prev.effort,
+    sandbox: els.highTierSandbox ? els.highTierSandbox.value : prev.sandbox,
+    workdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : prev.workdir,
+    binaryPath: binVal
+  };
+  if (binVal) {
+    workingBinaryPaths[agentId] = binVal;
+  } else {
+    delete workingBinaryPaths[agentId];
+  }
+}
+
+function populateHighTierModelDatalist(agentId) {
+  const datalist = document.getElementById('high-tier-model-list');
+  if (!datalist) return;
+  const list = HIGH_TIER_MODEL_SUGGESTIONS[agentId] || [];
+  datalist.innerHTML = '';
+  list.forEach((item) => {
+    const opt = document.createElement('option');
+    opt.value = item.id;
+    opt.textContent = item.label;
+    datalist.appendChild(opt);
+  });
+}
+
+function loadHighTierInputsForAgent(agentId) {
+  const id = agentId || 'codex';
+  const cfg = workingHighTierConfigs[id] || createEmptyHighTierAgentConfig(id);
+  workingHighTierConfigs[id] = cfg;
+  if (els.highTierModel) els.highTierModel.value = cfg.model || '';
+  if (els.highTierEffort) els.highTierEffort.value = cfg.effort || defaultSettings.highTierEffort;
+  if (els.highTierSandbox) els.highTierSandbox.value = cfg.sandbox || defaultSettings.highTierSandbox;
+  if (els.highTierWorkdir) els.highTierWorkdir.value = cfg.workdir || '';
+  if (els.highTierBinaryPath) els.highTierBinaryPath.value = cfg.binaryPath || workingBinaryPaths[id] || '';
+  populateHighTierModelDatalist(id);
+}
 
 function getWorkdirShortName(dirPath) {
   const clean = String(dirPath || '').trim().replace(/[\\/]+$/, '');
@@ -1610,6 +1706,7 @@ function checkDirty() {
     current.highTierWorkdir !== (s.highTierWorkdir ?? defaultSettings.highTierWorkdir) ||
     JSON.stringify(current.highTierRecentWorkdirs) !== JSON.stringify(Array.isArray(s.highTierRecentWorkdirs) ? s.highTierRecentWorkdirs : defaultSettings.highTierRecentWorkdirs) ||
     JSON.stringify(current.highTierBinaryPaths) !== JSON.stringify((s.highTierBinaryPaths && typeof s.highTierBinaryPaths === 'object') ? s.highTierBinaryPaths : defaultSettings.highTierBinaryPaths) ||
+    JSON.stringify(current.highTierAgentConfigs) !== JSON.stringify(buildInitialHighTierConfigs(s, s.highTierAgent || defaultSettings.highTierAgent)) ||
     current.aiScenario !== (s.aiScenario ?? defaultSettings.aiScenario) ||
     current.aiCustomScenario !== (s.aiCustomScenario ?? defaultSettings.aiCustomScenario) ||
     current.aiPersonality !== (s.aiPersonality ?? defaultSettings.aiPersonality) ||
@@ -1649,6 +1746,9 @@ function setDirty(dirty) {
 function getFormValues() {
   const providerId = getActiveProviderId();
   snapshotCurrentProviderInputs(providerId);
+  const currentHighTierAgent = els.highTierAgent ? els.highTierAgent.value : activeHighTierAgentId;
+  snapshotCurrentHighTierInputs(currentHighTierAgent);
+  const activeAgentCfg = workingHighTierConfigs[currentHighTierAgent] || createEmptyHighTierAgentConfig(currentHighTierAgent);
   return {
     theme: els.theme ? resolveThemeId(els.theme.value) : defaultSettings.theme,
     petScale: els.petScale ? parseInt(els.petScale.value, 10) : defaultSettings.petScale,
@@ -1680,13 +1780,14 @@ function getFormValues() {
     providerConfigs: JSON.parse(JSON.stringify(workingProviderConfigs)),
     thinkingLevel: els.thinkingLevel ? els.thinkingLevel.value : 'medium',
     enableHighTierAgent: els.enableHighTierAgent ? Boolean(els.enableHighTierAgent.checked) : defaultSettings.enableHighTierAgent,
-    highTierAgent: els.highTierAgent ? els.highTierAgent.value : defaultSettings.highTierAgent,
-    highTierEffort: els.highTierEffort ? els.highTierEffort.value : defaultSettings.highTierEffort,
-    highTierModel: els.highTierModel ? els.highTierModel.value.trim() : defaultSettings.highTierModel,
-    highTierSandbox: els.highTierSandbox ? els.highTierSandbox.value : defaultSettings.highTierSandbox,
-    highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : defaultSettings.highTierWorkdir,
+    highTierAgent: currentHighTierAgent || defaultSettings.highTierAgent,
+    highTierEffort: activeAgentCfg.effort || defaultSettings.highTierEffort,
+    highTierModel: activeAgentCfg.model || '',
+    highTierSandbox: activeAgentCfg.sandbox || defaultSettings.highTierSandbox,
+    highTierWorkdir: activeAgentCfg.workdir || '',
     highTierRecentWorkdirs: [...workingRecentWorkdirs],
     highTierBinaryPaths: { ...workingBinaryPaths },
+    highTierAgentConfigs: cloneSettingsObject(workingHighTierConfigs),
     aiScenario: els.aiScenario ? els.aiScenario.value : 'general',
     aiCustomScenario: els.aiCustomScenario ? els.aiCustomScenario.value.trim() : '',
     aiPersonality: els.aiPersonality.value,
@@ -2194,11 +2295,12 @@ els.enableHighTierAgent?.addEventListener('change', () => {
 });
 
 els.highTierAgent?.addEventListener('change', () => {
-  const activeAgent = els.highTierAgent.value || 'codex';
-  if (els.highTierBinaryPath) {
-    els.highTierBinaryPath.value = workingBinaryPaths[activeAgent] || '';
-  }
+  snapshotCurrentHighTierInputs(activeHighTierAgentId);
+  const nextAgent = els.highTierAgent.value || 'codex';
+  activeHighTierAgentId = nextAgent;
+  loadHighTierInputsForAgent(nextAgent);
   renderHighTierDetectBadge();
+  if (els.highTierTestStatus) els.highTierTestStatus.style.display = 'none';
   checkDirty();
   previewBroadcast();
 });
@@ -2308,11 +2410,14 @@ document.getElementById('btn-test-cli-agent')?.addEventListener('click', async (
     statusEl.textContent = '⏳ 正在呼叫本機高階 CLI 進行連線測試（約需數秒）...';
   }
   try {
+    const activeAgent = els.highTierAgent ? els.highTierAgent.value : 'codex';
+    snapshotCurrentHighTierInputs(activeAgent);
     const res = await ipcRenderer.invoke('cli-agent-test', {
-      highTierAgent: els.highTierAgent ? els.highTierAgent.value : 'codex',
+      highTierAgent: activeAgent,
       highTierModel: els.highTierModel ? els.highTierModel.value.trim() : '',
       highTierWorkdir: els.highTierWorkdir ? els.highTierWorkdir.value.trim() : '',
-      highTierBinaryPaths: { ...workingBinaryPaths }
+      highTierBinaryPaths: { ...workingBinaryPaths },
+      highTierAgentConfigs: cloneSettingsObject(workingHighTierConfigs)
     });
     if (statusEl) {
       if (res && res.ok) {
