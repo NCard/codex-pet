@@ -1613,6 +1613,8 @@ ${scenarioText}
               personaError = `咕啾？我好像還沒找到本機的 ${agentLabel} 幫手耶 🐥 主人可以先到「設定中心 › 深度思考代理」確認看看喔！（原文字與附圖已保留）`;
             } else if (code === 'timeout') {
               personaError = '呼～這題太燒腦，想太久超時啦 😵‍💫 已幫你保留原本的文字與附圖，可以調整後再重送喔！';
+            } else if (delegateRes && delegateRes.hint) {
+              personaError = `咕啾…剛才請 ${agentLabel} 處理失敗了 😵‍💫\n💡 建議：${delegateRes.hint}\n（原本的文字與附圖已幫你保留，調好後可直接按 Enter 重送！）`;
             } else if (/not supported when using Codex with a ChatGPT account/i.test(rawErr)) {
               personaError = '目前的 Codex 模型不支援 ChatGPT 帳號登入喔！請到「設定中心 › 深度思考代理」改選支援的模型，原本的文字與附圖已幫你保留，改完就能直接按 Enter 重送！⚙️';
             }

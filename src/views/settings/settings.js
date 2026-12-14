@@ -2323,7 +2323,10 @@ document.getElementById('btn-test-cli-agent')?.addEventListener('click', async (
       } else {
         statusEl.style.background = '#fef2f2';
         statusEl.style.color = '#991b1b';
-        statusEl.textContent = `❌ 測試失敗：${(res && res.error) || '未知錯誤'}`;
+        statusEl.style.whiteSpace = 'pre-wrap';
+        const errMsg = (res && res.error) || '未知錯誤';
+        const hintLine = (res && res.hint) ? `\n💡 建議：${res.hint}` : '';
+        statusEl.textContent = `❌ 測試失敗：${errMsg}${hintLine}`;
       }
     }
   } catch (err) {

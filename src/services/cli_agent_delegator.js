@@ -745,10 +745,12 @@ async function runDelegatedTask({
           ? errorLines.slice(-4).join('\n')
           : rawErr.slice(-420);
         const errDetail = tailText.slice(-420);
+        const hint = buildCliErrorHint(rawErr, agentId);
         finish({
           ok: false,
           errorCode: 'exec_failed',
           model: detectedModel,
+          hint,
           error: `${preset.name} 執行失敗（代碼 ${code}）：${errDetail}`
         });
         return;
@@ -782,6 +784,24 @@ async function runDelegatedTask({
   });
 }
 
+function buildCliErrorHint(rawErr, agentId = 'codex') {
+  const text = String(rawErr || '');
+  if (/not supported when using Codex with a ChatGPT account/i.test(text)) {
+    return 'ChatGPT 訂閱帳號登入的 Codex 不支援目前指定的模型。請在下方「模型覆寫」改填 ChatGPT 帳號支援的模型（如 gpt-5.4 或 gpt-5.3-codex），或檢查 ~/.codex/config.toml 的預設 model 設定。';
+  }
+  if (/(usage limit|rate limit|too many requests|429|quota)/i.test(text)) {
+    return '目前本機 CLI 代理已達使用頻率或額度上限，請稍候再試，或暫時切換成另一個代理／一般 API 模式。';
+  }
+  if (/(unauthorized|not logged in|please login|authentication|invalid api key|401)/i.test(text)) {
+    const loginCmd = agentId === 'codex' ? 'codex login' : '重新登入對應 CLI 帳號';
+    return `本機 CLI 尚未登入或憑證已過期，請先於終端機執行「${loginCmd}」後再測試。`;
+  }
+  if (/(model.*not found|unknown model|invalid model)/i.test(text)) {
+    return '找不到指定的模型名稱，請檢查「模型覆寫」是否拼寫正確，或留空改用 CLI 預設模型。';
+  }
+  return '';
+}
+
 module.exports = {
   CLI_AGENT_PRESETS,
   DEFAULT_DELEGATION_SETTINGS,
@@ -793,6 +813,7 @@ module.exports = {
   detectAgents,
   buildDelegationPrompt,
   buildCodexExecArgs,
+  buildCliErrorHint,
   parseModelFromCodexOutput,
   runDelegatedTask,
   cancelCurrentTask
