@@ -1156,8 +1156,21 @@ function init({
   });
 
   async function sendMessage(text) {
+    const originalDraftText = typeof text === 'string' ? text : '';
     const attachedImages = pendingImages.slice();
     if (!text && attachedImages.length === 0) return;
+
+    function restoreDraftOnFailure() {
+      if (chatInput && !chatInput.value.trim() && originalDraftText) {
+        chatInput.value = originalDraftText;
+        inputHistory.pushEdit(chatInput.value, chatInput.value.length, chatInput.value.length);
+      }
+      if (attachedImages.length > 0 && pendingImages.length === 0) {
+        pendingImages = attachedImages.slice();
+      }
+      renderPendingImages();
+    }
+
     clearPendingImages();
 
     if (isAlarmActive) {
@@ -1592,13 +1605,16 @@ ${scenarioText}
               console.error('[HighTierAgent]', delegateRes.error);
             }
             const code = delegateRes && delegateRes.errorCode;
-            let personaError = `咕啾…剛才請 ${agentLabel} 幫忙想的時候好像卡住了 😵‍💫 要不要再試一次，或到設定裡點一下「測試委託」看看呢？`;
+            const rawErr = String((delegateRes && delegateRes.error) || '');
+            let personaError = `咕啾…剛才請 ${agentLabel} 幫忙想的時候好像卡住了 😵‍💫 已幫你保留原本的文字與附圖，調好後可直接按 Enter 重送！`;
             if (code === 'canceled' || (delegateRes && delegateRes.canceled)) {
-              personaError = '好喔！已經停下來不繼續想囉～ (•ө•)';
+              personaError = '好喔！已經停下來不繼續想囉～已保留剛才的文字與附圖 (•ө•)';
             } else if (code === 'missing_cli') {
-              personaError = `咕啾？我好像還沒找到本機的 ${agentLabel} 幫手耶 🐥 主人可以先到「設定中心 › 深度思考代理」確認看看喔！`;
+              personaError = `咕啾？我好像還沒找到本機的 ${agentLabel} 幫手耶 🐥 主人可以先到「設定中心 › 深度思考代理」確認看看喔！（原文字與附圖已保留）`;
             } else if (code === 'timeout') {
-              personaError = '呼～這題太燒腦，想太久超時啦 😵‍💫 主人可以縮短一點問題或調低推理強度再問我一次喔！';
+              personaError = '呼～這題太燒腦，想太久超時啦 😵‍💫 已幫你保留原本的文字與附圖，可以調整後再重送喔！';
+            } else if (/not supported when using Codex with a ChatGPT account/i.test(rawErr)) {
+              personaError = '目前的 Codex 模型不支援 ChatGPT 帳號登入喔！請到「設定中心 › 深度思考代理」改選支援的模型，原本的文字與附圖已幫你保留，改完就能直接按 Enter 重送！⚙️';
             }
             chatContent.innerHTML = `${namePrefix}${escapeHtml(personaError)}`;
           }
@@ -1606,6 +1622,9 @@ ${scenarioText}
           chatInput.style.display = 'block';
           if (typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
           syncChatModeBar();
+          if (!delegateRes || !delegateRes.ok) {
+            restoreDraftOnFailure();
+          }
           chatInput.disabled = false;
           chatInput.placeholder = '對話... (Shift+Enter 換行)';
           chatInput.focus();
@@ -2084,6 +2103,7 @@ ${scenarioText}
         chatInput.style.display = 'block';
         if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
         syncChatModeBar();
+        restoreDraftOnFailure();
         chatInput.disabled = false;
         chatInput.placeholder = '對話... (Shift+Enter 換行)';
         chatInput.focus();
