@@ -790,7 +790,7 @@ if (typeof MutationObserver === 'function') {
   const headSlotObserver = new MutationObserver(() => {
     if (headSlotGuard) headSlotGuard.sync();
   });
-  [chatBubble, waterCardEl, monologueBubble].forEach((el) => {
+  [chatBubble, waterCardEl, agentDrawerEl, monologueBubble].forEach((el) => {
     if (el) headSlotObserver.observe(el, { attributes: true, attributeFilter: ['style'] });
   });
 }

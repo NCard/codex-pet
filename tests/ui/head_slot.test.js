@@ -60,4 +60,16 @@ describe('Head Slot Single-Active-Card Mutual Exclusion', () => {
     expect(agentDrawer.style.display).toBe('block');
     expect(agentDrawer.dataset.headSlotPaused).toBeUndefined();
   });
+
+  test('agentDrawer re-showing via live AgentHub update while waterCard is open stays suppressed', () => {
+    waterCard.style.display = 'flex';
+    guard.sync();
+
+    // Simulate live AgentHub event setting agentDrawer back to display: block
+    agentDrawer.style.display = 'block';
+    guard.sync();
+
+    expect(agentDrawer.style.display).toBe('none');
+    expect(agentDrawer.dataset.headSlotPaused).toBe('1');
+  });
 });
