@@ -43,13 +43,13 @@
     }
 
     /* 子選單面板，預設隱藏 */
-    #side-panel {
+    .side-panel {
       display: none;
-      min-width: 145px;
+      min-width: 152px;
       animation: menuFadeIn 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
       transform-origin: top left;
     }
-    #side-panel.visible {
+    .side-panel.visible {
       display: inline-flex;
     }
 
@@ -132,7 +132,7 @@
     }
 
     /* 子選單標題 */
-    #side-panel-title {
+    .side-panel-title {
       font-size: 11px;
       color: #90a4ae;
       text-align: center;
@@ -152,10 +152,14 @@
       <div class="menu-item" data-action="history"><span data-ui-icon="history" data-ui-size="15"></span>歷史對話</div>
       <div class="menu-item" data-action="agent-hub"><span data-ui-icon="hub" data-ui-size="15"></span>多代理任務看板</div>
       <div class="menu-item" id="menu-companion-mode" data-action="toggle-focus"><span data-ui-icon="focus" data-ui-size="15"></span>進入專注陪伴</div>
+      <div class="menu-item" id="tools-submenu-trigger" data-submenu="tools-panel">
+        <span style="display:inline-flex;width:15px;justify-content:center;margin-right:8px;">🧰</span>小工具
+        <span class="submenu-arrow">▶</span>
+      </div>
 
       <div class="menu-separator"></div>
 
-      <div class="menu-item" id="submenu-trigger">
+      <div class="menu-item" id="submenu-trigger" data-submenu="side-panel">
         <span data-ui-icon="play" data-ui-size="15"></span>互動玩耍
         <span class="submenu-arrow">▶</span>
       </div>
@@ -176,8 +180,16 @@
     </div>
 
     <!-- 子選單面板（橫向展開） -->
-    <div id="side-panel" class="card">
-      <div id="side-panel-title">— 互動玩耍 —</div>
+    <div id="tools-panel" class="card side-panel">
+      <div class="side-panel-title">— 實用小工具 —</div>
+      <div class="menu-item" data-action="pomodoro"><span style="margin-right:8px;">🍅</span>啟動番茄鐘</div>
+      <div class="menu-item" data-action="stopwatch"><span style="margin-right:8px;">⏱️</span>開啟碼表</div>
+      <div class="menu-item" data-action="water"><span style="margin-right:8px;">💧</span>記錄喝水</div>
+      <div class="menu-item" data-action="uuid"><span style="margin-right:8px;">🔑</span>複製隨機 UUID</div>
+    </div>
+
+    <div id="side-panel" class="card side-panel">
+      <div id="side-panel-title" class="side-panel-title">— 互動玩耍 —</div>
       <div class="menu-item" data-action="feed"><span data-ui-icon="feed" data-ui-size="15"></span>餵食</div>
       <div class="menu-item" data-action="pet"><span data-ui-icon="pet" data-ui-size="15"></span>摸摸</div>
       <div class="menu-item" data-action="sleep"><span data-ui-icon="sleep" data-ui-size="15"></span>睡覺</div>

@@ -1980,3 +1980,96 @@ body, html {
   border-color: #0284c7;
   background: #ffffff;
 }
+
+/* ⚡ `/` 技能下拉選單 */
+.slash-skill-popover {
+  display: flex;
+  flex-direction: column;
+  width: var(--chat-width, 350px);
+  max-height: 176px;
+  overflow-y: auto;
+  margin-bottom: 6px;
+  padding: 5px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1.5px solid rgba(129, 199, 132, 0.78);
+  box-shadow: 0 8px 22px rgba(46, 125, 50, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  z-index: 60;
+  gap: 2px;
+  box-sizing: border-box;
+}
+
+.slash-skill-header {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+  padding: 2px 8px 4px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  margin-bottom: 2px;
+  user-select: none;
+}
+
+.slash-skill-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  padding: 5px 8px;
+  text-align: left;
+  cursor: pointer;
+  color: #1e293b;
+  font-family: var(--theme-font-main);
+  transition: background 0.12s ease;
+}
+
+.slash-skill-item:hover,
+.slash-skill-item.is-active {
+  background: #e8f5e9;
+  color: #1b5e20;
+}
+
+.slash-skill-icon {
+  font-size: 14px;
+  width: 18px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.slash-skill-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.slash-skill-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.slash-skill-cmd {
+  font-size: 12px;
+  font-weight: 800;
+  color: #2e7d32;
+}
+
+.slash-skill-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.slash-skill-desc {
+  font-size: 10.5px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

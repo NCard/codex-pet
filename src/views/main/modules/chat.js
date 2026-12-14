@@ -4,6 +4,7 @@ const { recordUsage, getUsageSummary } = require('../../../utils/usage_tracker')
 const { getDialogue } = require('../../../utils/dialogues');
 const { buildScenarioPrompt } = require('../../../utils/scenarios');
 const { createChatInputHistory } = require('../../../utils/chat_input_history');
+const { filterSlashSkills } = require('../../../utils/slash_skills');
 
 let bubbleTimeout = null;
 let chatAutoHideTimer = null;
@@ -923,17 +924,145 @@ function init({
       const end = Math.min(snap.selectionEnd ?? start, snap.value.length);
       chatInput.setSelectionRange(start, end);
     }
+    updateSlashSkillMenu();
     if (bubbleKind === 'chat') {
       scheduleChatAutoHide();
     }
   }
 
-  // 監聽輸入框快捷鍵（Ctrl+Z / Ctrl+Shift+Z、上下鍵帶入同上下文歷史、Tab 補全、Enter 送出）
+  // ⚡ `/` 技能下拉選單控制器（優先攔截上下鍵與 Enter，避免被輸入記憶搶走）
+  const slashSkillPopover = typeof document !== 'undefined' ? document.getElementById('slash-skill-popover') : null;
+  let slashMenuItems = [];
+  let slashMenuActiveIndex = -1;
+
+  function isSlashMenuOpen() {
+    return Boolean(slashSkillPopover && slashMenuItems.length > 0 && slashSkillPopover.style.display !== 'none');
+  }
+
+  function closeSlashSkillMenu() {
+    slashMenuItems = [];
+    slashMenuActiveIndex = -1;
+    if (slashSkillPopover) {
+      slashSkillPopover.style.display = 'none';
+      slashSkillPopover.innerHTML = '';
+    }
+  }
+
+  function selectSlashSkill(skill) {
+    if (!skill) return;
+    chatInput.value = skill.insertText || `${skill.cmd} `;
+    const pos = chatInput.value.length;
+    if (typeof chatInput.setSelectionRange === 'function') {
+      chatInput.setSelectionRange(pos, pos);
+    }
+    inputHistory.pushEdit(chatInput.value, pos, pos);
+    closeSlashSkillMenu();
+    if (typeof chatInput.focus === 'function') chatInput.focus();
+  }
+
+  function renderSlashSkillMenu() {
+    if (!slashSkillPopover) return;
+    if (slashMenuItems.length === 0) {
+      closeSlashSkillMenu();
+      return;
+    }
+    slashSkillPopover.innerHTML = '';
+    const header = document.createElement('div');
+    header.className = 'slash-skill-header';
+    header.textContent = '⚡ 技能選單（↓ 選擇・Enter / Tab 填入・繼續輸入可篩選）';
+    slashSkillPopover.appendChild(header);
+
+    slashMenuItems.forEach((skill, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `slash-skill-item${idx === slashMenuActiveIndex ? ' is-active' : ''}`;
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', idx === slashMenuActiveIndex ? 'true' : 'false');
+      btn.innerHTML = `
+        <span class="slash-skill-icon">${skill.icon}</span>
+        <span class="slash-skill-main">
+          <span class="slash-skill-top">
+            <span class="slash-skill-cmd">${skill.cmd}</span>
+            <span class="slash-skill-name">${skill.name}</span>
+          </span>
+          <span class="slash-skill-desc">${skill.desc}</span>
+        </span>
+      `;
+      btn.addEventListener('mousedown', (ev) => {
+        // 避免 mousedown 先搶走 textarea 焦點
+        ev.preventDefault();
+        selectSlashSkill(skill);
+      });
+      slashSkillPopover.appendChild(btn);
+    });
+    slashSkillPopover.style.display = 'flex';
+
+    if (slashMenuActiveIndex >= 0) {
+      const activeEl = slashSkillPopover.querySelectorAll('.slash-skill-item')[slashMenuActiveIndex];
+      if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+        activeEl.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  }
+
+  function updateSlashSkillMenu() {
+    if (!slashSkillPopover) return;
+    const matches = filterSlashSkills(chatInput.value);
+    if (matches.length === 0) {
+      closeSlashSkillMenu();
+      return;
+    }
+    slashMenuItems = matches;
+    if (slashMenuActiveIndex >= slashMenuItems.length) {
+      slashMenuActiveIndex = slashMenuItems.length - 1;
+    }
+    renderSlashSkillMenu();
+  }
+
+  chatInput.addEventListener('input', () => {
+    updateSlashSkillMenu();
+  });
+
+  // 監聽輸入框快捷鍵（`/` 技能選單優先、Ctrl+Z / Ctrl+Shift+Z、上下鍵帶入同上下文歷史、Tab 補全、Enter 送出）
   chatInput.addEventListener('keydown', async (e) => {
     if (e.isComposing) return;
 
     const isMod = Boolean(e.ctrlKey || e.metaKey);
     const keyLower = String(e.key || '').toLowerCase();
+
+    // `/` 技能下拉選單開啟時，優先處理方向鍵、Tab、Enter 與 Escape，絕不被輸入記憶搶走
+    if (isSlashMenuOpen() && !isMod && !e.altKey) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        slashMenuActiveIndex = slashMenuActiveIndex < 0 ? 0 : (slashMenuActiveIndex + 1) % slashMenuItems.length;
+        renderSlashSkillMenu();
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        slashMenuActiveIndex = slashMenuActiveIndex <= 0 ? slashMenuItems.length - 1 : slashMenuActiveIndex - 1;
+        renderSlashSkillMenu();
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeSlashSkillMenu();
+        return;
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        selectSlashSkill(slashMenuItems[Math.max(0, slashMenuActiveIndex)]);
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey && slashMenuActiveIndex >= 0) {
+        e.preventDefault();
+        selectSlashSkill(slashMenuItems[slashMenuActiveIndex]);
+        return;
+      }
+    }
 
     // Ctrl+Z 復原 / Ctrl+Shift+Z (或 Ctrl+Y) 重做
     if (isMod && !e.altKey && keyLower === 'z') {
@@ -992,6 +1121,7 @@ function init({
 
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault(); // 防止 textarea 換行
+      closeSlashSkillMenu();
       const text = chatInput.value.trim();
       if (!text && pendingImages.length === 0) return;
       await sendMessage(text || '請幫我看看這張截圖並說明重點！');

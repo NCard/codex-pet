@@ -581,7 +581,10 @@ const INTERACTIVE_MOUSE_SELECTOR = [
   '#pet-timer-capsule',
   '.pet-timer-capsule',
   '#water-reminder-card',
-  '.water-reminder-card'
+  '.water-reminder-card',
+  '#slash-skill-popover',
+  '.slash-skill-popover',
+  '.slash-skill-item'
 ].join(', ');
 
 function applyIgnoreMouseState(ignore) {
@@ -1121,6 +1124,30 @@ ipcRenderer.on('menu-action', (event, action) => {
     case 'toggle-focus':
       if (companionModeController) companionModeController.toggleMode();
       break;
+    case 'pomodoro':
+      if (timerWidgetRef) {
+        timerWidgetRef.startPomodoro(25);
+        showTempBubble('🍅 番茄鐘啟動！Wiki Wiki 陪你專注 25 分鐘，底部迷你膠囊可隨時暫停或結束！');
+      }
+      break;
+    case 'stopwatch':
+      if (timerWidgetRef) {
+        timerWidgetRef.startStopwatch();
+        showTempBubble('⏱️ 碼表已啟動！底部迷你膠囊可隨時暫停、歸零或結束喔～');
+      }
+      break;
+    case 'water':
+      if (waterReminderRef) waterReminderRef.showCard();
+      break;
+    case 'uuid': {
+      const id = crypto.randomUUID();
+      try {
+        const { clipboard } = require('electron');
+        if (clipboard) clipboard.writeText(id);
+      } catch (_) {}
+      showTempBubble(`🔑 已產生並複製隨機 UUID：<br><code>${id}</code>`);
+      break;
+    }
     case 'feed': document.getElementById('menu-feed')?.click(); break;
     case 'pet': document.getElementById('menu-pet')?.click(); break;
     case 'sleep': document.getElementById('menu-sleep')?.click(); break;
