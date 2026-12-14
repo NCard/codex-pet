@@ -374,4 +374,45 @@ describe('Sprite Animator & Japanese Picture-Book Assets UI Tests', () => {
     jest.advanceTimersByTime(600);
     expect(watchStates).toEqual([true, false]);
   });
+
+  test('applies vertical gaze (up/level/down) during both standing and chasing laser red-dot phases', () => {
+    const laser = require('../../src/views/main/modules/laser');
+
+    // Pure helper checks
+    expect(laser.resolveLaserGazePose(-90, { chasing: false }).action).toBe('laser-look-up');
+    expect(laser.resolveLaserGazePose(90, { chasing: false }).action).toBe('laser-look-down');
+    expect(laser.resolveLaserGazePose(10, { chasing: false }).action).toBe('laser-look-level');
+    expect(laser.resolveLaserGazePose(-90, { chasing: true }).action).toBe('laser-chase-up');
+    expect(laser.resolveLaserGazePose(90, { chasing: true }).action).toBe('laser-chase-down');
+    expect(laser.resolveLaserGazePose(10, { chasing: true }).action).toBe('chasing');
+
+    // Standing laser gaze
+    currentAction = 'laser-look-up';
+    controller.tick(true);
+    expect(controller.getCurrentSpriteKey()).toBe('curious');
+
+    currentAction = 'laser-look-down';
+    controller.tick(true);
+    expect(controller.getCurrentSpriteKey()).toBe('look_down');
+
+    currentAction = 'laser-look-level';
+    controller.tick(true);
+    expect(controller.getCurrentSpriteKey()).toBe('idle');
+
+    // Chasing laser gaze takes priority over kiwi-chasing/walking classes for up/down,
+    // while level chasing falls through to walking stride cycle
+    kiwiWrapper.classList.add('kiwi-chasing', 'walking');
+
+    currentAction = 'laser-chase-up';
+    controller.tick(true);
+    expect(controller.getCurrentSpriteKey()).toBe('curious');
+
+    currentAction = 'laser-chase-down';
+    controller.tick(true);
+    expect(controller.getCurrentSpriteKey()).toBe('look_down');
+
+    currentAction = 'chasing';
+    controller.tick(true);
+    expect(controller.getCurrentState()).toBe('walking');
+  });
 });

@@ -187,6 +187,10 @@ function init({
     if (alarmActive) return 'talking';
     if (now < talkUntil) return 'talking';
 
+    if (action === 'laser-chase-up' || action === 'laser-look-up') return 'curious';
+    if (action === 'laser-chase-down' || action === 'laser-look-down') return 'look_down';
+    if (action === 'laser-look-level') return 'idle';
+
     if (
       action === 'moving' ||
       (kiwiWrapper && (kiwiWrapper.classList.contains('walking') || kiwiWrapper.classList.contains('kiwi-chasing')))
