@@ -1,4 +1,4 @@
-const { ipcRenderer, shell } = require('electron');
+const { ipcRenderer, shell, clipboard } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const {
@@ -2319,14 +2319,37 @@ document.getElementById('btn-test-cli-agent')?.addEventListener('click', async (
         const sec = ((res.elapsedMs || 0) / 1000).toFixed(1);
         statusEl.style.background = '#ecfdf5';
         statusEl.style.color = '#065f46';
-        statusEl.textContent = `✅ 測試成功！使用模型：${res.model || 'Default'}（耗時 ${sec}s，回覆：${String(res.text || '').slice(0, 40)}）`;
+        statusEl.style.whiteSpace = 'pre-wrap';
+        const fallbackNote = res.fallbackFrom
+          ? `（原 ${res.fallbackFrom} 不支援，已自動降級為 ${res.model}）`
+          : '';
+        statusEl.textContent = `✅ 測試成功！使用模型：${res.model || 'Default'}${fallbackNote}（耗時 ${sec}s，回覆：${String(res.text || '').slice(0, 40)}）`;
       } else {
         statusEl.style.background = '#fef2f2';
         statusEl.style.color = '#991b1b';
         statusEl.style.whiteSpace = 'pre-wrap';
+        statusEl.style.userSelect = 'text';
         const errMsg = (res && res.error) || '未知錯誤';
         const hintLine = (res && res.hint) ? `\n💡 建議：${res.hint}` : '';
-        statusEl.textContent = `❌ 測試失敗：${errMsg}${hintLine}`;
+        const fullText = `❌ 測試失敗：${errMsg}${hintLine}`;
+        statusEl.innerHTML = '';
+        const textSpan = document.createElement('div');
+        textSpan.style.userSelect = 'text';
+        textSpan.style.cursor = 'text';
+        textSpan.textContent = fullText;
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.textContent = '📋 複製錯誤訊息';
+        copyBtn.style.cssText = 'margin-top: 6px; padding: 3px 9px; font-size: 11px; border-radius: 5px; border: 1px solid #fca5a5; background: #ffffff; color: #991b1b; cursor: pointer; font-weight: 600;';
+        copyBtn.addEventListener('click', () => {
+          try {
+            clipboard.writeText(fullText);
+            copyBtn.textContent = '✅ 已複製！';
+            setTimeout(() => { copyBtn.textContent = '📋 複製錯誤訊息'; }, 1500);
+          } catch (_) {}
+        });
+        statusEl.appendChild(textSpan);
+        statusEl.appendChild(copyBtn);
       }
     }
   } catch (err) {

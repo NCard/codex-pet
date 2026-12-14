@@ -261,4 +261,57 @@ test('CLI Agent Delegator Unit Tests', async (t) => {
     assert.equal(res.agentName, 'Codex');
     assert.equal(writtenStdin, '請分析架構');
   });
+
+  await t.test('extractUnsupportedCodexModel, getFallbackCodexModel, and auto-fallback retry on unsupported model', async () => {
+    assert.equal(
+      delegator.extractUnsupportedCodexModel("ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account."),
+      'gpt-6.3-astra'
+    );
+    assert.equal(delegator.getFallbackCodexModel('gpt-6.3-astra'), 'gpt-6.2-sol');
+    assert.equal(delegator.getFallbackCodexModel('gpt-6.2-sol'), 'gpt-6.2-astra');
+
+    const hint = delegator.buildCliErrorHint("ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.", 'codex');
+    assert.match(hint, /gpt-6\.2-sol/);
+
+    const fakeExecFile = (_bin, _args, _opts, cb) => cb(null, 'C:\\Program Files\\nodejs\\codex.cmd\r\n');
+    let callCount = 0;
+    const seenArgs = [];
+
+    const fakeSpawn = (_cmd, args) => {
+      callCount++;
+      seenArgs.push(args.join(' '));
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.stdin = { write: () => {}, end: () => {} };
+      child.kill = () => {};
+
+      const joined = args.join(' ');
+      const m = joined.match(/"-o"\s+"([^"]+)"/);
+      const outPath = m ? m[1] : null;
+
+      setTimeout(() => {
+        if (callCount === 1) {
+          child.stderr.emit('data', Buffer.from("ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.\n"));
+          child.emit('close', 1);
+        } else {
+          child.stdout.emit('data', Buffer.from('model: gpt-6.2-sol\n'));
+          if (outPath) fs.writeFileSync(outPath, '自動降級為 gpt-6.2-sol 成功！', 'utf8');
+          child.emit('close', 0);
+        }
+      }, 10);
+
+      return child;
+    };
+
+    const res = await delegator.runDelegatedTask(
+      { agentId: 'codex', prompt: '測試自動降級' },
+      { execFile: fakeExecFile, spawn: fakeSpawn }
+    );
+    assert.equal(callCount, 2);
+    assert.equal(res.ok, true);
+    assert.equal(res.model, 'gpt-6.2-sol');
+    assert.equal(res.fallbackFrom, 'gpt-6.3-astra');
+    assert.match(seenArgs[1], /gpt-6\.2-sol/);
+  });
 });

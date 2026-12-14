@@ -60,6 +60,37 @@ function sanitizeBinaryPathsMap(rawMap) {
   return clean;
 }
 
+const CODEX_SUGGESTED_MODELS = Object.freeze([
+  { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra' },
+  { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
+  { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' },
+  { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
+  { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
+  { id: 'gpt-6-astra', label: 'GPT-6 Astra' },
+  { id: 'gpt-6-sol', label: 'GPT-6 Sol' },
+  { id: 'gpt-6-luna', label: 'GPT-6 Luna' },
+  { id: 'gpt-5.6-luna', label: 'GPT-5.6 Luna' }
+]);
+
+function extractUnsupportedCodexModel(rawErr) {
+  const m = String(rawErr || '').match(/The\s+['"`]([a-z0-9._-]+)['"`]\s+model is not supported/i)
+    || String(rawErr || '').match(/Model metadata for\s+['"`]([a-z0-9._-]+)['"`]\s+not found/i);
+  return m ? m[1].toLowerCase() : '';
+}
+
+function getFallbackCodexModel(failedModel) {
+  const norm = String(failedModel || '').trim().toLowerCase();
+  const ids = CODEX_SUGGESTED_MODELS.map((m) => m.id);
+  const idx = ids.indexOf(norm);
+  if (idx >= 0 && idx + 1 < ids.length) {
+    return ids[idx + 1];
+  }
+  if (norm && norm !== 'gpt-6.2-sol') {
+    return 'gpt-6.2-sol';
+  }
+  return '';
+}
+
 function resolveDelegationConfig(settings = {}) {
   const enableHighTierAgent = Boolean(settings.enableHighTierAgent);
   const highTierAgent = Object.prototype.hasOwnProperty.call(CLI_AGENT_PRESETS, settings.highTierAgent)
@@ -585,7 +616,8 @@ async function runDelegatedTask({
   model = '',
   binaryPath = '',
   imagePaths = [],
-  timeoutMs = 120000
+  timeoutMs = 120000,
+  _fallbackAttempted = false
 } = {}, deps = {}) {
   const spawnFn = deps.spawn || spawn;
   const execFileFn = deps.execFile || execFile;
@@ -738,6 +770,48 @@ async function runDelegatedTask({
 
       if (code !== 0 && !finalMessage) {
         const rawErr = (stderr || stdout || `Exit code ${code}`).trim();
+        // Codex 遇到 ChatGPT 帳號不支援當前模型時，自動降一版模型重試一次（例如 gpt-6.3-astra -> gpt-6.2-sol）
+        const isUnsupportedModel = agentId === 'codex'
+          && !_fallbackAttempted
+          && /not supported when using Codex with a ChatGPT account|model.*not found/i.test(rawErr);
+        if (isUnsupportedModel) {
+          const failedModel = extractUnsupportedCodexModel(rawErr) || model || detectedModel;
+          const fallbackModel = getFallbackCodexModel(failedModel);
+          if (fallbackModel && fallbackModel !== failedModel) {
+            clearTimeout(timer);
+            if (activeChildProcess === child) activeChildProcess = null;
+            if (activeCancelFinish === finish) activeCancelFinish = null;
+            cleanupTemp();
+            settled = true;
+            runDelegatedTask({
+              agentId,
+              prompt,
+              workdir,
+              sandboxMode,
+              effort,
+              model: fallbackModel,
+              binaryPath,
+              imagePaths,
+              timeoutMs,
+              _fallbackAttempted: true
+            }, deps).then((retryRes) => {
+              if (retryRes && retryRes.ok) {
+                resolve({
+                  ...retryRes,
+                  model: retryRes.model || fallbackModel,
+                  fallbackFrom: failedModel,
+                  elapsedMs: Date.now() - startTime
+                });
+              } else {
+                resolve(retryRes);
+              }
+            }).catch((retryErr) => {
+              resolve({ ok: false, errorCode: 'exec_failed', error: retryErr.message || String(retryErr) });
+            });
+            return;
+          }
+        }
+
         // Codex 會在 stderr 最上方印出版本與設定橫幅，真正的錯誤訊息在尾端，改取錯誤關鍵行與尾端 420 字元
         const lines = rawErr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
         const errorLines = lines.filter((l) => /(error|failed|denied|unauthorized|limit|quota|not found|invalid|exception|timed out)/i.test(l));
@@ -787,7 +861,9 @@ async function runDelegatedTask({
 function buildCliErrorHint(rawErr, agentId = 'codex') {
   const text = String(rawErr || '');
   if (/not supported when using Codex with a ChatGPT account/i.test(text)) {
-    return 'ChatGPT 訂閱帳號登入的 Codex 不支援目前指定的模型。請在下方「模型覆寫」改填 ChatGPT 帳號支援的模型（如 gpt-5.4 或 gpt-5.3-codex），或檢查 ~/.codex/config.toml 的預設 model 設定。';
+    const failed = extractUnsupportedCodexModel(text);
+    const suggested = getFallbackCodexModel(failed) || 'gpt-6.2-sol';
+    return `ChatGPT 訂閱帳號登入的 Codex 不支援「${failed || '目前指定的模型'}」。建議改用下方建議清單中的「${suggested}」，或檢查 ~/.codex/config.toml 的預設 model 設定。`;
   }
   if (/(usage limit|rate limit|too many requests|429|quota)/i.test(text)) {
     return '目前本機 CLI 代理已達使用頻率或額度上限，請稍候再試，或暫時切換成另一個代理／一般 API 模式。';
@@ -804,8 +880,11 @@ function buildCliErrorHint(rawErr, agentId = 'codex') {
 
 module.exports = {
   CLI_AGENT_PRESETS,
+  CODEX_SUGGESTED_MODELS,
   DEFAULT_DELEGATION_SETTINGS,
   resolveDelegationConfig,
+  extractUnsupportedCodexModel,
+  getFallbackCodexModel,
   locateBinary,
   locateAgentBinary,
   getDesktopCandidatePaths,

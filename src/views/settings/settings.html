@@ -169,7 +169,7 @@
               <button type="button" id="btn-detect-cli-agents" class="btn-secondary" style="flex-shrink: 0; white-space: nowrap; padding: 6px 10px; border-radius: 5px; font-size: 12px; cursor: pointer;">🔍 重新偵測</button>
               <button type="button" id="btn-test-cli-agent" style="flex-shrink: 0; white-space: nowrap; padding: 6px 10px; background: #6366f1; color: white; border: none; border-radius: 5px; font-size: 12px; cursor: pointer;">🧪 測試委託</button>
             </div>
-            <div id="high-tier-test-status" style="display: none; margin-top: 8px; font-size: 11.5px; padding: 6px 10px; border-radius: 6px;"></div>
+            <div id="high-tier-test-status" style="display: none; margin-top: 8px; font-size: 11.5px; padding: 6px 10px; border-radius: 6px; user-select: text; cursor: text;"></div>
 
             <div style="margin-top: 8px;">
               <label style="font-size: 11.5px; color: #475569;">執行檔路徑（選填，留空將自動偵測桌面版 / IDE 擴充套件 / PATH）</label>
@@ -229,8 +229,19 @@
           </div>
 
           <div class="control-group" style="margin-bottom: 10px;">
-            <label>指定模型名稱（選填）</label>
-            <input type="text" id="setting-highTierModel" placeholder="留空則自動使用該 CLI 帳號的預設最新旗艦模型" style="width: 100%; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; margin-top: 4px; font-family: inherit; font-size: 12px;">
+            <label>指定模型名稱（選填，可從建議清單挑選或手動輸入）</label>
+            <input type="text" id="setting-highTierModel" list="high-tier-model-list" placeholder="留空則自動使用 CLI 預設模型（不支援時會自動降一版重試）" style="width: 100%; box-sizing: border-box; padding: 6px; border-radius: 5px; border: 1px solid #ccc; margin-top: 4px; font-family: inherit; font-size: 12px;">
+            <datalist id="high-tier-model-list">
+              <option value="gpt-6.3-astra">GPT-6.3 Astra</option>
+              <option value="gpt-6.2-sol">GPT-6.2 Sol（推薦）</option>
+              <option value="gpt-6.2-astra">GPT-6.2 Astra</option>
+              <option value="gpt-6.1-terra">GPT-6.1 Terra</option>
+              <option value="gpt-6.1-sol">GPT-6.1 Sol</option>
+              <option value="gpt-6-astra">GPT-6 Astra</option>
+              <option value="gpt-6-sol">GPT-6 Sol</option>
+              <option value="gpt-6-luna">GPT-6 Luna</option>
+              <option value="gpt-5.6-luna">GPT-5.6 Luna</option>
+            </datalist>
           </div>
 
           <div class="control-group" style="margin-bottom: 10px;">
