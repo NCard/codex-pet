@@ -1,65 +1,122 @@
 /**
- * 頭頂單一活躍卡片槽互斥管理器 (head_slot.js)
- * 確保頭頂氣泡區同一時間僅展開優先序最高的一張卡片，避免上下疊高：
- * 優先序：對話框 / 鬧鐘 (chatBubble) > 喝水提醒卡 (waterCard) > 多代理看板 (agentDrawer) > 自言自語 (monologueBubble)
+ * 頭頂單一活躍卡片槽總控中心 (head_slot.js)
+ * 採宣告式註冊與優先序排序，註冊時自動掛載 MutationObserver，
+ * 徹底避免個別元件漏監聽或互相疊高的問題。
+ *
+ * 行為規則：
+ * - 同一時間僅保留 priority 最高的一張可見卡片。
+ * - 較低優先序的可見卡片會自動隱藏：
+ *   - 若設定 `resumable: true`，會記住原 display 值，待所有更高優先序卡片關閉後自動恢復。
+ *   - 若設定 `onSuppress`，在被更高優先序卡片壓下時觸發回呼（例如轉為底部迷你徽章）。
  */
 
 function isElementVisible(el) {
   return Boolean(el && el.style && el.style.display && el.style.display !== 'none');
 }
 
-function createHeadSlotGuard({
-  chatBubble,
-  waterCard,
-  agentDrawer,
-  monologueBubble,
-  onWaterSuppressed
-} = {}) {
+function createHeadSlotManager({ autoObserve = true } = {}) {
+  const slots = new Map();
+  let sortedSlots = [];
   let isSyncing = false;
+  let observer = null;
+
+  function ensureObserver() {
+    if (!autoObserve || observer || typeof MutationObserver !== 'function') return observer;
+    observer = new MutationObserver(() => {
+      sync();
+    });
+    return observer;
+  }
+
+  function rebuildOrder() {
+    sortedSlots = Array.from(slots.values()).sort((a, b) => b.priority - a.priority);
+  }
+
+  function register(id, config = {}) {
+    if (!id || !config || !config.el) return null;
+    const entry = {
+      id: String(id),
+      el: config.el,
+      priority: Number(config.priority) || 0,
+      resumable: Boolean(config.resumable),
+      defaultDisplay: config.defaultDisplay || 'block',
+      onSuppress: typeof config.onSuppress === 'function' ? config.onSuppress : null
+    };
+    slots.set(entry.id, entry);
+    rebuildOrder();
+
+    const obs = ensureObserver();
+    if (obs && entry.el) {
+      obs.observe(entry.el, { attributes: true, attributeFilter: ['style'] });
+    }
+    return entry;
+  }
 
   function sync() {
-    if (isSyncing) return;
+    if (isSyncing) return null;
     isSyncing = true;
+    let activeSlot = null;
+
     try {
-      const chatOpen = isElementVisible(chatBubble);
-      const waterOpen = isElementVisible(waterCard);
+      for (const slot of sortedSlots) {
+        const visible = isElementVisible(slot.el);
+        const pausedDisplay = slot.el.dataset ? slot.el.dataset.headSlotPaused : '';
 
-      if (chatOpen) {
-        if (waterOpen && waterCard) {
-          waterCard.style.display = 'none';
-          if (typeof onWaterSuppressed === 'function') onWaterSuppressed();
+        if (!activeSlot) {
+          if (visible) {
+            activeSlot = slot;
+          } else if (slot.resumable && pausedDisplay) {
+            delete slot.el.dataset.headSlotPaused;
+            slot.el.style.display = pausedDisplay === '1' ? slot.defaultDisplay : pausedDisplay;
+            activeSlot = slot;
+          }
+          continue;
         }
-        if (isElementVisible(monologueBubble)) {
-          monologueBubble.style.display = 'none';
-        }
-        return;
-      }
 
-      if (waterOpen) {
-        if (isElementVisible(monologueBubble)) {
-          monologueBubble.style.display = 'none';
+        // 已有更高優先序卡片顯示中，壓下本卡片
+        if (visible) {
+          const prevDisplay = slot.el.style.display || slot.defaultDisplay;
+          if (slot.resumable && slot.el.dataset) {
+            slot.el.dataset.headSlotPaused = prevDisplay;
+          }
+          slot.el.style.display = 'none';
+          if (slot.onSuppress) {
+            slot.onSuppress(activeSlot.id);
+          }
         }
-        if (isElementVisible(agentDrawer)) {
-          agentDrawer.dataset.headSlotPaused = '1';
-          agentDrawer.style.display = 'none';
-        }
-        return;
-      }
-
-      // 對話框與喝水卡皆關閉時，還原先前因喝水卡暫避的多代理看板
-      if (agentDrawer && agentDrawer.dataset && agentDrawer.dataset.headSlotPaused === '1') {
-        delete agentDrawer.dataset.headSlotPaused;
-        agentDrawer.style.display = 'block';
       }
     } finally {
       isSyncing = false;
     }
+
+    return activeSlot ? activeSlot.id : null;
   }
 
-  return { sync };
+  function getActiveSlotId() {
+    for (const slot of sortedSlots) {
+      if (isElementVisible(slot.el)) return slot.id;
+    }
+    return null;
+  }
+
+  function destroy() {
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
+    slots.clear();
+    sortedSlots = [];
+  }
+
+  return {
+    register,
+    sync,
+    getActiveSlotId,
+    destroy
+  };
 }
 
 module.exports = {
-  createHeadSlotGuard,
+  createHeadSlotManager,
   isElementVisible
 };

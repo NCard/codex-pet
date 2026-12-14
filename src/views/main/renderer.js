@@ -747,11 +747,11 @@ timerWidgetRef = timerWidgetModule.init({
   }
 });
 
-// 💧 啟動喝水計畫與互動提醒小卡 + 頭頂單一活躍卡片槽互斥管理
-const { createHeadSlotGuard } = require('./modules/head_slot');
+// 💧 啟動喝水計畫與互動提醒小卡 + 頭頂單一活躍卡片槽總控中心
+const { createHeadSlotManager } = require('./modules/head_slot');
 const waterCardEl = document.getElementById('water-reminder-card');
 const agentDrawerEl = document.getElementById('agent-hub-drawer');
-let headSlotGuard = null;
+const headSlotManager = createHeadSlotManager();
 
 const waterReminderModule = require('./modules/water_reminder');
 waterReminderRef = waterReminderModule.init({
@@ -770,30 +770,24 @@ waterReminderRef = waterReminderModule.init({
   showTempBubble,
   getCurrentAction: () => currentAction,
   onVisibilityChange: () => {
-    if (headSlotGuard) headSlotGuard.sync();
+    headSlotManager.sync();
   }
 });
 
-headSlotGuard = createHeadSlotGuard({
-  chatBubble,
-  waterCard: waterCardEl,
-  agentDrawer: agentDrawerEl,
-  monologueBubble,
-  onWaterSuppressed: () => {
+// 宣告式註冊所有頭頂浮動卡片（註冊即自動納入 MutationObserver 監聽，絕不遺漏）
+headSlotManager.register('chat', { el: chatBubble, priority: 100 });
+headSlotManager.register('water', {
+  el: waterCardEl,
+  priority: 80,
+  defaultDisplay: 'flex',
+  onSuppress: () => {
     if (waterReminderRef && typeof waterReminderRef.showBadge === 'function') {
       waterReminderRef.showBadge({ due: true });
     }
   }
 });
-
-if (typeof MutationObserver === 'function') {
-  const headSlotObserver = new MutationObserver(() => {
-    if (headSlotGuard) headSlotGuard.sync();
-  });
-  [chatBubble, waterCardEl, agentDrawerEl, monologueBubble].forEach((el) => {
-    if (el) headSlotObserver.observe(el, { attributes: true, attributeFilter: ['style'] });
-  });
-}
+headSlotManager.register('agentHub', { el: agentDrawerEl, priority: 60, resumable: true, defaultDisplay: 'block' });
+headSlotManager.register('monologue', { el: monologueBubble, priority: 40, defaultDisplay: 'flex' });
 
 ipcRenderer.on('test-water-reminder', () => {
   if (waterReminderRef) waterReminderRef.showCard();
