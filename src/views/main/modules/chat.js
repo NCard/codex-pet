@@ -113,6 +113,22 @@ function getToolStatusHint(toolName) {
       return '正在幫主人記錄喝水量... 💧';
     case 'get_water_progress':
       return '正在查詢今日喝水進度... 💧';
+    case 'control_timer':
+      return '正在操作桌面計時膠囊... ⏱️';
+    case 'set_companion_mode':
+      return '正在切換陪伴模式... 🎯';
+    case 'get_companion_stats':
+      return '正在翻閱陪伴統計與成就紀錄... 🏆';
+    case 'interact_pet':
+      return '收到主人的互動指令囉！🥝';
+    case 'generate_uuid':
+      return '正在產生精準 UUID v4... 🆔';
+    case 'evaluate_math':
+      return '正在精準計算數學算式... 🧮';
+    case 'search_chat_history':
+      return '正在翻找歷史回憶錄... 🔍';
+    case 'get_api_usage_summary':
+      return '正在查詢今日 API 用量與額度... 📊';
     default:
       return `正在執行 ${toolName}... (•ө•)و`;
   }
@@ -140,7 +156,7 @@ function init({
   laser, ai, getAI, mcpClient, getMcpClient, geminiTools, getGeminiTools, crypto,
   saveChatHistory, clearChatHistory, resetIdle, ipcRenderer,
   onThinkingChange, onSpeakBurst,
-  getTimerWidget, getWaterReminder, onStatIncrement
+  getTimerWidget, getWaterReminder, getCompanionMode, onPetInteract, onStatIncrement
 }) {
   const resolveAI = () => (typeof getAI === 'function' ? getAI() : ai);
   const resolveMcpClient = () => (typeof getMcpClient === 'function' ? getMcpClient() : mcpClient);
@@ -1154,7 +1170,7 @@ function init({
     const isLocalPetToolIntent = Boolean(
       currentAI &&
       !isExplicitProCmd &&
-      /(鬧鐘|提醒我|待辦|todo|換裝|戴上|穿上|脫下|摘掉|全部脫掉|喝水|飲水|補水)/i.test(text)
+      /(鬧鐘|提醒我|待辦|todo|換裝|戴上|穿上|脫下|摘掉|全部脫掉|喝水|飲水|補水|番茄鐘|碼表|計時|專注模式|勿擾|餵食|奇異果|摸摸|睡覺|起床|成就|陪伴統計|額度|歷史對話|回憶錄|uuid)/i.test(text)
     );
     const canRouteHighTier = Boolean(ipcRenderer && typeof ipcRenderer.invoke === 'function') && !isLocalPetToolIntent && (
       attachedImages.length > 0 || isExplicitProCmd || (isHighTierEnabled() && (useHighTierMode || !currentAI))
@@ -1614,7 +1630,8 @@ ${scenarioText}
    - 第一步：先呼叫 propose_settings_change(changes) 產生變更清單與 proposalId，將「項目：目前值 → 變更後」完整列出給主人，並明確詢問「確定要套用以上變更嗎？」。
    - 第二步：嚴禁在同一輪直接呼叫 apply_settings_change！必須等主人在下一則訊息明確同意（例如「好」「同意」「確定」）後，才能呼叫 apply_settings_change(proposalId, userConfirmed=true) 正式寫入並生效。
 8. 當主人說「喝水 300」「剛喝了一杯水」「記錄喝水 500ml」是在記錄本次喝水，請直接呼叫 log_water_intake（不要誤呼叫 propose_settings_change）；詢問今日喝水量時請呼叫 get_water_progress。
-9. 完成所有步驟後，請完全依你的性格自然且清晰地回覆執行結果。`;
+9. 當主人要求開番茄鐘／碼表／計時（control_timer）、切換專注或勿擾模式（set_companion_mode）、餵食／摸摸／睡覺／叫醒（interact_pet）、查陪伴成就（get_companion_stats）、查 API 額度（get_api_usage_summary）、找過去歷史對話（search_chat_history）、產生 UUID（generate_uuid）或做精準數學計算（evaluate_math）時，請優先呼叫對應工具，不要自行心算或編造 UUID。
+10. 完成所有步驟後，請完全依你的性格自然且清晰地回覆執行結果。`;
         
         sessionContext.push({ role: 'user', parts: [{ text: text }] });
         
@@ -1883,6 +1900,38 @@ ${scenarioText}
               }
               if (call.name === 'add_alarm' || call.name === 'update_alarm' || call.name === 'delete_alarm') {
                 ipcRenderer.send('alarms-changed');
+              }
+              if (call.name === 'control_timer') {
+                const tw = typeof getTimerWidget === 'function' ? getTimerWidget() : null;
+                const tAction = call.args && call.args.action;
+                if (tw) {
+                  if (tAction === 'start_pomodoro' && typeof tw.startPomodoro === 'function') {
+                    tw.startPomodoro(Math.max(1, Math.min(180, Math.round(Number(call.args.minutes) || 25))));
+                  } else if (tAction === 'start_stopwatch' && typeof tw.startStopwatch === 'function') {
+                    tw.startStopwatch();
+                  } else if ((tAction === 'pause' || tAction === 'resume') && typeof tw.togglePause === 'function') {
+                    const snap = typeof tw.getSnapshot === 'function' ? tw.getSnapshot() : null;
+                    if (!snap || (tAction === 'pause' && snap.running) || (tAction === 'resume' && !snap.running)) {
+                      tw.togglePause();
+                    }
+                  } else if (tAction === 'reset' && typeof tw.reset === 'function') {
+                    tw.reset();
+                  } else if (tAction === 'stop' && typeof tw.stop === 'function') {
+                    tw.stop();
+                  }
+                }
+              }
+              if (call.name === 'set_companion_mode') {
+                const cm = typeof getCompanionMode === 'function' ? getCompanionMode() : null;
+                if (cm && typeof cm.setMode === 'function' && call.args && call.args.mode) {
+                  cm.setMode(call.args.mode, {
+                    durationMins: call.args.durationMins ? Number(call.args.durationMins) : undefined,
+                    silent: true
+                  });
+                }
+              }
+              if (call.name === 'interact_pet' && typeof onPetInteract === 'function' && call.args && call.args.action) {
+                onPetInteract(call.args.action);
               }
             } catch (e) {
               console.error(`[Agent Step ${stepCount}] Tool execution error:`, e);

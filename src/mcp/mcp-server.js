@@ -18,7 +18,16 @@ const server = new Server(
 );
 
 // Helper functions for reading/writing states
-const { petStatePath, alarmsPath } = require('../utils/paths');
+const { petStatePath, alarmsPath, historyPath } = require('../utils/paths');
+const cryptoUtils = require('../utils/crypto_utils');
+const { getUsageSummary } = require('../utils/usage_tracker');
+const {
+  generateUuids,
+  evaluateMathExpression,
+  searchChatHistoryFile,
+  formatCompanionStatsReport,
+  formatApiUsageReport
+} = require('../utils/mcp_helpers');
 const { applyOutfitSelection } = require('../utils/outfits_catalog');
 const {
   normalizeTodo,
@@ -285,6 +294,128 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: "get_water_progress",
         description: "查詢主人今日的喝水進度（已喝總量、每日目標、完成百分比、剩餘水量、今日飲水次數與建議喝水量）。",
+        inputSchema: {
+          type: "object",
+          properties: {}
+        }
+      },
+      {
+        name: "control_timer",
+        description: "控制桌面迷你計時膠囊（番茄鐘倒數或碼表）。當主人說「幫我開 25 分鐘番茄鐘」「開始碼表計時」「暫停番茄鐘」「停止計時」時呼叫。",
+        inputSchema: {
+          type: "object",
+          properties: {
+            action: {
+              type: "string",
+              enum: ["start_pomodoro", "start_stopwatch", "pause", "resume", "reset", "stop"],
+              description: "計時操作：start_pomodoro（啟動番茄鐘）、start_stopwatch（啟動碼表）、pause（暫停）、resume（繼續）、reset（碼表歸零）、stop（結束）"
+            },
+            minutes: {
+              type: "number",
+              description: "番茄鐘倒數分鐘數（1～180，預設 25，僅 start_pomodoro 使用）"
+            }
+          },
+          required: ["action"]
+        }
+      },
+      {
+        name: "set_companion_mode",
+        description: "切換 Wiki Wiki 的陪伴模式（normal 一般模式、focus 專注模式、dnd 勿擾模式）。當主人說「我要專注 40 分鐘」「開啟勿擾」「切回一般模式」時呼叫。",
+        inputSchema: {
+          type: "object",
+          properties: {
+            mode: {
+              type: "string",
+              enum: ["normal", "focus", "dnd"],
+              description: "目標陪伴模式：normal（一般）、focus（專注）、dnd（勿擾）"
+            },
+            durationMins: {
+              type: "number",
+              description: "專注模式持續分鐘數（5～180，可選，僅 focus 模式有效）"
+            }
+          },
+          required: ["mode"]
+        }
+      },
+      {
+        name: "get_companion_stats",
+        description: "查詢主人與 Wiki Wiki 的陪伴互動統計（累計對話數、喝水總量、完成番茄鐘與待辦數、餵食撫摸次數）以及 6 項陪伴成就的解鎖進度。",
+        inputSchema: {
+          type: "object",
+          properties: {}
+        }
+      },
+      {
+        name: "interact_pet",
+        description: "與 Wiki Wiki 進行即時互動動作（feed 餵食奇異果、pet 摸摸頭、sleep 乖乖睡覺、wake 叫醒起床）。當主人說「吃奇異果吧」「摸摸你」「去睡覺」「起床囉」時呼叫。",
+        inputSchema: {
+          type: "object",
+          properties: {
+            action: {
+              type: "string",
+              enum: ["feed", "pet", "sleep", "wake"],
+              description: "互動動作：feed（餵食）、pet（撫摸）、sleep（睡覺）、wake（叫醒）"
+            }
+          },
+          required: ["action"]
+        }
+      },
+      {
+        name: "generate_uuid",
+        description: "精準產生 1～20 組標準 UUID v4，避免自行編造格式錯誤的 UUID。",
+        inputSchema: {
+          type: "object",
+          properties: {
+            count: {
+              type: "number",
+              description: "產生數量（1～20，預設 1）"
+            },
+            uppercase: {
+              type: "boolean",
+              description: "是否轉為大寫（預設 false）"
+            },
+            noHyphens: {
+              type: "boolean",
+              description: "是否移除連字號（32 碼連續 hex，預設 false）"
+            }
+          }
+        }
+      },
+      {
+        name: "evaluate_math",
+        description: "精準計算數學算式（支援加減乘除、括號、次方 ^、取餘 %、小數、負數與 pi/e），避免心算浮點數誤差。",
+        inputSchema: {
+          type: "object",
+          properties: {
+            expression: {
+              type: "string",
+              description: "數學算式字串，例如 '(1280 * 1.05) / 12' 或 '2^10'"
+            }
+          },
+          required: ["expression"]
+        }
+      },
+      {
+        name: "search_chat_history",
+        description: "搜尋本地歷史對話回憶錄（自動解密查詢），幫主人找回過去聊過的程式碼、指令、筆記或決策。",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: {
+              type: "string",
+              description: "搜尋關鍵字（支援空白分隔多關鍵字 AND 查詢）"
+            },
+            limit: {
+              type: "number",
+              description: "最多回傳筆數（1～20，預設 8）"
+            }
+          },
+          required: ["query"]
+        }
+      },
+      {
+        name: "get_api_usage_summary",
+        description: "查詢今日 AI API 的呼叫次數、Token 消耗量、目前模型剩餘額度與重設倒數時間。",
         inputSchema: {
           type: "object",
           properties: {}
@@ -691,6 +822,112 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     ];
     return {
       content: [{ type: "text", text: lines.join('\n') }]
+    };
+  }
+
+  if (name === "control_timer") {
+    const action = String((args && args.action) || '').trim();
+    const mins = Math.max(1, Math.min(180, Math.round(Number(args && args.minutes) || 25)));
+    const labels = {
+      start_pomodoro: `🍅 已通知桌面計時膠囊啟動 ${mins} 分鐘番茄鐘！`,
+      start_stopwatch: '⏱️ 已通知桌面計時膠囊啟動碼表計時！',
+      pause: '⏸️ 已通知桌面計時膠囊暫停計時。',
+      resume: '▶️ 已通知桌面計時膠囊繼續計時。',
+      reset: '🔄 已通知桌面計時膠囊將碼表歸零。',
+      stop: '⏹️ 已通知桌面計時膠囊停止並關閉計時。'
+    };
+    if (!labels[action]) {
+      return { content: [{ type: "text", text: `不支援的計時操作：${action}` }] };
+    }
+    return { content: [{ type: "text", text: labels[action] }] };
+  }
+
+  if (name === "set_companion_mode") {
+    const mode = String((args && args.mode) || '').trim();
+    const durationMins = args && args.durationMins ? Math.max(5, Math.min(180, Math.round(Number(args.durationMins)))) : 0;
+    const modeNames = {
+      normal: '一般陪伴模式',
+      focus: durationMins > 0 ? `專注模式（${durationMins} 分鐘）` : '專注模式',
+      dnd: '勿擾模式'
+    };
+    if (!modeNames[mode]) {
+      return { content: [{ type: "text", text: `不支援的陪伴模式：${mode}` }] };
+    }
+    return {
+      content: [{ type: "text", text: `✅ 已為主人切換至「${modeNames[mode]}」。` }]
+    };
+  }
+
+  if (name === "get_companion_stats") {
+    const state = getPetState();
+    return {
+      content: [{ type: "text", text: formatCompanionStatsReport(state) }]
+    };
+  }
+
+  if (name === "interact_pet") {
+    const action = String((args && args.action) || '').trim();
+    const actionLabels = {
+      feed: '🥝 已觸發餵食奇異果互動，補充飽食度囉！',
+      pet: '✨ 已觸發摸摸頭互動，心情變好了！',
+      sleep: '💤 已讓 Wiki Wiki 乖乖去睡覺休息囉～',
+      wake: '☀️ 已叫醒 Wiki Wiki 起床精神滿滿！'
+    };
+    if (!actionLabels[action]) {
+      return { content: [{ type: "text", text: `不支援的互動動作：${action}` }] };
+    }
+    return {
+      content: [{ type: "text", text: actionLabels[action] }]
+    };
+  }
+
+  if (name === "generate_uuid") {
+    const uuids = generateUuids({
+      count: args && args.count,
+      uppercase: Boolean(args && args.uppercase),
+      noHyphens: Boolean(args && args.noHyphens)
+    });
+    return {
+      content: [{ type: "text", text: `🆔 已產生 ${uuids.length} 組 UUID v4：\n${uuids.join('\n')}` }]
+    };
+  }
+
+  if (name === "evaluate_math") {
+    const res = evaluateMathExpression(args && args.expression);
+    if (!res.ok) {
+      return { content: [{ type: "text", text: `計算失敗：${res.error}` }] };
+    }
+    return {
+      content: [{ type: "text", text: `🧮 計算結果：${res.expression} = ${res.formatted}` }]
+    };
+  }
+
+  if (name === "search_chat_history") {
+    const res = searchChatHistoryFile(historyPath, args && args.query, {
+      limit: args && args.limit,
+      decryptFn: cryptoUtils.decryptData
+    });
+    if (!res.ok) {
+      return { content: [{ type: "text", text: res.error }] };
+    }
+    if (res.totalMatches === 0) {
+      return { content: [{ type: "text", text: `🔍 在歷史回憶錄中找不到包含「${res.query}」的對話紀錄。` }] };
+    }
+    const items = res.matches.map((m, idx) => `${idx + 1}. [${m.timestamp || '未知時間'}] ${m.role}：${m.snippet}`);
+    return {
+      content: [{
+        type: "text",
+        text: `🔍 歷史回憶錄搜尋「${res.query}」共找到 ${res.totalMatches} 筆（顯示最新 ${res.matches.length} 筆）：\n${items.join('\n')}`
+      }]
+    };
+  }
+
+  if (name === "get_api_usage_summary") {
+    const state = getPetState();
+    const activeModel = (state && state.settings && state.settings.aiModel) || 'gemini-3.5-flash-lite';
+    const summary = getUsageSummary(activeModel);
+    return {
+      content: [{ type: "text", text: formatApiUsageReport(summary, activeModel) }]
     };
   }
 

@@ -689,6 +689,18 @@ const { showTempBubble, showAlarmBubble, updateAlarmDialogue, openChat, openChat
   onSpeakBurst: (ms) => { if (spriteAnimatorRef) spriteAnimatorRef.triggerSpeakBurst(ms); },
   getTimerWidget: () => timerWidgetRef,
   getWaterReminder: () => waterReminderRef,
+  getCompanionMode: () => (typeof companionModeController !== 'undefined' ? companionModeController : window.__companionModeController),
+  onPetInteract: (action) => {
+    if (action === 'feed') {
+      document.getElementById('menu-feed')?.click();
+    } else if (action === 'pet') {
+      document.getElementById('menu-pet')?.click();
+    } else if (action === 'sleep') {
+      if (currentAction !== 'sleeping') document.getElementById('menu-sleep')?.click();
+    } else if (action === 'wake') {
+      if (currentAction === 'sleeping') document.getElementById('menu-sleep')?.click();
+    }
+  },
   onStatIncrement: recordCompanionStat
 });
 refreshChatAutoHide = refreshAutoHideTimer;
