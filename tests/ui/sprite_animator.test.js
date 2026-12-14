@@ -297,6 +297,9 @@ describe('Sprite Animator & Japanese Picture-Book Assets UI Tests', () => {
     controller.setActionLoopPreview('curious');
     expect(controller.getCurrentSpriteKey()).toBe('curious');
 
+    controller.setActionLoopPreview('look_down');
+    expect(controller.getCurrentSpriteKey()).toBe('look_down');
+
     controller.setActionLoopPreview('sniff');
     expect(controller.getCurrentSpriteKey()).toBe('sniff');
     expect(kiwiWrapper.classList.contains('kiwi-sniffing')).toBe(true);

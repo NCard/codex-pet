@@ -112,7 +112,7 @@ function init({
   let isDestroyed = false;
 
   const WALK_CYCLE = ['idle', 'walk1', 'walk2', 'walk1'];
-  const ALLOWED_ACTION_LOOPS = new Set(['walking', 'eating', 'happy', 'sniff', 'curious', 'talking']);
+  const ALLOWED_ACTION_LOOPS = new Set(['walking', 'eating', 'happy', 'sniff', 'curious', 'look_down', 'talking']);
 
   function getSettings() {
     const s = typeof getPetState === 'function' ? getPetState() : {};

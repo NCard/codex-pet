@@ -33,6 +33,11 @@ const POSE_SLOT_OFFSETS = {
     face: { dx: -1, dy: -2, dRotate: -10 },
     body: { dx: 0, dy: 0, dRotate: -3 }
   },
+  look_down: {
+    head: { dx: 4, dy: 2, dRotate: 9 },
+    face: { dx: 3, dy: 5, dRotate: 8 },
+    body: { dx: 0, dy: 1, dRotate: 2 }
+  },
   sniff: {
     head: { dx: 20, dy: 28, dRotate: 32 },
     face: { dx: 11, dy: 35, dRotate: 28 },

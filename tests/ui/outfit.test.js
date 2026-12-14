@@ -146,6 +146,15 @@ describe('Outfit Module & Japanese Picture-Book Wardrobe Tests', () => {
     // Per-item override for headphones during eating1
     const hpOff = catalog.getPoseSlotOffset('eating1', 'head', '🎧');
     expect(hpOff.dy).toBeGreaterThan(eatHeadOff.dy);
+
+    // look_down pose shifts head & face slightly forward/downward while keeping body anchored
+    const ldHead = catalog.getPoseSlotOffset('look_down', 'head');
+    const ldFace = catalog.getPoseSlotOffset('look_down', 'face');
+    const ldBody = catalog.getPoseSlotOffset('look_down', 'body');
+    expect(ldHead.dx).toBeGreaterThan(0);
+    expect(ldHead.dRotate).toBeGreaterThan(0);
+    expect(ldFace.dy).toBeGreaterThan(0);
+    expect(ldBody.dx).toBe(0);
   });
 
   test('sniff-and-tilt comedy drop: hat drops to floor during sniff & post-sniff curious then springs back on idle, while ribbon tucks cleanly', () => {
