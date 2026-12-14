@@ -98,6 +98,10 @@ function getToolStatusHint(toolName) {
       return '正在用力計算雜湊與轉換... 🔐';
     case 'get_app_info':
       return '正在翻閱我的版本檔案與使用說明... 📖';
+    case 'propose_settings_change':
+      return '正在整理設定變更預覽清單... ⚙️';
+    case 'apply_settings_change':
+      return '正在為主人套用已確認的設定... ✨';
     default:
       return `正在執行 ${toolName}... (•ө•)و`;
   }
@@ -1466,7 +1470,10 @@ ${scenarioText}
    - 使用者說「全部脫掉/脫光」時，mode 請用 "clear"。
 5. 當主人要求計算 MD5、SHA256、雜湊值 (Hash) 或進行字串編碼轉換時，嚴禁自行心算或臆測雜湊值，必須優先呼叫 compute_hash 工具以保證 100% 精準。若主人說「把剪貼簿的內容轉成 MD5」，請先呼叫 read_clipboard 取得文字，再呼叫 compute_hash。
 6. 當主人詢問「你是什麼版本」「有哪些功能」「怎麼使用」「有哪些斜線指令或快捷鍵」「目前設定是什麼（例如哪個模型、資料存在哪裡）」等關於 Wiki Wiki 自身資訊與教學時，務必優先呼叫 get_app_info 工具取得真實資訊後再回覆，嚴禁憑空臆測版本號或不存在的功能。
-7. 完成所有步驟後，請完全依你的性格自然且清晰地回覆執行結果。`;
+7. 當主人要求調整 Wiki Wiki 的任何設定（例如換主題、調大小、調整喝水計畫、開關散步／自言自語／音量／整點報時等）時，必須嚴格遵守兩段式確認流程：
+   - 第一步：先呼叫 propose_settings_change(changes) 產生變更清單與 proposalId，將「項目：目前值 → 變更後」完整列出給主人，並明確詢問「確定要套用以上變更嗎？」。
+   - 第二步：嚴禁在同一輪直接呼叫 apply_settings_change！必須等主人在下一則訊息明確同意（例如「好」「同意」「確定」）後，才能呼叫 apply_settings_change(proposalId, userConfirmed=true) 正式寫入並生效。
+8. 完成所有步驟後，請完全依你的性格自然且清晰地回覆執行結果。`;
         
         sessionContext.push({ role: 'user', parts: [{ text: text }] });
         
@@ -1507,6 +1514,7 @@ ${scenarioText}
         broadcastLiveInspector('');
 
         let stepCount = 0;
+        let proposedSettingsThisTurn = false;
         let finalResponseText = '';
 
         while (stepCount < maxAgentSteps) {
@@ -1674,6 +1682,19 @@ ${scenarioText}
               continue;
             }
 
+            if (call.name === 'propose_settings_change') {
+              proposedSettingsThisTurn = true;
+            }
+            if (call.name === 'apply_settings_change' && proposedSettingsThisTurn) {
+              const blockMsg = '❌ 安全攔截：禁止在同一輪對話中未經主人回覆同意就直接套用設定！請先將 propose_settings_change 的變更清單呈現給主人並詢問是否同意，等主人下一輪同意後再呼叫 apply_settings_change。';
+              stepRecord.responses.push({ name: call.name, result: blockMsg });
+              broadcastLiveInspector('');
+              const fnResp = { name: call.name, response: { result: blockMsg } };
+              if (call.id) fnResp.id = call.id;
+              functionResponses.push({ functionResponse: fnResp });
+              continue;
+            }
+
             try {
               if (!activeMcpClient) {
                 throw new Error("MCP Client 尚未連線或未初始化完成");
@@ -1696,13 +1717,16 @@ ${scenarioText}
               functionResponses.push({ functionResponse: fnResp });
 
               // 即時反映本地狀態更新
-              if (call.name === 'add_todo' || call.name === 'update_todo' || call.name === 'delete_todo' || call.name === 'change_outfit') {
+              if (call.name === 'add_todo' || call.name === 'update_todo' || call.name === 'delete_todo' || call.name === 'change_outfit' || call.name === 'apply_settings_change') {
                 loadPetState();
                 if (call.name === 'change_outfit') {
                   if (typeof applyOutfitPos === 'function') {
                     applyOutfitPos();
                   }
                   ipcRenderer.send('update-outfit', petState.outfits || []);
+                }
+                if (call.name === 'apply_settings_change' && textResult.startsWith('✅')) {
+                  ipcRenderer.send('settings-changed', petState.settings || {});
                 }
                 ipcRenderer.send('pet-state-changed');
               }

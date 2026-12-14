@@ -27,6 +27,12 @@ const {
   normalizeSubtasks,
   getSubtaskProgress
 } = require('../utils/todo_store');
+const {
+  EDITABLE_SETTING_SPECS,
+  createSettingsProposalStore
+} = require('../utils/settings_patch');
+
+const settingsProposalStore = createSettingsProposalStore();
 
 function getPetState() {
   if (fs.existsSync(petStatePath)) {
@@ -222,6 +228,38 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               description: "查詢主題：'version'(版本)、'settings'(目前設定摘要)、'usage'(基本操作教學)、'shortcuts'(快捷鍵)、'commands'(斜線指令)、'features'(功能介紹)、'paths'(本地資料位置)、'all'(完整總覽，預設)。"
             }
           }
+        }
+      },
+      {
+        name: "propose_settings_change",
+        description: `【第一階段：預覽設定變更，不會寫入磁碟】當主人要求調整 Wiki Wiki 設定（例如主題、角色大小、散步、自言自語、對話自動隱藏、音效音量、整點報時、喝水計畫等）時，必須先呼叫本工具產生「變更清單與 proposalId」，並完整呈現給主人詢問是否同意。嚴禁在主人回覆同意前自行呼叫 apply_settings_change！可調整欄位：${Object.keys(EDITABLE_SETTING_SPECS).join(', ')}`,
+        inputSchema: {
+          type: "object",
+          properties: {
+            changes: {
+              type: "object",
+              description: "要變更的設定鍵值物件，例如 { \"theme\": \"midnight\", \"waterDailyGoalMl\": 2200, \"enableWaterReminder\": true }"
+            }
+          },
+          required: ["changes"]
+        }
+      },
+      {
+        name: "apply_settings_change",
+        description: "【第二階段：正式套用設定】僅可在主人於上一輪對話檢視過 propose_settings_change 的變更清單並明確回覆同意（如「好」「同意」「套用」）後呼叫！必須提供對應的 proposalId 且 userConfirmed 為 true。",
+        inputSchema: {
+          type: "object",
+          properties: {
+            proposalId: {
+              type: "string",
+              description: "由 propose_settings_change 回傳的變更提案編號（例如 cfg_a1b2c3d4）"
+            },
+            userConfirmed: {
+              type: "boolean",
+              description: "主人是否已明確同意此變更清單（必須為 true 才會套用）"
+            }
+          },
+          required: ["proposalId", "userConfirmed"]
         }
       }
     ],
@@ -522,6 +560,38 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const topic = (args && args.topic) ? String(args.topic) : "all";
     return {
       content: [{ type: "text", text: getAppInfo(topic) }]
+    };
+  }
+
+  if (name === "propose_settings_change") {
+    const state = getPetState();
+    const currentSettings = (state && state.settings) || {};
+    const res = settingsProposalStore.propose(currentSettings, args && args.changes);
+    if (!res.ok) {
+      return {
+        content: [{ type: "text", text: `無法建立設定變更清單：${res.error}` }]
+      };
+    }
+    return {
+      content: [{ type: "text", text: res.previewText }]
+    };
+  }
+
+  if (name === "apply_settings_change") {
+    const proposalId = args && args.proposalId ? String(args.proposalId) : "";
+    const userConfirmed = Boolean(args && args.userConfirmed === true);
+    const res = settingsProposalStore.apply(proposalId, { userConfirmed });
+    if (!res.ok) {
+      return {
+        content: [{ type: "text", text: `套用設定失敗：${res.error}` }]
+      };
+    }
+    const state = getPetState();
+    state.settings = { ...(state.settings || {}), ...res.changes };
+    savePetState(state);
+    const appliedList = res.diffs.map((d) => `- ${d.label}：${d.fromText} → ${d.toText}`).join('\n');
+    return {
+      content: [{ type: "text", text: `✅ 已正式套用設定變更：\n${appliedList}` }]
     };
   }
 
