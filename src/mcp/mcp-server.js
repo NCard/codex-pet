@@ -31,6 +31,13 @@ const {
   EDITABLE_SETTING_SPECS,
   createSettingsProposalStore
 } = require('../utils/settings_patch');
+const {
+  getLocalDateKey,
+  calculateRecommendedWaterMl,
+  normalizeWaterLog,
+  recordWaterIntake
+} = require('../utils/wellness_tracker');
+const { incrementCompanionStat } = require('../utils/companion_stats');
 
 const settingsProposalStore = createSettingsProposalStore();
 
@@ -260,6 +267,27 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             }
           },
           required: ["proposalId", "userConfirmed"]
+        }
+      },
+      {
+        name: "log_water_intake",
+        description: "幫主人記錄一次喝水量（ml）並累計到今日喝水進度與陪伴成就統計。當主人說「喝水 300」「剛喝了一杯水」「記錄喝水 500ml」時請直接呼叫本工具（不要誤呼叫 propose_settings_change）。若主人未指定毫升數，可省略 amountMl，系統會自動採用主人的預設單杯喝水量。",
+        inputSchema: {
+          type: "object",
+          properties: {
+            amountMl: {
+              type: "number",
+              description: "本次喝水量（毫升 ml，1～5000）；若省略則自動使用設定中的單杯預設喝水量（預設 250 ml）"
+            }
+          }
+        }
+      },
+      {
+        name: "get_water_progress",
+        description: "查詢主人今日的喝水進度（已喝總量、每日目標、完成百分比、剩餘水量、今日飲水次數與建議喝水量）。",
+        inputSchema: {
+          type: "object",
+          properties: {}
         }
       }
     ],
@@ -592,6 +620,77 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const appliedList = res.diffs.map((d) => `- ${d.label}：${d.fromText} → ${d.toText}`).join('\n');
     return {
       content: [{ type: "text", text: `✅ 已正式套用設定變更：\n${appliedList}` }]
+    };
+  }
+
+  if (name === "log_water_intake") {
+    const state = getPetState();
+    const s = (state && state.settings) || {};
+    const defaultCupMl = Math.max(50, Math.min(1000, Number(s.waterCupMl) || 250));
+    const dailyGoalMl = Math.max(500, Math.min(6000, Number(s.waterDailyGoalMl) || 2150));
+    const rawAmount = (args && args.amountMl !== undefined && args.amountMl !== null && args.amountMl !== '')
+      ? Number(args.amountMl)
+      : defaultCupMl;
+
+    const result = recordWaterIntake(state.waterLog, rawAmount, {
+      dailyGoalMl,
+      todayKey: getLocalDateKey()
+    });
+    if (!result.ok) {
+      return {
+        content: [{ type: "text", text: `無法記錄喝水量：${result.error}` }]
+      };
+    }
+
+    state.waterLog = result.log;
+    state.stats = incrementCompanionStat(state.stats, 'waterTotalMl', result.addedMl);
+    if (result.justReachedGoal) {
+      state.stats = incrementCompanionStat(state.stats, 'waterDaysMetGoal', 1);
+    }
+    const hpGain = 4 + Math.floor(Math.random() * 5);
+    const mpGain = 6 + Math.floor(Math.random() * 5);
+    state.hunger = Math.min(100, (typeof state.hunger === 'number' ? state.hunger : 100) + hpGain);
+    state.mood = Math.min(100, (typeof state.mood === 'number' ? state.mood : 100) + mpGain);
+    savePetState(state);
+
+    const remainingMl = Math.max(0, result.dailyGoalMl - result.totalMl);
+    const goalLine = result.justReachedGoal
+      ? '🎉 恭喜！今日喝水目標剛剛達標！'
+      : (result.goalReached ? '✨ 今日目標已達標，繼續保持水分充足！' : `距離今日目標還差 ${remainingMl} ml`);
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: `💧 已成功記錄喝水 +${result.addedMl} ml！\n今日進度：${result.totalMl} / ${result.dailyGoalMl} ml（${result.percent}%，共 ${result.log.entries.length} 次）\n${goalLine}`
+        }
+      ]
+    };
+  }
+
+  if (name === "get_water_progress") {
+    const state = getPetState();
+    const s = (state && state.settings) || {};
+    const dailyGoalMl = Math.max(500, Math.min(6000, Number(s.waterDailyGoalMl) || 2150));
+    const cupMl = Math.max(50, Math.min(1000, Number(s.waterCupMl) || 250));
+    const log = normalizeWaterLog(state.waterLog, getLocalDateKey());
+    const pct = Math.min(100, Math.round((log.totalMl / dailyGoalMl) * 100));
+    const remainingMl = Math.max(0, dailyGoalMl - log.totalMl);
+    const rec = calculateRecommendedWaterMl(s.waterWeightKg || 65, s.waterActivityLevel || 'normal');
+    const recentEntries = log.entries.slice(-5).map((e) => {
+      const t = new Date(e.at);
+      const hm = Number.isNaN(t.getTime()) ? '' : `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+      return `${hm ? `${hm} ` : ''}+${e.ml}ml`;
+    });
+
+    const lines = [
+      `💧 今日喝水進度（${log.date}）：${log.totalMl} / ${dailyGoalMl} ml（${pct}%）`,
+      remainingMl > 0 ? `- 距離目標尚需：${remainingMl} ml（約 ${Math.ceil(remainingMl / cupMl)} 杯，預設單杯 ${cupMl} ml）` : '- 🎉 今日喝水目標已達標！',
+      `- 今日紀錄次數：${log.entries.length} 次${recentEntries.length > 0 ? `（最近：${recentEntries.join('、')}）` : ''}`,
+      `- 依體重 ${rec.weightKg}kg / ${rec.activityLabel} 建議：${rec.recommendedMl} ml（區間 ${rec.minMl}～${rec.maxMl} ml）`
+    ];
+    return {
+      content: [{ type: "text", text: lines.join('\n') }]
     };
   }
 

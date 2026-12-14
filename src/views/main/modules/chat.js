@@ -109,6 +109,10 @@ function getToolStatusHint(toolName) {
       return '正在整理設定變更預覽清單... ⚙️';
     case 'apply_settings_change':
       return '正在為主人套用已確認的設定... ✨';
+    case 'log_water_intake':
+      return '正在幫主人記錄喝水量... 💧';
+    case 'get_water_progress':
+      return '正在查詢今日喝水進度... 💧';
     default:
       return `正在執行 ${toolName}... (•ө•)و`;
   }
@@ -1150,7 +1154,7 @@ function init({
     const isLocalPetToolIntent = Boolean(
       currentAI &&
       !isExplicitProCmd &&
-      /(鬧鐘|提醒我|待辦|todo|換裝|戴上|穿上|脫下|摘掉|全部脫掉)/i.test(text)
+      /(鬧鐘|提醒我|待辦|todo|換裝|戴上|穿上|脫下|摘掉|全部脫掉|喝水|飲水|補水)/i.test(text)
     );
     const canRouteHighTier = Boolean(ipcRenderer && typeof ipcRenderer.invoke === 'function') && !isLocalPetToolIntent && (
       attachedImages.length > 0 || isExplicitProCmd || (isHighTierEnabled() && (useHighTierMode || !currentAI))
@@ -1606,10 +1610,11 @@ ${scenarioText}
    - 使用者說「全部脫掉/脫光」時，mode 請用 "clear"。
 5. 當主人要求計算 MD5、SHA256、雜湊值 (Hash) 或進行字串編碼轉換時，嚴禁自行心算或臆測雜湊值，必須優先呼叫 compute_hash 工具以保證 100% 精準。若主人說「把剪貼簿的內容轉成 MD5」，請先呼叫 read_clipboard 取得文字，再呼叫 compute_hash。
 6. 當主人詢問「你是什麼版本」「有哪些功能」「怎麼使用」「有哪些斜線指令或快捷鍵」「目前設定是什麼（例如哪個模型、資料存在哪裡）」等關於 Wiki Wiki 自身資訊與教學時，務必優先呼叫 get_app_info 工具取得真實資訊後再回覆，嚴禁憑空臆測版本號或不存在的功能。
-7. 當主人要求調整 Wiki Wiki 的任何設定（例如換主題、調大小、調整喝水計畫、開關散步／自言自語／音量／整點報時等）時，必須嚴格遵守兩段式確認流程：
+7. 當主人要求調整 Wiki Wiki 的任何設定（例如換主題、調大小、調整喝水計畫目標、開關散步／自言自語／音量／整點報時等）時，必須嚴格遵守兩段式確認流程：
    - 第一步：先呼叫 propose_settings_change(changes) 產生變更清單與 proposalId，將「項目：目前值 → 變更後」完整列出給主人，並明確詢問「確定要套用以上變更嗎？」。
    - 第二步：嚴禁在同一輪直接呼叫 apply_settings_change！必須等主人在下一則訊息明確同意（例如「好」「同意」「確定」）後，才能呼叫 apply_settings_change(proposalId, userConfirmed=true) 正式寫入並生效。
-8. 完成所有步驟後，請完全依你的性格自然且清晰地回覆執行結果。`;
+8. 當主人說「喝水 300」「剛喝了一杯水」「記錄喝水 500ml」是在記錄本次喝水，請直接呼叫 log_water_intake（不要誤呼叫 propose_settings_change）；詢問今日喝水量時請呼叫 get_water_progress。
+9. 完成所有步驟後，請完全依你的性格自然且清晰地回覆執行結果。`;
         
         sessionContext.push({ role: 'user', parts: [{ text: text }] });
         
@@ -1863,7 +1868,7 @@ ${scenarioText}
               }
 
               // 即時反映本地狀態更新
-              if (call.name === 'add_todo' || call.name === 'update_todo' || call.name === 'delete_todo' || call.name === 'change_outfit' || call.name === 'apply_settings_change') {
+              if (call.name === 'add_todo' || call.name === 'update_todo' || call.name === 'delete_todo' || call.name === 'change_outfit' || call.name === 'apply_settings_change' || call.name === 'log_water_intake') {
                 loadPetState();
                 if (call.name === 'change_outfit') {
                   if (typeof applyOutfitPos === 'function') {
