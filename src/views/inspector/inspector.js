@@ -4,6 +4,7 @@ const { pathToFileURL } = require('url');
 const { renderMarkdown } = require('../../utils/markdown');
 const { resolveChatImagePath } = require('../../utils/chat_image_store');
 const { hydrateUiIcons } = require('../../utils/ui_icons');
+const { renderApprovalCardHtml } = require('../../utils/approval_card');
 
 hydrateUiIcons(document);
 
@@ -184,6 +185,9 @@ function renderConversationTurns(turns, isRunning) {
       ? renderMarkdown(turn.text || '')
       : escapeHtml(turn.text || '').replace(/\n/g, '<br/>');
     const imagesHtml = renderTurnImagesHtml(turn.images);
+    const approvalHtml = isKiwi && turn.pendingApproval
+      ? renderApprovalCardHtml(turn.pendingApproval)
+      : '';
 
     parts.push(`
       <div class="inspector-turn ${isKiwi ? 'kiwi' : 'user'}">
@@ -194,7 +198,7 @@ function renderConversationTurns(turns, isRunning) {
             ${badgeHtml}
             ${timeStr ? `<span class="inspector-turn-time">${escapeHtml(timeStr)}</span>` : ''}
           </div>
-          <div class="inspector-turn-body">${bodyHtml}${imagesHtml}</div>
+          <div class="inspector-turn-body">${bodyHtml}${imagesHtml}${approvalHtml}</div>
         </div>
       </div>
     `);
@@ -344,9 +348,51 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// 代碼區塊內部複製按鈕 & 截圖縮圖點擊放大委派
+// 代碼區塊內部複製按鈕、截圖縮圖點擊放大、以及代理核准卡片互動委派
 if (contentEl) {
+  function submitApprovalOther(proposalId) {
+    const input = contentEl.querySelector(`.agent-approval-other-input[data-other-input="${proposalId}"]`);
+    if (!input) return;
+    const customText = input.value.trim();
+    if (!customText) {
+      input.focus();
+      return;
+    }
+    ipcRenderer.send('agent-approval-action', {
+      proposalId,
+      action: 'other',
+      customText
+    });
+  }
+
   contentEl.addEventListener('click', (e) => {
+    const approvalBtn = e.target.closest('[data-approval-action]');
+    if (approvalBtn) {
+      const action = approvalBtn.getAttribute('data-approval-action');
+      const proposalId = approvalBtn.getAttribute('data-proposal-id');
+      if (!proposalId) return;
+      if (action === 'toggle-other') {
+        const box = contentEl.querySelector(`.agent-approval-other-box[data-other-box="${proposalId}"]`);
+        if (box) {
+          const isHidden = box.style.display === 'none';
+          box.style.display = isHidden ? 'flex' : 'none';
+          if (isHidden) {
+            const input = box.querySelector('.agent-approval-other-input');
+            if (input) input.focus();
+          }
+        }
+        return;
+      }
+      if (action === 'submit-other') {
+        submitApprovalOther(proposalId);
+        return;
+      }
+      if (action === 'approve' || action === 'reject') {
+        ipcRenderer.send('agent-approval-action', { proposalId, action });
+      }
+      return;
+    }
+
     const thumb = e.target.closest('.chat-img-thumb');
     if (thumb) {
       openLightbox(thumb.getAttribute('data-full-src') || thumb.src);
@@ -364,6 +410,16 @@ if (contentEl) {
         btn.innerText = originalText;
         btn.style.color = '#e2e8f0';
       }, 1500);
+    }
+  });
+
+  contentEl.addEventListener('keydown', (e) => {
+    const input = e.target.closest('.agent-approval-other-input');
+    if (!input || e.isComposing) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const proposalId = input.getAttribute('data-other-input');
+      if (proposalId) submitApprovalOther(proposalId);
     }
   });
 }

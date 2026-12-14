@@ -218,11 +218,38 @@ function createSettingsProposalStore(nowFn = () => Date.now()) {
   return { propose, apply, listPendingCount: () => proposals.size };
 }
 
+function parseProposalPreview(previewText) {
+  const raw = String(previewText || '');
+  const idMatch = raw.match(/編號：`?(cfg_[a-f0-9]+)`?/i);
+  if (!idMatch) return null;
+
+  const proposalId = idMatch[1];
+  const diffs = [];
+  const lineRegex = /^-\s+\*\*(.+?)\*\*（`([^`]+)`）：`([^`]*)`\s*→\s*`([^`]*)`/gm;
+  let match;
+  while ((match = lineRegex.exec(raw)) !== null) {
+    diffs.push({
+      label: match[1].trim(),
+      key: match[2].trim(),
+      fromText: match[3],
+      toText: match[4]
+    });
+  }
+
+  return {
+    proposalId,
+    status: 'pending',
+    diffs,
+    createdAt: Date.now()
+  };
+}
+
 module.exports = {
   EDITABLE_SETTING_SPECS,
   SENSITIVE_BLOCKED_KEYS,
   PROPOSAL_TTL_MS,
   formatSettingValue,
   validateSettingEntry,
-  createSettingsProposalStore
+  createSettingsProposalStore,
+  parseProposalPreview
 };

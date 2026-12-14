@@ -3,8 +3,10 @@ const assert = require('node:assert/strict');
 
 const {
   validateSettingEntry,
-  createSettingsProposalStore
+  createSettingsProposalStore,
+  parseProposalPreview
 } = require('../src/utils/settings_patch');
+const { renderApprovalCardHtml } = require('../src/utils/approval_card');
 
 test('validateSettingEntry blocks sensitive keys and validates types, ranges, and enums', () => {
   assert.equal(validateSettingEntry('apiKey', 'secret').ok, false);
@@ -54,4 +56,34 @@ test('createSettingsProposalStore enforces two-phase confirmation, single-use to
   assert.equal(p2.ok, true);
   const expired = store.apply(p2.proposalId, { userConfirmed: true }, now + 6 * 60 * 1000);
   assert.equal(expired.ok, false);
+});
+
+test('parseProposalPreview & renderApprovalCardHtml produce interactive allow/reject/other card', () => {
+  const store = createSettingsProposalStore(() => 100000);
+  const proposal = store.propose({ waterCupMl: 250 }, { waterCupMl: 300 }, 100000);
+  assert.equal(proposal.ok, true);
+
+  const parsed = parseProposalPreview(proposal.previewText);
+  assert.ok(parsed);
+  assert.equal(parsed.proposalId, proposal.proposalId);
+  assert.equal(parsed.status, 'pending');
+  assert.equal(parsed.diffs.length, 1);
+  assert.equal(parsed.diffs[0].key, 'waterCupMl');
+  assert.equal(parsed.diffs[0].fromText, '250');
+  assert.equal(parsed.diffs[0].toText, '300');
+
+  const pendingHtml = renderApprovalCardHtml(parsed);
+  assert.match(pendingHtml, /data-approval-action="approve"/);
+  assert.match(pendingHtml, /data-approval-action="reject"/);
+  assert.match(pendingHtml, /data-approval-action="toggle-other"/);
+  assert.match(pendingHtml, /agent-approval-other-input/);
+
+  const customHtml = renderApprovalCardHtml({
+    ...parsed,
+    status: 'custom',
+    customText: '我是要記錄喝水 <script>alert(1)</script>'
+  });
+  assert.doesNotMatch(customHtml, /data-approval-action="approve"/);
+  assert.doesNotMatch(customHtml, /<script>/);
+  assert.match(customHtml, /&lt;script&gt;/);
 });

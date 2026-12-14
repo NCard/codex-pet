@@ -947,6 +947,13 @@ app.whenReady().then(() => {
     }
   });
 
+  // 檢閱板內的代理核准卡片按鈕（允許 / 拒絕 / 其他）轉送至主視窗處理
+  ipcMain.on('agent-approval-action', (_event, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('agent-approval-action', payload);
+    }
+  });
+
   ipcMain.on('open-alarm', () => {
     if (alarmWin) {
       alarmWin.focus();

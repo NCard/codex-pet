@@ -6,6 +6,8 @@ const { buildScenarioPrompt } = require('../../../utils/scenarios');
 const { createChatInputHistory } = require('../../../utils/chat_input_history');
 const { filterSlashSkills } = require('../../../utils/slash_skills');
 const { getUiIconSvg } = require('../../../utils/ui_icons');
+const { parseProposalPreview } = require('../../../utils/settings_patch');
+const { renderApprovalCardHtml } = require('../../../utils/approval_card');
 
 let bubbleTimeout = null;
 let chatAutoHideTimer = null;
@@ -24,6 +26,7 @@ let lastReasoningTrajectory = null;
 let pendingMonologueContext = '';
 const MAX_HISTORY_MESSAGES = 20;
 const inputHistory = createChatInputHistory();
+const pendingApprovalsById = new Map();
 
 function createSessionId(prefix = 'ctx') {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -33,6 +36,7 @@ function resetActiveSession() {
   sessionContext = [];
   currentSessionId = '';
   currentSessionTurns = [];
+  pendingApprovalsById.clear();
   lastRealReply = '';
   lastRealReplyRaw = '';
   lastReasoningTrajectory = null;
@@ -55,7 +59,8 @@ function pushSessionTurn(turn) {
     category: turn.category || 'ai',
     model: turn.model || '',
     agentName: turn.agentName || '',
-    images: Array.isArray(turn.images) ? turn.images.slice() : []
+    images: Array.isArray(turn.images) ? turn.images.slice() : [],
+    pendingApproval: turn.pendingApproval || null
   });
   if (currentSessionTurns.length > MAX_HISTORY_MESSAGES * 2) {
     currentSessionTurns.shift();
@@ -1646,6 +1651,7 @@ ${scenarioText}
 
         let stepCount = 0;
         let proposedSettingsThisTurn = false;
+        let latestProposalForTurn = null;
         let finalResponseText = '';
 
         while (stepCount < maxAgentSteps) {
@@ -1847,6 +1853,15 @@ ${scenarioText}
 
               functionResponses.push({ functionResponse: fnResp });
 
+              // 擷取設定提案結構，讓對話氣泡與檢閱板呈現「允許 / 拒絕 / 其他」代理核准卡
+              if (call.name === 'propose_settings_change') {
+                const parsedProposal = parseProposalPreview(textResult);
+                if (parsedProposal) {
+                  latestProposalForTurn = parsedProposal;
+                  pendingApprovalsById.set(parsedProposal.proposalId, parsedProposal);
+                }
+              }
+
               // 即時反映本地狀態更新
               if (call.name === 'add_todo' || call.name === 'update_todo' || call.name === 'delete_todo' || call.name === 'change_outfit' || call.name === 'apply_settings_change') {
                 loadPetState();
@@ -1933,9 +1948,10 @@ ${scenarioText}
         // 確保不超過 MAX_HISTORY_MESSAGES 並維持 context 合法性
         trimSessionContext(sessionContext, MAX_HISTORY_MESSAGES);
   
-        // 格式化 Markdown 排版（支援加粗、代碼塊、清單、段落分行）
+        // 格式化 Markdown 排版（支援加粗、代碼塊、清單、段落分行），若有待核准設定提案則附上互動核准卡
         lastRealReplyRaw = finalResponseText || "";
-        const formattedHtml = renderMarkdown(lastRealReplyRaw);
+        const approvalCardHtml = latestProposalForTurn ? renderApprovalCardHtml(latestProposalForTurn) : '';
+        const formattedHtml = renderMarkdown(lastRealReplyRaw) + approvalCardHtml;
         lastRealReply = formattedHtml;
         chatContent.innerHTML = formattedHtml;
         
@@ -1946,7 +1962,8 @@ ${scenarioText}
           text: finalResponseText || '',
           timestamp: Date.now(),
           category: 'ai',
-          model: activeModelForLog
+          model: activeModelForLog,
+          pendingApproval: latestProposalForTurn || null
         });
         saveChatHistory('kiwi', finalResponseText || '', {
           sessionId: turnSessionId,
@@ -1966,7 +1983,12 @@ ${scenarioText}
         if (typeof onThinkingChange === 'function') onThinkingChange(false);
         if (typeof onSpeakBurst === 'function') onSpeakBurst(1800);
         bubbleKind = 'chat';
-        scheduleChatAutoHide();
+        if (latestProposalForTurn) {
+          // 等待主人點擊允許／拒絕／其他時，暫停自動隱藏氣泡
+          cancelChatAutoHide();
+        } else {
+          scheduleChatAutoHide();
+        }
         
         // 收到回答後開心地跳躍
         kiwi.classList.add('jumping');
@@ -2013,6 +2035,202 @@ ${scenarioText}
         scheduleChatAutoHide();
       }
     }
+
+  function syncInspectorStateSnapshot(content = '') {
+    if (!ipcRenderer || typeof ipcRenderer.send !== 'function') return;
+    try {
+      ipcRenderer.send('update-inspector-live', {
+        title: 'Wiki Wiki 對話展開檢閱',
+        content: content || lastRealReplyRaw || '',
+        sessionId: currentSessionId,
+        conversationTurns: currentSessionTurns.slice(),
+        reasoningTrajectory: lastReasoningTrajectory,
+        timestamp: Date.now()
+      });
+    } catch (_) {}
+  }
+
+  function refreshApprovalCardInChatBubble(proposal) {
+    if (!chatContent || !proposal || !proposal.proposalId) return;
+    const existingCard = chatContent.querySelector(`.agent-approval-card[data-proposal-id="${proposal.proposalId}"]`);
+    if (existingCard) {
+      const tempWrap = document.createElement('div');
+      tempWrap.innerHTML = renderApprovalCardHtml(proposal).trim();
+      const nextCard = tempWrap.firstElementChild;
+      if (nextCard) {
+        existingCard.replaceWith(nextCard);
+        lastRealReply = chatContent.innerHTML;
+      }
+    }
+  }
+
+  async function handleApprovalAction({ proposalId, action, customText = '' } = {}) {
+    if (!proposalId) return;
+    const proposal = pendingApprovalsById.get(proposalId);
+    if (!proposal || proposal.status !== 'pending') return;
+
+    const turnSessionId = ensureActiveSessionId();
+    const activeModelForLog = petState.settings?.aiModel || 'gemini-3.5-flash-lite';
+
+    if (action === 'approve') {
+      proposal.status = 'applying';
+      refreshApprovalCardInChatBubble(proposal);
+      syncInspectorStateSnapshot();
+
+      try {
+        const activeMcpClient = resolveMcpClient();
+        if (!activeMcpClient) {
+          throw new Error('MCP Client 尚未連線完成');
+        }
+        const result = await activeMcpClient.callTool({
+          name: 'apply_settings_change',
+          arguments: { proposalId, userConfirmed: true }
+        });
+        const textResult = result && result.content
+          ? result.content.map((c) => c.text).join('\n')
+          : '✅ 已套用設定變更';
+
+        if (textResult.startsWith('✅')) {
+          proposal.status = 'approved';
+          loadPetState();
+          if (ipcRenderer && typeof ipcRenderer.send === 'function') {
+            ipcRenderer.send('settings-changed', petState.settings || {});
+            ipcRenderer.send('pet-state-changed');
+          }
+          const summaryMsg = textResult;
+          sessionContext.push({ role: 'user', parts: [{ text: `我已點擊「允許」套用設定變更（${proposalId}）。` }] });
+          sessionContext.push({ role: 'model', parts: [{ text: summaryMsg }] });
+          trimSessionContext(sessionContext, MAX_HISTORY_MESSAGES);
+          pushSessionTurn({
+            role: 'kiwi',
+            text: summaryMsg,
+            timestamp: Date.now(),
+            category: 'ai',
+            model: activeModelForLog
+          });
+          saveChatHistory('kiwi', summaryMsg, {
+            sessionId: turnSessionId,
+            category: 'ai',
+            model: activeModelForLog
+          });
+          refreshApprovalCardInChatBubble(proposal);
+          lastRealReplyRaw = summaryMsg;
+          syncInspectorStateSnapshot(summaryMsg);
+          if (kiwi) {
+            kiwi.classList.add('jumping');
+            setTimeout(() => { kiwi.classList.remove('jumping'); }, 500);
+          }
+          scheduleChatAutoHide();
+        } else {
+          proposal.status = 'error';
+          proposal.errorMessage = textResult;
+          refreshApprovalCardInChatBubble(proposal);
+          syncInspectorStateSnapshot();
+        }
+      } catch (err) {
+        proposal.status = 'error';
+        proposal.errorMessage = err.message || '套用失敗';
+        refreshApprovalCardInChatBubble(proposal);
+        syncInspectorStateSnapshot();
+      }
+      return;
+    }
+
+    if (action === 'reject') {
+      proposal.status = 'rejected';
+      const cancelMsg = '好的，已取消這項設定變更，不會更動任何設定喔！👌';
+      sessionContext.push({ role: 'user', parts: [{ text: `我已點擊「拒絕」，取消設定變更（${proposalId}）。` }] });
+      sessionContext.push({ role: 'model', parts: [{ text: cancelMsg }] });
+      trimSessionContext(sessionContext, MAX_HISTORY_MESSAGES);
+      pushSessionTurn({
+        role: 'kiwi',
+        text: cancelMsg,
+        timestamp: Date.now(),
+        category: 'ai',
+        model: activeModelForLog
+      });
+      saveChatHistory('kiwi', cancelMsg, {
+        sessionId: turnSessionId,
+        category: 'ai',
+        model: activeModelForLog
+      });
+      refreshApprovalCardInChatBubble(proposal);
+      lastRealReplyRaw = cancelMsg;
+      syncInspectorStateSnapshot(cancelMsg);
+      scheduleChatAutoHide();
+      return;
+    }
+
+    if (action === 'other') {
+      const trimmed = String(customText || '').trim();
+      if (!trimmed) return;
+      proposal.status = 'custom';
+      proposal.customText = trimmed;
+      refreshApprovalCardInChatBubble(proposal);
+      syncInspectorStateSnapshot();
+      await sendMessage(trimmed);
+    }
+  }
+
+  // 桌面對話氣泡內的代理核准卡片互動委派
+  if (chatContent) {
+    function submitBubbleApprovalOther(proposalId) {
+      const input = chatContent.querySelector(`.agent-approval-other-input[data-other-input="${proposalId}"]`);
+      if (!input) return;
+      const customText = input.value.trim();
+      if (!customText) {
+        input.focus();
+        return;
+      }
+      handleApprovalAction({ proposalId, action: 'other', customText });
+    }
+
+    chatContent.addEventListener('click', (e) => {
+      const approvalBtn = e.target.closest('[data-approval-action]');
+      if (!approvalBtn) return;
+      e.stopPropagation();
+      const action = approvalBtn.getAttribute('data-approval-action');
+      const proposalId = approvalBtn.getAttribute('data-proposal-id');
+      if (!proposalId) return;
+      if (action === 'toggle-other') {
+        const box = chatContent.querySelector(`.agent-approval-other-box[data-other-box="${proposalId}"]`);
+        if (box) {
+          const isHidden = box.style.display === 'none';
+          box.style.display = isHidden ? 'flex' : 'none';
+          if (isHidden) {
+            const input = box.querySelector('.agent-approval-other-input');
+            if (input) input.focus();
+          }
+        }
+        return;
+      }
+      if (action === 'submit-other') {
+        submitBubbleApprovalOther(proposalId);
+        return;
+      }
+      if (action === 'approve' || action === 'reject') {
+        handleApprovalAction({ proposalId, action });
+      }
+    });
+
+    chatContent.addEventListener('keydown', (e) => {
+      const input = e.target.closest('.agent-approval-other-input');
+      if (!input || e.isComposing) return;
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const proposalId = input.getAttribute('data-other-input');
+        if (proposalId) submitBubbleApprovalOther(proposalId);
+      }
+    });
+  }
+
+  // 監聽來自檢閱板的代理核准卡片操作
+  if (ipcRenderer && typeof ipcRenderer.on === 'function') {
+    ipcRenderer.on('agent-approval-action', (_event, payload) => {
+      handleApprovalAction(payload || {});
+    });
+  }
 
   function openChat() {
     // 鬧鐘響起期間，點擊奇異鳥不應該隱藏鬧鐘，而是跳躍提醒使用者注意鬧鐘
