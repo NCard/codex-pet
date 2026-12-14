@@ -99,14 +99,23 @@ const AGENT_SUGGESTED_MODELS = Object.freeze({
   ])
 });
 
+function isModelIncompatibleWithAgent(agentId, modelName) {
+  const m = String(modelName || '').trim().toLowerCase();
+  if (!m) return false;
+  if (agentId === 'antigravity' && /^(gpt-|o[1-9]|codex)/i.test(m)) return true;
+  if (agentId === 'codex' && /^gemini-/i.test(m)) return true;
+  return false;
+}
+
 function sanitizeAgentConfigsMap(raw) {
   const clean = {};
   if (!raw || typeof raw !== 'object') return clean;
   for (const agentId of Object.keys(CLI_AGENT_PRESETS)) {
     const entry = raw[agentId];
     if (!entry || typeof entry !== 'object') continue;
+    const rawModel = typeof entry.model === 'string' ? entry.model.trim() : '';
     clean[agentId] = {
-      model: typeof entry.model === 'string' ? entry.model.trim() : '',
+      model: isModelIncompatibleWithAgent(agentId, rawModel) ? '' : rawModel,
       effort: ['low', 'medium', 'high'].includes(entry.effort) ? entry.effort : DEFAULT_DELEGATION_SETTINGS.highTierEffort,
       sandbox: ['read-only', 'workspace-write'].includes(entry.sandbox) ? entry.sandbox : DEFAULT_DELEGATION_SETTINGS.highTierSandbox,
       workdir: typeof entry.workdir === 'string' ? entry.workdir.trim() : '',

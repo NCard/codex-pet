@@ -341,5 +341,13 @@ test('CLI Agent Delegator Unit Tests', async (t) => {
     assert.equal(codexCfg.highTierSandbox, 'workspace-write');
     assert.equal(codexCfg.highTierWorkdir, 'D:\\repo-a');
     assert.equal(codexCfg.highTierBinaryPath, 'C:\\codex.cmd');
+
+    // 跨代理殘留的不相容模型（例如 antigravity 內殘留 gpt-6.2-sol 或 codex 內殘留 gemini-3.5-pro）會自動清除
+    const polluted = delegator.sanitizeAgentConfigsMap({
+      antigravity: { model: 'gpt-6.2-sol' },
+      codex: { model: 'gemini-3.5-pro' }
+    });
+    assert.equal(polluted.antigravity.model, '');
+    assert.equal(polluted.codex.model, '');
   });
 });

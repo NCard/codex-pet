@@ -1400,6 +1400,14 @@ function createEmptyHighTierAgentConfig(agentId = 'codex') {
   };
 }
 
+function sanitizeModelForHighTierAgent(agentId, modelVal) {
+  const m = typeof modelVal === 'string' ? modelVal.trim() : '';
+  if (!m) return '';
+  if (agentId === 'antigravity' && /^(gpt-|o[1-9]|codex)/i.test(m)) return '';
+  if (agentId === 'codex' && /^gemini-/i.test(m)) return '';
+  return m;
+}
+
 function buildInitialHighTierConfigs(settingsObj = {}, activeAgent = 'codex') {
   const rawMap = (settingsObj.highTierAgentConfigs && typeof settingsObj.highTierAgentConfigs === 'object')
     ? settingsObj.highTierAgentConfigs
@@ -1410,7 +1418,7 @@ function buildInitialHighTierConfigs(settingsObj = {}, activeAgent = 'codex') {
     const saved = rawMap[agentId];
     if (saved && typeof saved === 'object') {
       result[agentId] = {
-        model: typeof saved.model === 'string' ? saved.model.trim() : '',
+        model: sanitizeModelForHighTierAgent(agentId, saved.model),
         effort: saved.effort || defaultSettings.highTierEffort,
         sandbox: saved.sandbox || defaultSettings.highTierSandbox,
         workdir: typeof saved.workdir === 'string' ? saved.workdir.trim() : '',
@@ -1419,9 +1427,9 @@ function buildInitialHighTierConfigs(settingsObj = {}, activeAgent = 'codex') {
           : (workingBinaryPaths[agentId] || '')
       };
     } else if (!hasSavedMap && agentId === activeAgent) {
-      // 舊版設定移轉：僅套用到原本選取的那一個代理，不污染其他代理
+      // 舊版設定移轉：僅套用到原本選取的那一個代理，並排除跨代理不相容模型
       result[agentId] = {
-        model: settingsObj.highTierModel || defaultSettings.highTierModel,
+        model: sanitizeModelForHighTierAgent(agentId, settingsObj.highTierModel || defaultSettings.highTierModel),
         effort: settingsObj.highTierEffort || defaultSettings.highTierEffort,
         sandbox: settingsObj.highTierSandbox || defaultSettings.highTierSandbox,
         workdir: settingsObj.highTierWorkdir || defaultSettings.highTierWorkdir,
@@ -1469,7 +1477,12 @@ function loadHighTierInputsForAgent(agentId) {
   const id = agentId || 'codex';
   const cfg = workingHighTierConfigs[id] || createEmptyHighTierAgentConfig(id);
   workingHighTierConfigs[id] = cfg;
-  if (els.highTierModel) els.highTierModel.value = cfg.model || '';
+  if (els.highTierModel) {
+    els.highTierModel.value = sanitizeModelForHighTierAgent(id, cfg.model);
+    els.highTierModel.placeholder = id === 'antigravity'
+      ? '留空則使用 Antigravity CLI 預設模型（可選 Gemini 清單）'
+      : '留空則自動使用 Codex CLI 預設模型（不支援時會自動降一版重試）';
+  }
   if (els.highTierEffort) els.highTierEffort.value = cfg.effort || defaultSettings.highTierEffort;
   if (els.highTierSandbox) els.highTierSandbox.value = cfg.sandbox || defaultSettings.highTierSandbox;
   if (els.highTierWorkdir) els.highTierWorkdir.value = cfg.workdir || '';
