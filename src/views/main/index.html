@@ -148,20 +148,32 @@
         </div>
       </div>
 
-      <!-- 桌寵 HUD 待辦小徽章（有進行中待辦時顯示，一點直開待辦視窗） -->
-      <button id="pet-todo-badge" class="pet-todo-badge is-clear" type="button" title="點擊開啟待辦事項 (Alt+T)" style="display: none;">
-        <span class="todo-badge-dot" aria-hidden="true"></span>
-        <span class="todo-badge-icon" data-ui-icon="todo" data-ui-size="12"></span>
-        <span id="pet-todo-badge-text" class="todo-badge-text">待辦</span>
-      </button>
+      <!-- 底部單列橫向迷你 Dock（待辦徽章 / 計時膠囊 / 喝水提醒球並排，不再垂直拉長） -->
+      <div id="pet-mini-dock" class="pet-mini-dock" aria-label="快捷狀態列">
+        <!-- 桌寵 HUD 待辦小徽章（有進行中待辦時顯示，一點直開待辦視窗） -->
+        <button id="pet-todo-badge" class="pet-todo-badge is-clear" type="button" title="點擊開啟待辦事項 (Alt+T)" style="display: none;">
+          <span class="todo-badge-dot" aria-hidden="true"></span>
+          <span class="todo-badge-icon" data-ui-icon="todo" data-ui-size="12"></span>
+          <span id="pet-todo-badge-text" class="todo-badge-text">待辦</span>
+        </button>
 
-      <!-- 桌寵 HUD 迷你計時膠囊（番茄鐘倒數 / 碼表，啟動時自動顯示） -->
-      <div id="pet-timer-capsule" class="pet-timer-capsule" style="display: none;" aria-label="計時器">
-        <span id="timer-capsule-icon" class="timer-capsule-icon" data-ui-icon="pomodoro" data-ui-size="14"></span>
-        <span id="timer-capsule-time" class="timer-capsule-time">25:00</span>
-        <button type="button" id="timer-btn-pause" class="timer-capsule-btn" title="暫停">⏸</button>
-        <button type="button" id="timer-btn-reset" class="timer-capsule-btn" title="歸零" style="display: none;">↺</button>
-        <button type="button" id="timer-btn-stop" class="timer-capsule-btn timer-btn-danger" title="結束">✕</button>
+        <!-- 桌寵 HUD 迷你計時膠囊（平時緊湊顯示時間，滑鼠移入才展開暫停／歸零／結束鈕） -->
+        <div id="pet-timer-capsule" class="pet-timer-capsule" style="display: none;" aria-label="計時器">
+          <span id="timer-capsule-icon" class="timer-capsule-icon" data-ui-icon="pomodoro" data-ui-size="13"></span>
+          <span id="timer-capsule-time" class="timer-capsule-time">25:00</span>
+          <span class="timer-capsule-controls">
+            <button type="button" id="timer-btn-pause" class="timer-capsule-btn" title="暫停">⏸</button>
+            <button type="button" id="timer-btn-reset" class="timer-capsule-btn" title="歸零" style="display: none;">↺</button>
+            <button type="button" id="timer-btn-stop" class="timer-capsule-btn timer-btn-danger" title="結束">✕</button>
+          </span>
+        </div>
+
+        <!-- 桌寵 HUD 喝水提醒小徽章（定時提醒時微呼吸亮起，點擊才展開補水小卡） -->
+        <button id="pet-water-badge" class="pet-water-badge" type="button" title="補水時間！點擊展開喝水紀錄小卡" style="display: none;">
+          <span class="water-badge-dot" aria-hidden="true"></span>
+          <span class="water-badge-icon" data-ui-icon="water" data-ui-size="12"></span>
+          <span id="pet-water-badge-text" class="water-badge-text">補水</span>
+        </button>
       </div>
     </div>
   </div>

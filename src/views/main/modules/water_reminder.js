@@ -13,6 +13,8 @@ const { rollStatRecoveryAmount } = require('./status_hud');
 
 function init({
   cardEl,
+  badgeEl,
+  badgeTextEl,
   progressTextEl,
   progressFillEl,
   quickBtn,
@@ -23,9 +25,11 @@ function init({
   getPetState,
   savePetState,
   showTempBubble,
-  getCurrentAction
+  getCurrentAction,
+  onVisibilityChange
 } = {}) {
   let reminderTimer = null;
+  let reminderDue = false;
 
   function getWaterSettings() {
     const state = typeof getPetState === 'function' ? getPetState() : {};
@@ -53,6 +57,24 @@ function init({
     if (quickBtn) {
       quickBtn.textContent = `✅ 喝一杯 (+${cfg.cupMl}ml)`;
     }
+    if (badgeTextEl) {
+      badgeTextEl.textContent = `${pct}%`;
+    }
+  }
+
+  function showBadge({ due = true } = {}) {
+    reminderDue = Boolean(due);
+    renderProgress();
+    if (!badgeEl) return;
+    badgeEl.style.display = 'inline-flex';
+    badgeEl.classList.toggle('is-due', reminderDue);
+  }
+
+  function hideBadge() {
+    reminderDue = false;
+    if (!badgeEl) return;
+    badgeEl.style.display = 'none';
+    badgeEl.classList.remove('is-due');
   }
 
   function showCard() {
@@ -60,11 +82,24 @@ function init({
     renderProgress();
     cardEl.style.display = 'flex';
     if (customInput) customInput.value = '';
+    if (typeof onVisibilityChange === 'function') onVisibilityChange(true);
   }
 
-  function hideCard() {
+  function hideCard({ keepBadge = false } = {}) {
     if (!cardEl) return;
     cardEl.style.display = 'none';
+    if (!keepBadge) hideBadge();
+    if (typeof onVisibilityChange === 'function') onVisibilityChange(false);
+  }
+
+  function toggleCard() {
+    if (!cardEl) return;
+    const isOpen = cardEl.style.display && cardEl.style.display !== 'none';
+    if (isOpen) {
+      hideCard({ keepBadge: reminderDue });
+    } else {
+      showCard();
+    }
   }
 
   function logWater(amountMl) {
@@ -120,8 +155,16 @@ function init({
     reminderTimer = setInterval(() => {
       const action = typeof getCurrentAction === 'function' ? getCurrentAction() : 'idle';
       if (action === 'sleeping') return;
-      showCard();
+      // 定時補水改為在底部 Dock 亮起微呼吸水滴徽章，不強制彈卡拉長高度；點擊即可展開補水小卡
+      showBadge({ due: true });
     }, cfg.intervalMinutes * 60 * 1000);
+  }
+
+  if (badgeEl) {
+    badgeEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleCard();
+    });
   }
 
   if (quickBtn) {
@@ -161,6 +204,9 @@ function init({
   return {
     showCard,
     hideCard,
+    toggleCard,
+    showBadge,
+    hideBadge,
     logWater,
     renderProgress,
     syncSettings,

@@ -747,10 +747,17 @@ timerWidgetRef = timerWidgetModule.init({
   }
 });
 
-// 💧 啟動喝水計畫與互動提醒小卡
+// 💧 啟動喝水計畫與互動提醒小卡 + 頭頂單一活躍卡片槽互斥管理
+const { createHeadSlotGuard } = require('./modules/head_slot');
+const waterCardEl = document.getElementById('water-reminder-card');
+const agentDrawerEl = document.getElementById('agent-hub-drawer');
+let headSlotGuard = null;
+
 const waterReminderModule = require('./modules/water_reminder');
 waterReminderRef = waterReminderModule.init({
-  cardEl: document.getElementById('water-reminder-card'),
+  cardEl: waterCardEl,
+  badgeEl: document.getElementById('pet-water-badge'),
+  badgeTextEl: document.getElementById('pet-water-badge-text'),
   progressTextEl: document.getElementById('water-progress-text'),
   progressFillEl: document.getElementById('water-progress-fill'),
   quickBtn: document.getElementById('water-quick-btn'),
@@ -761,8 +768,32 @@ waterReminderRef = waterReminderModule.init({
   getPetState: () => petState,
   savePetState,
   showTempBubble,
-  getCurrentAction: () => currentAction
+  getCurrentAction: () => currentAction,
+  onVisibilityChange: () => {
+    if (headSlotGuard) headSlotGuard.sync();
+  }
 });
+
+headSlotGuard = createHeadSlotGuard({
+  chatBubble,
+  waterCard: waterCardEl,
+  agentDrawer: agentDrawerEl,
+  monologueBubble,
+  onWaterSuppressed: () => {
+    if (waterReminderRef && typeof waterReminderRef.showBadge === 'function') {
+      waterReminderRef.showBadge({ due: true });
+    }
+  }
+});
+
+if (typeof MutationObserver === 'function') {
+  const headSlotObserver = new MutationObserver(() => {
+    if (headSlotGuard) headSlotGuard.sync();
+  });
+  [chatBubble, waterCardEl, monologueBubble].forEach((el) => {
+    if (el) headSlotObserver.observe(el, { attributes: true, attributeFilter: ['style'] });
+  });
+}
 
 ipcRenderer.on('test-water-reminder', () => {
   if (waterReminderRef) waterReminderRef.showCard();
