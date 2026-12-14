@@ -577,7 +577,11 @@ const INTERACTIVE_MOUSE_SELECTOR = [
   '#agent-hub-compact-pill',
   '.agent-hub-compact-pill',
   '#pet-todo-badge',
-  '.pet-todo-badge'
+  '.pet-todo-badge',
+  '#pet-timer-capsule',
+  '.pet-timer-capsule',
+  '#water-reminder-card',
+  '.water-reminder-card'
 ].join(', ');
 
 function applyIgnoreMouseState(ignore) {
@@ -646,6 +650,16 @@ const physicsCtx = {
 };
 physics.initDragging(physicsCtx);
 
+const { incrementCompanionStat } = require('../../utils/companion_stats');
+function recordCompanionStat(key, delta = 1) {
+  if (!petState) return;
+  petState.stats = incrementCompanionStat(petState.stats, key, delta);
+  savePetState();
+}
+
+let timerWidgetRef = null;
+let waterReminderRef = null;
+
 const chat = require('./modules/chat');
 const { showTempBubble, showAlarmBubble, updateAlarmDialogue, openChat, openChatWithSeed, sendMessage, refreshAutoHideTimer, refreshChatModeBar: syncChatModeBarFn, getIsAlarmActive, dismissAlarm } = chat.init({
   chatBubble, chatContent, chatClose, chatClear, chatInput, chatEscHint, customMenu,
@@ -661,7 +675,10 @@ const { showTempBubble, showAlarmBubble, updateAlarmDialogue, openChat, openChat
   clearChatHistory: () => stateManager.clearChatHistory(),
   resetIdle, ipcRenderer,
   onThinkingChange: (val) => { if (spriteAnimatorRef) spriteAnimatorRef.setThinking(val); },
-  onSpeakBurst: (ms) => { if (spriteAnimatorRef) spriteAnimatorRef.triggerSpeakBurst(ms); }
+  onSpeakBurst: (ms) => { if (spriteAnimatorRef) spriteAnimatorRef.triggerSpeakBurst(ms); },
+  getTimerWidget: () => timerWidgetRef,
+  getWaterReminder: () => waterReminderRef,
+  onStatIncrement: recordCompanionStat
 });
 refreshChatAutoHide = refreshAutoHideTimer;
 refreshChatModeBar = syncChatModeBarFn;
@@ -677,6 +694,55 @@ statusHudRef = statusHudModule.init({
   getPetState: () => petState,
   getCpuUsage: () => latestCpuUsage,
   onOpenTodo: () => ipcRenderer.send('open-todo')
+});
+
+// 🍅 啟動桌面迷你計時膠囊（番茄鐘倒數 / 碼表）
+const timerWidgetModule = require('./modules/timer_widget');
+timerWidgetRef = timerWidgetModule.init({
+  capsuleEl: document.getElementById('pet-timer-capsule'),
+  iconEl: document.getElementById('timer-capsule-icon'),
+  timeEl: document.getElementById('timer-capsule-time'),
+  pauseBtn: document.getElementById('timer-btn-pause'),
+  resetBtn: document.getElementById('timer-btn-reset'),
+  stopBtn: document.getElementById('timer-btn-stop'),
+  kiwi,
+  kiwiAccessory,
+  setIsWorking: (v) => { isWorking = v; },
+  onPomodoroFinish: (mins) => {
+    recordCompanionStat('pomodoroDoneCount', 1);
+    const mpGain = statusHudModule.rollStatRecoveryAmount(12, 3);
+    petState.mood = Math.min(100, (typeof petState.mood === 'number' ? petState.mood : 100) + mpGain);
+    savePetState();
+    kiwi.classList.add('jumping');
+    setTimeout(() => kiwi.classList.remove('jumping'), 700);
+    if (!getIsAlarmActive()) {
+      showTempBubble(`🍅 專注 ${mins} 分鐘大成功！辛苦啦～起來伸個懶腰喝口水吧 ✨（心情 +${mpGain}）`);
+    }
+  },
+  onStopwatchStart: () => {
+    recordCompanionStat('stopwatchRuns', 1);
+  }
+});
+
+// 💧 啟動喝水計畫與互動提醒小卡
+const waterReminderModule = require('./modules/water_reminder');
+waterReminderRef = waterReminderModule.init({
+  cardEl: document.getElementById('water-reminder-card'),
+  progressTextEl: document.getElementById('water-progress-text'),
+  progressFillEl: document.getElementById('water-progress-fill'),
+  quickBtn: document.getElementById('water-quick-btn'),
+  customInput: document.getElementById('water-custom-input'),
+  submitBtn: document.getElementById('water-submit-btn'),
+  snoozeBtn: document.getElementById('water-snooze-btn'),
+  kiwi,
+  getPetState: () => petState,
+  savePetState,
+  showTempBubble,
+  getCurrentAction: () => currentAction
+});
+
+ipcRenderer.on('test-water-reminder', () => {
+  if (waterReminderRef) waterReminderRef.showCard();
 });
 
 const SELF_FEED_LINES = [

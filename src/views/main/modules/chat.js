@@ -124,7 +124,8 @@ function init({
   getIsWorking, setIsWorking,
   laser, ai, getAI, mcpClient, getMcpClient, geminiTools, getGeminiTools, crypto,
   saveChatHistory, clearChatHistory, resetIdle, ipcRenderer,
-  onThinkingChange, onSpeakBurst
+  onThinkingChange, onSpeakBurst,
+  getTimerWidget, getWaterReminder, onStatIncrement
 }) {
   const resolveAI = () => (typeof getAI === 'function' ? getAI() : ai);
   const resolveMcpClient = () => (typeof getMcpClient === 'function' ? getMcpClient() : mcpClient);
@@ -975,7 +976,7 @@ function init({
       const text = chatInput.value;
       if (text.startsWith('/')) {
         e.preventDefault(); // 防止失去焦點
-        const commands = ['/help', '/pro', '/cd', '/laser', '/md5', '/base64', '/uuid', '/calc', '/pomodoro', '/todo', '/clear'];
+        const commands = ['/help', '/pro', '/cd', '/laser', '/md5', '/base64', '/uuid', '/calc', '/pomodoro', '/stopwatch', '/sw', '/water', '/todo', '/clear'];
         const match = commands.find(c => c.startsWith(text));
         if (match) {
           chatInput.value = match + ' ';
@@ -1080,6 +1081,9 @@ function init({
       category: turnCategory,
       images: savedImageFiles
     });
+    if (!isOtherSlashCmd && typeof onStatIncrement === 'function') {
+      onStatIncrement('chatCount', 1);
+    }
     if (!isOtherSlashCmd) {
       pushSessionTurn({
         role: 'user',
@@ -1107,7 +1111,9 @@ function init({
                   '<b>/base64 [encode/decode] [字串]</b> : base64 轉換<br>' +
                   '<b>/uuid</b> : 產生隨機 UUID<br>' +
                   '<b>/calc [算式]</b> : 幫你算數學 (例如 1+1)<br>' +
-                  '<b>/pomodoro [分鐘]</b> : 啟動番茄鐘 (預設25分)<br>' +
+                  '<b>/pomodoro [分鐘]</b> : 啟動番茄鐘迷你倒數膠囊 (預設25分) 🍅<br>' +
+                  '<b>/stopwatch</b>（或 <b>/sw</b>）: 啟動桌面迷你碼表 ⏱️<br>' +
+                  '<b>/water [ml]</b> : 開啟喝水紀錄卡或直接記錄喝水量 💧<br>' +
                   '<b>/todo [事項]</b> : 新增待辦事項<br>' +
                   '<b>/clear</b> : 清除歷史對話紀錄';
         } else if (cmd === '/laser') {
@@ -1189,27 +1195,52 @@ function init({
           }
           reply = '☀️ 已切回「日常陪伴」模式！又可以自由散步跟聊天啦～🥝';
         } else if (cmd === '/pomodoro') {
-          let mins = parseInt(argStr) || 25;
-          reply = `番茄鐘啟動！Wiki Wiki 會陪你專注 ${mins} 分鐘！加油！(๑•̀ㅂ•́)و✧`;
-          
-        setIsWorking(true);
-          kiwiAccessory.innerText = '⏳';
-          kiwiAccessory.style.display = 'block';
-          clearTimeout(pomodoroTimer);
-          
-          pomodoroTimer = setTimeout(() => {
-            setIsWorking(false);
-            kiwiAccessory.style.display = 'none';
-            if (isAlarmActive) return; // 不覆蓋進行中的鬧鐘
-            cancelChatAutoHide();
-            if (bubbleTimeout) {
-              clearTimeout(bubbleTimeout);
-              bubbleTimeout = null;
-            }
-            bubbleKind = 'reminder';
-            chatBubble.style.display = 'block';
-            chatContent.innerHTML = `${namePrefix}${getDialogue('system', 'pomodoro', mins)}`;
-          }, mins * 60 * 1000);
+          const mins = Math.max(1, Math.min(180, parseInt(argStr, 10) || 25));
+          reply = `🍅 番茄鐘啟動！Wiki Wiki 會陪你專注 ${mins} 分鐘，底部迷你膠囊可隨時暫停或結束！(๑•̀ㅂ•́)و✧`;
+          const tw = typeof getTimerWidget === 'function' ? getTimerWidget() : null;
+          if (tw && typeof tw.startPomodoro === 'function') {
+            tw.startPomodoro(mins);
+          } else {
+            setIsWorking(true);
+            kiwiAccessory.innerText = '⏳';
+            kiwiAccessory.style.display = 'block';
+            clearTimeout(pomodoroTimer);
+            pomodoroTimer = setTimeout(() => {
+              setIsWorking(false);
+              kiwiAccessory.style.display = 'none';
+              if (isAlarmActive) return;
+              cancelChatAutoHide();
+              if (bubbleTimeout) {
+                clearTimeout(bubbleTimeout);
+                bubbleTimeout = null;
+              }
+              bubbleKind = 'reminder';
+              chatBubble.style.display = 'block';
+              chatContent.innerHTML = `${namePrefix}${getDialogue('system', 'pomodoro', mins)}`;
+            }, mins * 60 * 1000);
+          }
+        } else if (cmd === '/stopwatch' || cmd === '/sw') {
+          const tw = typeof getTimerWidget === 'function' ? getTimerWidget() : null;
+          if (tw && typeof tw.startStopwatch === 'function') {
+            tw.startStopwatch();
+            reply = '⏱️ 碼表已啟動！底部迷你膠囊會即時顯示經過時間，可隨時暫停、歸零或關閉喔～';
+          } else {
+            reply = '⏱️ 碼表元件尚未就緒，請稍後再試！';
+          }
+        } else if (cmd === '/water') {
+          const wr = typeof getWaterReminder === 'function' ? getWaterReminder() : null;
+          const ml = parseInt(argStr, 10);
+          if (wr && Number.isFinite(ml) && ml > 0) {
+            wr.logWater(ml);
+            isAIThinking = false;
+            return;
+          } else if (wr && typeof wr.showCard === 'function') {
+            wr.showCard();
+            isAIThinking = false;
+            return;
+          } else {
+            reply = '💧 請在設定中心開啟喝水計畫，或輸入 `/water 250` 直接記錄喝水量喔！';
+          }
         } else if (cmd === '/todo') {
           if (!argStr) {
             reply = '喵？請告訴我要記下什麼待辦事項喔！例如 `/todo 買牛奶`';

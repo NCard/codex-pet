@@ -11,6 +11,25 @@
   <div class="pet-container" id="pet">
     <!-- 聊天區塊容器 -->
     <div id="chat-container">
+      <!-- 💧 喝水提醒互動小卡（可一鍵喝一杯或輸入自訂 ml 喝水量） -->
+      <div id="water-reminder-card" class="water-reminder-card" style="display: none;">
+        <div class="water-card-header">
+          <span class="water-card-title">💧 補水時間！</span>
+          <span id="water-progress-text" class="water-progress-text">0 / 2150 ml (0%)</span>
+        </div>
+        <div class="water-progress-track">
+          <div id="water-progress-fill" class="water-progress-fill" style="width: 0%;"></div>
+        </div>
+        <div class="water-card-actions">
+          <button type="button" id="water-quick-btn" class="water-btn water-btn-primary">✅ 喝一杯 (+250ml)</button>
+          <button type="button" id="water-snooze-btn" class="water-btn water-btn-ghost">稍後</button>
+        </div>
+        <div class="water-custom-row">
+          <input type="number" id="water-custom-input" class="water-custom-input" min="10" max="5000" step="50" placeholder="自訂喝水量 (ml)">
+          <button type="button" id="water-submit-btn" class="water-btn water-btn-accent">記錄</button>
+        </div>
+      </div>
+
       <!-- 🤖 多代理浮動狀態卡片（執行中自動顯示最新一筆，滑鼠移入展開全部並暫停散步） -->
       <div id="agent-hub-drawer" class="agent-hub-drawer" style="display: none;">
         <div id="agent-hub-drawer-list" class="agent-hub-drawer-list"></div>
@@ -134,6 +153,15 @@
         <span class="todo-badge-icon" data-ui-icon="todo" data-ui-size="12"></span>
         <span id="pet-todo-badge-text" class="todo-badge-text">待辦</span>
       </button>
+
+      <!-- 桌寵 HUD 迷你計時膠囊（番茄鐘倒數 / 碼表，啟動時自動顯示） -->
+      <div id="pet-timer-capsule" class="pet-timer-capsule" style="display: none;" aria-label="計時器">
+        <span id="timer-capsule-icon" class="timer-capsule-icon">🍅</span>
+        <span id="timer-capsule-time" class="timer-capsule-time">25:00</span>
+        <button type="button" id="timer-btn-pause" class="timer-capsule-btn" title="暫停">⏸</button>
+        <button type="button" id="timer-btn-reset" class="timer-capsule-btn" title="歸零" style="display: none;">↺</button>
+        <button type="button" id="timer-btn-stop" class="timer-capsule-btn timer-btn-danger" title="結束">✕</button>
+      </div>
     </div>
   </div>
   <script src="renderer.js"></script>

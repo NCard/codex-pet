@@ -1393,6 +1393,12 @@ app.whenReady().then(() => {
     }
   });
 
+  ipcMain.on('test-water-reminder', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('test-water-reminder');
+    }
+  });
+
   ipcMain.on('settings-dragged', (event, settingsData) => {
     if (settingsWindow) settingsWindow.webContents.send('update-settings-ui', settingsData);
   });

@@ -1,5 +1,6 @@
 const { getDialogue } = require('../../../utils/dialogues');
 const { rollStatRecoveryAmount } = require('./status_hud');
+const { incrementCompanionStat } = require('../../../utils/companion_stats');
 
 let petScore = 0;
 let lastPetTime = 0;
@@ -50,6 +51,7 @@ function init({ kiwi, getCurrentAction, setCurrentAction, physics, getIsDragging
       // 每摸一下即時回復 12~18 點隨機心情（MP），讓狀態條自然有感回升
       const mpGain = rollStatRecoveryAmount(15, 3);
       petState.mood = Math.min(100, (typeof petState.mood === 'number' ? petState.mood : 100) + mpGain);
+      petState.stats = incrementCompanionStat(petState.stats, 'petCount', 1);
       if (savePetState) savePetState();
 
       // 每次摸摸都跳一下

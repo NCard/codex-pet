@@ -16,6 +16,8 @@ const { getAdaptiveChatSize, resolveChatSize } = require('../../utils/chat_sizin
 const { playAlarmChirp, playHourlyChime } = require('../../utils/audio');
 const { resolveThemeId } = require('../../utils/themes');
 const { createDefaultSettings, normalizeShortcutDisplay } = require('../../utils/default_settings');
+const { calculateRecommendedWaterMl, normalizeWaterLog, getLocalDateKey } = require('../../utils/wellness_tracker');
+const { normalizeCompanionStats, evaluateAchievements } = require('../../utils/companion_stats');
 const { hydrateUiIcons } = require('../../utils/ui_icons');
 require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 const { AIProviderFactory } = require('../../services/ai_provider');
@@ -106,6 +108,12 @@ const els = {
   soundOptionsGroup: document.getElementById('sound-options-group'),
   enableHourlyChime: document.getElementById('setting-enableHourlyChime'),
   enableHourlyChimeSound: document.getElementById('setting-enableHourlyChimeSound'),
+  enableWaterReminder: document.getElementById('setting-enableWaterReminder'),
+  waterIntervalMinutes: document.getElementById('setting-waterIntervalMinutes'),
+  waterWeightKg: document.getElementById('setting-waterWeightKg'),
+  waterActivityLevel: document.getElementById('setting-waterActivityLevel'),
+  waterDailyGoalMl: document.getElementById('setting-waterDailyGoalMl'),
+  waterCupMl: document.getElementById('setting-waterCupMl'),
   enableAgentHub: document.getElementById('setting-enableAgentHub'),
   enableAgentHubApproval: document.getElementById('setting-enableAgentHubApproval'),
   agentHubCompletedHideMode: document.getElementById('setting-agentHubCompletedHideMode')
@@ -482,6 +490,26 @@ function initUI() {
   if (els.enableHourlyChimeSound) {
     els.enableHourlyChimeSound.checked = s.enableHourlyChimeSound !== undefined ? Boolean(s.enableHourlyChimeSound) : defaultSettings.enableHourlyChimeSound;
   }
+  if (els.enableWaterReminder) {
+    els.enableWaterReminder.checked = s.enableWaterReminder !== undefined ? Boolean(s.enableWaterReminder) : defaultSettings.enableWaterReminder;
+  }
+  if (els.waterIntervalMinutes) {
+    els.waterIntervalMinutes.value = String(s.waterIntervalMinutes ?? defaultSettings.waterIntervalMinutes);
+  }
+  if (els.waterWeightKg) {
+    els.waterWeightKg.value = String(s.waterWeightKg ?? defaultSettings.waterWeightKg);
+  }
+  if (els.waterActivityLevel) {
+    els.waterActivityLevel.value = s.waterActivityLevel || defaultSettings.waterActivityLevel;
+  }
+  if (els.waterDailyGoalMl) {
+    els.waterDailyGoalMl.value = String(s.waterDailyGoalMl ?? defaultSettings.waterDailyGoalMl);
+  }
+  if (els.waterCupMl) {
+    els.waterCupMl.value = String(s.waterCupMl ?? defaultSettings.waterCupMl);
+  }
+  updateWaterRecommendBanner();
+  renderCompanionStatsCard();
   if (els.enableAgentHub) {
     els.enableAgentHub.checked = s.enableAgentHub !== undefined ? Boolean(s.enableAgentHub) : defaultSettings.enableAgentHub;
   }
@@ -1573,6 +1601,12 @@ function checkDirty() {
     current.soundVolume !== (s.soundVolume ?? defaultSettings.soundVolume) ||
     current.enableHourlyChime !== (s.enableHourlyChime ?? defaultSettings.enableHourlyChime) ||
     current.enableHourlyChimeSound !== (s.enableHourlyChimeSound ?? defaultSettings.enableHourlyChimeSound) ||
+    current.enableWaterReminder !== (s.enableWaterReminder ?? defaultSettings.enableWaterReminder) ||
+    current.waterIntervalMinutes !== (s.waterIntervalMinutes ?? defaultSettings.waterIntervalMinutes) ||
+    current.waterWeightKg !== (s.waterWeightKg ?? defaultSettings.waterWeightKg) ||
+    current.waterActivityLevel !== (s.waterActivityLevel ?? defaultSettings.waterActivityLevel) ||
+    current.waterDailyGoalMl !== (s.waterDailyGoalMl ?? defaultSettings.waterDailyGoalMl) ||
+    current.waterCupMl !== (s.waterCupMl ?? defaultSettings.waterCupMl) ||
     current.enableAgentHub !== (s.enableAgentHub ?? defaultSettings.enableAgentHub) ||
     current.enableAgentHubApproval !== (s.enableAgentHubApproval ?? defaultSettings.enableAgentHubApproval) ||
     current.agentHubCompletedHideMode !== (s.agentHubCompletedHideMode || defaultSettings.agentHubCompletedHideMode)
@@ -1644,6 +1678,12 @@ function getFormValues() {
     soundVolume: els.soundVolume ? parseInt(els.soundVolume.value, 10) : defaultSettings.soundVolume,
     enableHourlyChime: els.enableHourlyChime ? Boolean(els.enableHourlyChime.checked) : defaultSettings.enableHourlyChime,
     enableHourlyChimeSound: els.enableHourlyChimeSound ? Boolean(els.enableHourlyChimeSound.checked) : defaultSettings.enableHourlyChimeSound,
+    enableWaterReminder: els.enableWaterReminder ? Boolean(els.enableWaterReminder.checked) : defaultSettings.enableWaterReminder,
+    waterIntervalMinutes: els.waterIntervalMinutes ? parseInt(els.waterIntervalMinutes.value, 10) : defaultSettings.waterIntervalMinutes,
+    waterWeightKg: els.waterWeightKg ? (parseInt(els.waterWeightKg.value, 10) || defaultSettings.waterWeightKg) : defaultSettings.waterWeightKg,
+    waterActivityLevel: els.waterActivityLevel ? els.waterActivityLevel.value : defaultSettings.waterActivityLevel,
+    waterDailyGoalMl: els.waterDailyGoalMl ? (parseInt(els.waterDailyGoalMl.value, 10) || defaultSettings.waterDailyGoalMl) : defaultSettings.waterDailyGoalMl,
+    waterCupMl: els.waterCupMl ? (parseInt(els.waterCupMl.value, 10) || defaultSettings.waterCupMl) : defaultSettings.waterCupMl,
     enableAgentHub: els.enableAgentHub ? Boolean(els.enableAgentHub.checked) : defaultSettings.enableAgentHub,
     enableAgentHubApproval: els.enableAgentHubApproval ? Boolean(els.enableAgentHubApproval.checked) : defaultSettings.enableAgentHubApproval,
     agentHubCompletedHideMode: (els.agentHubCompletedHideMode && els.agentHubCompletedHideMode.value === 'manual') ? 'manual' : 'auto'
@@ -1890,6 +1930,80 @@ els.soundVolume?.addEventListener('input', () => {
 els.enableHourlyChimeSound?.addEventListener('change', () => {
   checkDirty();
   previewBroadcast();
+});
+
+function updateWaterRecommendBanner() {
+  const textEl = document.getElementById('water-recommend-text');
+  if (!textEl) return;
+  const weight = els.waterWeightKg ? parseInt(els.waterWeightKg.value, 10) : defaultSettings.waterWeightKg;
+  const act = els.waterActivityLevel ? els.waterActivityLevel.value : defaultSettings.waterActivityLevel;
+  const rec = calculateRecommendedWaterMl(weight, act);
+  textEl.textContent = `💡 依 ${rec.weightKg}kg（${rec.activityLabel}）推薦每日：${rec.recommendedMl} ml（建議 ${rec.minMl}～${rec.maxMl} ml）`;
+}
+
+function renderCompanionStatsCard() {
+  const statsGrid = document.getElementById('companion-stats-grid');
+  const achGrid = document.getElementById('companion-achievements-grid');
+  if (!statsGrid || !achGrid) return;
+  const stats = normalizeCompanionStats(petState?.stats);
+  const todayWater = normalizeWaterLog(petState?.waterLog, getLocalDateKey());
+  const tiles = [
+    { icon: '💬', label: '累計對話', val: `${stats.chatCount} 次` },
+    { icon: '🎾', label: '追球/雷射', val: `${stats.ballCatchCount + stats.laserCatchCount} 次` },
+    { icon: '💧', label: '今日喝水', val: `${todayWater.totalMl} ml` },
+    { icon: '🍅', label: '番茄鐘', val: `${stats.pomodoroDoneCount} 次` }
+  ];
+  statsGrid.innerHTML = tiles.map((t) => `
+    <div style="background: rgba(148,163,184,0.1); border-radius: 8px; padding: 7px 6px; text-align: center;">
+      <div style="font-size: 14px;">${t.icon}</div>
+      <div style="font-size: 12px; font-weight: 800; margin-top: 2px;">${t.val}</div>
+      <div style="font-size: 10px; color: #64748b;">${t.label}</div>
+    </div>
+  `).join('');
+
+  const achievements = evaluateAchievements(stats);
+  achGrid.innerHTML = achievements.map((a) => `
+    <div style="border: 1px solid ${a.unlocked ? '#86efac' : 'rgba(148,163,184,0.28)'}; background: ${a.unlocked ? 'rgba(220,252,231,0.45)' : 'rgba(148,163,184,0.06)'}; border-radius: 8px; padding: 6px 8px; font-size: 11px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; font-weight:700;">
+        <span>${a.icon} ${a.title}</span>
+        <span style="font-size:10px; color:${a.unlocked ? '#15803d' : '#64748b'};">${a.unlocked ? '已解鎖 ✨' : `${a.percent}%`}</span>
+      </div>
+      <div style="font-size: 10px; color: #64748b; margin-top: 2px;">${a.desc}（${a.value}/${a.target}）</div>
+    </div>
+  `).join('');
+}
+
+[els.enableWaterReminder, els.waterIntervalMinutes, els.waterDailyGoalMl, els.waterCupMl].forEach((el) => {
+  el?.addEventListener('change', () => {
+    checkDirty();
+    previewBroadcast();
+  });
+});
+
+[els.waterWeightKg, els.waterActivityLevel].forEach((el) => {
+  el?.addEventListener('input', () => {
+    updateWaterRecommendBanner();
+    checkDirty();
+  });
+  el?.addEventListener('change', () => {
+    updateWaterRecommendBanner();
+    checkDirty();
+    previewBroadcast();
+  });
+});
+
+document.getElementById('btn-apply-water-recommend')?.addEventListener('click', () => {
+  const weight = els.waterWeightKg ? parseInt(els.waterWeightKg.value, 10) : defaultSettings.waterWeightKg;
+  const act = els.waterActivityLevel ? els.waterActivityLevel.value : defaultSettings.waterActivityLevel;
+  const rec = calculateRecommendedWaterMl(weight, act);
+  if (els.waterDailyGoalMl) els.waterDailyGoalMl.value = String(rec.recommendedMl);
+  updateWaterRecommendBanner();
+  checkDirty();
+  previewBroadcast();
+});
+
+document.getElementById('btn-test-water-reminder')?.addEventListener('click', () => {
+  ipcRenderer.send('test-water-reminder');
 });
 
 document.getElementById('btn-test-alarm-sound')?.addEventListener('click', () => {
