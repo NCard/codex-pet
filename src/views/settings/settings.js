@@ -27,27 +27,46 @@ hydrateUiIcons(document);
 // 預設設定（引用單一真相來源 src/utils/default_settings.js）
 const defaultSettings = createDefaultSettings();
 
+function cloneSettingsObject(obj) {
+  try {
+    return JSON.parse(JSON.stringify(obj || {}));
+  } catch (_) {
+    return { ...(obj || {}) };
+  }
+}
+
 let petState = {};
+let committedSettings = { ...defaultSettings };
+let draftSettings = { ...defaultSettings };
 let isDirty = false;
 let isBedEditing = false;
 let pendingClose = false;
 let workingProviderConfigs = {};
 let activeProviderId = 'gemini';
 
-try {
-  if (fs.existsSync(statePath)) {
-    petState = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-    if (petState.settings && petState.settings.summonShortcut) {
-      petState.settings.summonShortcut = normalizeShortcutDisplay(petState.settings.summonShortcut);
+function loadCommittedStateFromDisk() {
+  try {
+    if (fs.existsSync(statePath)) {
+      const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        petState = parsed;
+      }
     }
+  } catch (e) {
+    console.error('Error reading state:', e);
   }
-} catch (e) {
-  console.error('Error reading state:', e);
+  if (!petState.settings || typeof petState.settings !== 'object') {
+    petState.settings = { ...defaultSettings };
+  }
+  if (petState.settings.summonShortcut) {
+    petState.settings.summonShortcut = normalizeShortcutDisplay(petState.settings.summonShortcut);
+  }
+  committedSettings = cloneSettingsObject(petState.settings);
+  draftSettings = cloneSettingsObject(committedSettings);
+  petState.settings = draftSettings;
 }
 
-if (!petState.settings) {
-  petState.settings = { ...defaultSettings };
-}
+loadCommittedStateFromDisk();
 
 const els = {
   theme: document.getElementById('setting-theme'),
@@ -1545,9 +1564,14 @@ function updateLabels() {
 }
 
 function checkDirty() {
-  const s = petState.settings;
+  const s = committedSettings;
   const current = getFormValues();
+  const bedChanged = (
+    (draftSettings.bedX !== undefined && draftSettings.bedX !== s.bedX) ||
+    (draftSettings.bedY !== undefined && draftSettings.bedY !== s.bedY)
+  );
   const hasChanged = (
+    bedChanged ||
     current.theme !== resolveThemeId(s.theme ?? defaultSettings.theme) ||
     current.petScale !== (s.petScale ?? defaultSettings.petScale) ||
     current.enablePetShadow !== (s.enablePetShadow ?? defaultSettings.enablePetShadow) ||
@@ -1690,37 +1714,52 @@ function getFormValues() {
   };
 }
 
-// 即時預覽廣播（不寫入硬碟）
+// 即時預覽廣播（僅更新暫存草稿並通知預覽層，絕不寫入硬碟）
 function previewBroadcast() {
-  const values = getFormValues();
-  ipcRenderer.send('settings-preview', values);
+  draftSettings = {
+    ...cloneSettingsObject(committedSettings),
+    ...getFormValues()
+  };
+  petState.settings = draftSettings;
+  ipcRenderer.send('settings-preview', draftSettings);
 }
 
+// 正式套用並寫入磁碟（先重讀最新 pet_state.json，避免覆蓋主視窗期間變動的飢餓/心情/待辦/喝水資料）
 function saveSettings() {
   const formValues = getFormValues();
-  petState.settings = {
-    ...(petState.settings || {}),
+  let latestDiskState = {};
+  try {
+    if (fs.existsSync(statePath)) {
+      const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+      if (parsed && typeof parsed === 'object') latestDiskState = parsed;
+    }
+  } catch (e) {
+    console.error('Error reading latest state before saving:', e);
+    latestDiskState = { ...petState };
+  }
+
+  const nextSettings = {
+    ...(latestDiskState.settings || committedSettings || {}),
+    ...(draftSettings.bedX !== undefined ? { bedX: draftSettings.bedX } : {}),
+    ...(draftSettings.bedY !== undefined ? { bedY: draftSettings.bedY } : {}),
     ...formValues
   };
-  fs.writeFileSync(statePath, JSON.stringify(petState, null, 2));
-  ipcRenderer.send('settings-changed', petState.settings);
+  latestDiskState.settings = nextSettings;
+  fs.writeFileSync(statePath, JSON.stringify(latestDiskState, null, 2), 'utf8');
+
+  petState = latestDiskState;
+  committedSettings = cloneSettingsObject(nextSettings);
+  draftSettings = cloneSettingsObject(committedSettings);
+  petState.settings = draftSettings;
+  ipcRenderer.send('settings-changed', committedSettings);
   setDirty(false);
 }
 
+// 放棄暫存草稿並還原預覽（不寫入硬碟、不覆寫 pet_state.json）
 function revertSettings() {
-  try {
-    if (fs.existsSync(statePath)) {
-      const savedState = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-      if (savedState.settings) {
-        if (savedState.settings.summonShortcut) {
-          savedState.settings.summonShortcut = normalizeShortcutDisplay(savedState.settings.summonShortcut);
-        }
-        petState.settings = savedState.settings;
-      }
-    }
-  } catch (e) {}
+  loadCommittedStateFromDisk();
   initUI();
-  ipcRenderer.send('settings-changed', petState.settings);
+  ipcRenderer.send('settings-preview-cancel');
   setDirty(false);
 }
 
@@ -2345,20 +2384,28 @@ document.getElementById('btn-reset-chat-size')?.addEventListener('click', () => 
   previewBroadcast();
 });
 
-// 桌面對話框縮放時收到的廣播
+// 桌面對話框縮放或床位拖曳時收到的廣播（僅更新暫存草稿，不直接寫入硬碟）
 ipcRenderer.on('update-settings-ui', (event, data) => {
+  if (!data || typeof data !== 'object') return;
   if (data.chatSizeMode !== undefined && els.chatSizeMode) {
     els.chatSizeMode.value = data.chatSizeMode;
-    petState.settings.chatSizeMode = data.chatSizeMode;
+    draftSettings.chatSizeMode = data.chatSizeMode;
   }
   if (data.chatWidth !== undefined && els.chatWidth) {
     els.chatWidth.value = data.chatWidth;
-    petState.settings.chatWidth = data.chatWidth;
+    draftSettings.chatWidth = data.chatWidth;
   }
   if (data.chatHeight !== undefined && els.chatHeight) {
     els.chatHeight.value = data.chatHeight;
-    petState.settings.chatHeight = data.chatHeight;
+    draftSettings.chatHeight = data.chatHeight;
   }
+  if (data.bedX !== undefined) {
+    draftSettings.bedX = data.bedX;
+  }
+  if (data.bedY !== undefined) {
+    draftSettings.bedY = data.bedY;
+  }
+  petState.settings = draftSettings;
   updateChatSizeInfoBanner();
   updateLabels();
   checkDirty();
@@ -2386,10 +2433,12 @@ document.getElementById('btn-save-all').addEventListener('click', () => {
 });
 
 document.getElementById('btn-reset').addEventListener('click', () => {
-  if (confirm('確定要將所有設定還原為預設值嗎？')) {
-    petState.settings = { ...defaultSettings };
+  if (confirm('確定要將所有設定還原為預設值嗎？（會先套用到暫存草稿，點擊「儲存設定」才會正式寫入）')) {
+    draftSettings = cloneSettingsObject(defaultSettings);
+    petState.settings = draftSettings;
     initUI();
-    saveSettings();
+    previewBroadcast();
+    setDirty(true);
   }
 });
 
@@ -2466,19 +2515,9 @@ btnModalCancel.addEventListener('click', () => {
 ipcRenderer.on('reload-data', () => {
   pendingClose = false;
   if (confirmModal) confirmModal.style.display = 'none';
-  try {
-    if (fs.existsSync(statePath)) {
-      const savedState = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-      if (savedState && typeof savedState === 'object') {
-        petState = savedState;
-        if (!petState.settings) petState.settings = { ...defaultSettings };
-        if (petState.settings.summonShortcut) {
-          petState.settings.summonShortcut = normalizeShortcutDisplay(petState.settings.summonShortcut);
-        }
-      }
-    }
-  } catch (_) {}
+  loadCommittedStateFromDisk();
   initUI();
+  setDirty(false);
 });
 
 // ── 多 Agent 桌面監控狀態顯示與導覽頁跳轉 (AgentHub) ──

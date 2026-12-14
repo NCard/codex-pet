@@ -162,6 +162,8 @@ const SPLASH_MIN_MS = 500; // Splash 最短顯示時間
 let splashShownAt = 0;
 let mainReady = false;
 let keepAboveFullscreenEnabled = true;
+let committedKeepAboveFullscreen = true;
+let committedTheme = 'kiwi';
 let activeContextMenuWin = null;
 
 function isContextMenuOpen() {
@@ -286,6 +288,8 @@ function createWindow() {
   });
 
   keepAboveFullscreenEnabled = savedSettings.keepAboveFullscreen !== false;
+  committedKeepAboveFullscreen = keepAboveFullscreenEnabled;
+  committedTheme = savedSettings.theme || 'kiwi';
   applyMainWindowTopmost({ forceSilentRaise: false });
   syncTopmostWatcher();
 
@@ -1239,7 +1243,8 @@ app.whenReady().then(() => {
         if (settingsWindow.isVisible()) {
           settingsWindow.focus();
         } else if (settingsWindowReady) {
-          // 預熱完成且從未 hide() 過的新視窗，直接 show() 秒開無閃爍
+          // 預熱完成且從未 hide() 過的新視窗：先同步最新磁碟狀態到暫存草稿，再秒開
+          settingsWindow.webContents.send('reload-data');
           settingsWindow.show();
         } else {
           showSettingsWhenReady = true;
@@ -1289,7 +1294,12 @@ app.whenReady().then(() => {
       settingsWindow = null;
       settingsWindowReady = false;
       showSettingsWhenReady = false;
-      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('settings-closed');
+      // 若設定視窗未套用即關閉，還原主程序與主視窗的暫存預覽狀態
+      restoreCommittedMainSettings();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('preview-settings-cancel');
+        mainWindow.webContents.send('settings-closed');
+      }
       if (!isAppQuitting) {
         scheduleSettingsPrewarm(300);
       }
@@ -1351,14 +1361,25 @@ app.whenReady().then(() => {
     });
   }
 
+  function restoreCommittedMainSettings() {
+    if (keepAboveFullscreenEnabled !== committedKeepAboveFullscreen) {
+      keepAboveFullscreenEnabled = committedKeepAboveFullscreen;
+      applyMainWindowTopmost({ forceSilentRaise: false });
+      syncTopmostWatcher();
+    }
+    broadcastTheme(committedTheme);
+  }
+
   ipcMain.on('settings-changed', (event, settingsData) => {
     if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
-      keepAboveFullscreenEnabled = Boolean(settingsData.keepAboveFullscreen);
+      committedKeepAboveFullscreen = Boolean(settingsData.keepAboveFullscreen);
+      keepAboveFullscreenEnabled = committedKeepAboveFullscreen;
       applyMainWindowTopmost({ forceSilentRaise: false });
       syncTopmostWatcher();
     }
     if (settingsData && settingsData.theme) {
-      broadcastTheme(settingsData.theme);
+      committedTheme = settingsData.theme;
+      broadcastTheme(committedTheme);
     }
     if (settingsData && (settingsData.enableAgentHub !== undefined || settingsData.enableAgentHubApproval !== undefined)) {
       const nextEnabled = settingsData.enableAgentHub !== undefined ? Boolean(settingsData.enableAgentHub) : agentHub.isRunning;
@@ -1379,6 +1400,13 @@ app.whenReady().then(() => {
       broadcastTheme(settingsData.theme);
     }
     if (mainWindow) mainWindow.webContents.send('preview-settings', settingsData);
+  });
+
+  ipcMain.on('settings-preview-cancel', () => {
+    restoreCommittedMainSettings();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('preview-settings-cancel');
+    }
   });
 
   ipcMain.on('trigger-monologue-now', () => {

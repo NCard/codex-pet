@@ -216,6 +216,19 @@ ipcRenderer.on('toggle-bed-edit', (event, isEditing) => {
   }
 });
 
+function refreshRuntimeFromSettings() {
+  applySettings(petState.settings);
+  initAI();
+  if (typeof refreshChatAutoHide === 'function') refreshChatAutoHide();
+  if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
+  if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
+  if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
+  if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
+  if (typeof companionModeController !== 'undefined' && companionModeController && typeof companionModeController.refreshFromSettings === 'function') companionModeController.refreshFromSettings();
+  if (typeof agentHubBadgeController !== 'undefined' && agentHubBadgeController && typeof agentHubBadgeController.refreshSettings === 'function') agentHubBadgeController.refreshSettings();
+  if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
+}
+
 ipcRenderer.on('settings-closed', () => {
   isSettingsEditMode = false;
   kiwiBed.style.pointerEvents = 'none';
@@ -227,40 +240,36 @@ ipcRenderer.on('settings-closed', () => {
     kiwi.classList.remove('sleeping');
     document.getElementById('kiwi-img').src = '../../../assets/images/kiwi.png';
   }
+  // 若設定視窗未儲存即關閉或異常關閉，立即還原暫存預覽（不寫入磁碟）
+  if (stateManager.isPreviewingSettings) {
+    stateManager.cancelPreviewSettings();
+    refreshRuntimeFromSettings();
+  }
 });
 
 let refreshChatAutoHide = null;
 let refreshChatModeBar = null;
 let refreshMonologueSchedule = null;
 
-// 監聽設定更新
+// 監聽設定正式套用（套用時才寫入）
 ipcRenderer.on('update-settings', (event, newSettings) => {
-  petState.settings = { ...(petState.settings || {}), ...(newSettings || {}) };
-  applySettings(petState.settings);
+  stateManager.commitSettings(newSettings || {});
+  refreshRuntimeFromSettings();
   savePetState();
-  initAI();
-  if (typeof refreshChatAutoHide === 'function') refreshChatAutoHide();
-  if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
-  if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
-  if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
-  if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
-  if (typeof companionModeController !== 'undefined' && companionModeController && typeof companionModeController.refreshFromSettings === 'function') companionModeController.refreshFromSettings();
-  if (typeof agentHubBadgeController !== 'undefined' && agentHubBadgeController && typeof agentHubBadgeController.refreshSettings === 'function') agentHubBadgeController.refreshSettings();
-  if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
 });
 
+// 監聽設定暫存預覽（僅更新記憶體預覽層，絕不寫入硬碟）
 ipcRenderer.on('preview-settings', (event, newSettings) => {
-  petState.settings = { ...(petState.settings || {}), ...(newSettings || {}) };
-  applySettings(petState.settings);
-  initAI();
-  if (typeof refreshChatAutoHide === 'function') refreshChatAutoHide();
-  if (typeof refreshChatModeBar === 'function') refreshChatModeBar();
-  if (typeof refreshMonologueSchedule === 'function') refreshMonologueSchedule();
-  if (wandering && typeof wandering.refreshConfig === 'function') wandering.refreshConfig();
-  if (typeof hourlyChimeModule !== 'undefined' && hourlyChimeModule && typeof hourlyChimeModule.refreshConfig === 'function') hourlyChimeModule.refreshConfig();
-  if (typeof companionModeController !== 'undefined' && companionModeController && typeof companionModeController.refreshFromSettings === 'function') companionModeController.refreshFromSettings();
-  if (typeof agentHubBadgeController !== 'undefined' && agentHubBadgeController && typeof agentHubBadgeController.refreshSettings === 'function') agentHubBadgeController.refreshSettings();
-  if (spriteAnimatorRef) spriteAnimatorRef.tick(true);
+  stateManager.applyPreviewSettings(newSettings || {});
+  refreshRuntimeFromSettings();
+});
+
+// 監聽取消暫存預覽（還原至已套用設定，不寫入硬碟）
+ipcRenderer.on('preview-settings-cancel', () => {
+  if (stateManager.isPreviewingSettings) {
+    stateManager.cancelPreviewSettings();
+    refreshRuntimeFromSettings();
+  }
 });
 
 
@@ -335,8 +344,7 @@ window.addEventListener('mousemove', (e) => {
     const newBedX = bedStartMarginLeft + dx;
     const newBedY = bedStartMarginBottom - dy; // margin-bottom direction
 
-    petState.settings.bedX = newBedX;
-    petState.settings.bedY = newBedY;
+    stateManager.applyPreviewSettings({ ...(petState.settings || {}), bedX: newBedX, bedY: newBedY });
 
     applySettings(petState.settings);
     ipcRenderer.send('settings-dragged', { bedX: newBedX, bedY: newBedY });
@@ -347,7 +355,7 @@ window.addEventListener('mouseup', (e) => {
   if (isDraggingBed) {
     isDraggingBed = false;
     kiwiBed.style.cursor = 'grab';
-    savePetState();
+    // 床位調整僅留在暫存預覽，等設定中心按「儲存設定」才正式寫入磁碟
   }
 });
 
