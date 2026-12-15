@@ -714,6 +714,13 @@ physicsCtx.getIsAlarmActive = getIsAlarmActive;
 physicsCtx.dismissAlarm = dismissAlarm;
 
 // 🏆 啟動陪伴統計與成長管理器（單一入口計數、使用時間累計、成就升階與升級慶祝、設定頁即時刷新）
+const { createLevelUpFxController } = require('./modules/levelup_fx');
+const levelUpFx = createLevelUpFxController({
+  fxEl: document.getElementById('kiwi-levelup-fx'),
+  kiwi,
+  getSpriteAnimator: () => spriteAnimatorRef
+});
+
 statsManager = createStatsManager({
   getPetState: () => petState,
   savePetState,
@@ -725,14 +732,11 @@ statsManager = createStatsManager({
       setTimeout(() => kiwi.classList.remove('jumping'), 600);
     }
     if (!getIsAlarmActive()) {
-      showTempBubble(`🏆 成就升階！「${first.title}」晉升為 ${first.rankBadge}（+${first.earnedXp > 0 ? first.nextRankXp || '' : ''}經驗加成）✨`, 4800);
+      showTempBubble(`🏆 成就升階！「${first.title}」晉升為 ${first.rankBadge} ✨`, 4800);
     }
   },
   onLevelUp: ({ to }) => {
-    if (kiwi && kiwi.classList) {
-      kiwi.classList.add('jumping');
-      setTimeout(() => kiwi.classList.remove('jumping'), 650);
-    }
+    levelUpFx.play({ level: to });
     if (!getIsAlarmActive()) {
       showTempBubble(`🎉 陪伴等級提升！Wiki Wiki 升到 Lv.${to} 啦！謝謝主人一直陪著我 🥝✨`, 5200);
     }
@@ -916,6 +920,12 @@ spriteAnimatorRef = spriteAnimatorModule.init({
 });
 
 ipcRenderer.on('preview-pet-pose', (_event, poseKey) => {
+  if (poseKey === 'level_up') {
+    const { computeLevelProgress } = require('../../utils/companion_stats');
+    const curLv = computeLevelProgress(petState?.stats).level;
+    levelUpFx.play({ level: curLv });
+    return;
+  }
   if (!spriteAnimatorRef) return;
   if (poseKey === 'watch_cursor') {
     if (typeof spriteAnimatorRef.triggerWatchCursorSequence === 'function') {
