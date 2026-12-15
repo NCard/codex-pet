@@ -5,6 +5,7 @@
  */
 
 const { getTodoStats, formatLocalDate } = require('../../../utils/todo_store');
+const { computeLevelProgress } = require('../../../utils/companion_stats');
 
 const AUTO_SELF_FEED_CHANCE = 0.08; // HP 降至 1 後，每次衰減判定約 8% 極低機率偷吃點心
 const AUTO_SELF_FEED_RESTORE = 25;
@@ -67,10 +68,14 @@ function init({ hudEl, todoBadgeEl, getPetState, getCpuUsage, onOpenTodo }) {
     };
   }
 
+  const xpRow = hudEl ? hudEl.querySelector('[data-bar="xp"]') : null;
   const hpRow = hudEl ? hudEl.querySelector('[data-bar="hp"]') : null;
   const mpRow = hudEl ? hudEl.querySelector('[data-bar="mp"]') : null;
   const spRow = hudEl ? hudEl.querySelector('[data-bar="sp"]') : null;
 
+  const levelBadge = hudEl ? hudEl.querySelector('#hud-level-badge') : null;
+  const xpFill = hudEl ? hudEl.querySelector('#hud-fill-xp') : null;
+  const xpVal = hudEl ? hudEl.querySelector('#hud-val-xp') : null;
   const hpFill = hudEl ? hudEl.querySelector('#hud-fill-hp') : null;
   const mpFill = hudEl ? hudEl.querySelector('#hud-fill-mp') : null;
   const spFill = hudEl ? hudEl.querySelector('#hud-fill-sp') : null;
@@ -143,6 +148,17 @@ function init({ hudEl, todoBadgeEl, getPetState, getCpuUsage, onOpenTodo }) {
 
     hudEl.style.display = 'flex';
     hudEl.classList.toggle('hide-numbers', !showNumbers);
+
+    // 等級與經驗條（顯示於 HP 上方）
+    const lvl = computeLevelProgress(state.stats);
+    if (levelBadge) levelBadge.textContent = `Lv.${lvl.level}`;
+    if (xpFill) xpFill.style.width = `${lvl.percent}%`;
+    if (xpVal) xpVal.textContent = lvl.isMaxLevel ? 'MAX' : `${lvl.percent}%`;
+    if (xpRow) {
+      xpRow.title = lvl.isMaxLevel
+        ? `陪伴等級 Lv.${lvl.level} / ${lvl.maxLevel}（MAX • 總經驗 ${lvl.totalXp} XP）`
+        : `陪伴等級 Lv.${lvl.level} / ${lvl.maxLevel}（${lvl.currentLevelXp} / ${lvl.nextLevelXp} XP）`;
+    }
 
     // HP 至少保留 1，不會掉到 0
     const hp = clampPercent(state.hunger, 100, 1);
