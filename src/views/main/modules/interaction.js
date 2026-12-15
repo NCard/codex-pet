@@ -10,8 +10,12 @@ let isPetting = false;
 
 // 免開選單直接來回揉頭偵測
 let rubReversals = 0;
-let lastMoveDirX = 0;
-let lastMoveDirY = 0;
+let segX = 0;
+let segY = 0;
+const MIN_RUB_SEGMENT_PX = 22;
+const DIRECT_RUB_REVERSALS = 4;
+const DIRECT_RUB_DISTANCE = 420;
+const MODE_PET_DISTANCE = 300;
 
 // 狀態控制：可透過右鍵「摸摸」進入等待模式，或平常直接來回輕撫觸發
 let isWaitingForPet = false;
@@ -41,13 +45,17 @@ function clearWaitingIdleTimer() {
   }
 }
 
+function resetRubTracking() {
+  petScore = 0;
+  rubReversals = 0;
+  segX = 0;
+  segY = 0;
+}
+
 function stopPettingMode() {
   isWaitingForPet = false;
   petCount = 0;
-  petScore = 0;
-  rubReversals = 0;
-  lastMoveDirX = 0;
-  lastMoveDirY = 0;
+  resetRubTracking();
   clearWaitingIdleTimer();
   setPettingVisualState(false);
 }
@@ -55,8 +63,7 @@ function stopPettingMode() {
 function startPettingMode() {
   isWaitingForPet = true;
   petCount = 0;
-  petScore = 0;
-  rubReversals = 0;
+  resetRubTracking();
   setPettingVisualState(true);
   clearWaitingIdleTimer();
   // 若 15 秒未撫摸則自動結束等待模式，避免角色一直停住
@@ -118,6 +125,14 @@ function init({
   kiwiRef = kiwi;
   onPettingStateChangeRef = onPettingStateChange || null;
 
+  kiwi.addEventListener('mouseleave', () => {
+    if (!isWaitingForPet) resetRubTracking();
+  });
+
+  kiwi.addEventListener('mousedown', () => {
+    resetRubTracking();
+  });
+
   kiwi.addEventListener('mousemove', (e) => {
     const currentAction = getCurrentAction();
     if (currentAction === 'sleeping' || currentAction === 'eating' || physics.getIsDragging() || getIsDraggingOutfit() || getIsDraggingBed()) {
@@ -125,12 +140,9 @@ function init({
     }
 
     const now = Date.now();
-    const idleResetMs = isWaitingForPet ? 500 : 1100;
+    const idleResetMs = isWaitingForPet ? 500 : 650;
     if (now - lastPetTime > idleResetMs) {
-      petScore = 0;
-      rubReversals = 0;
-      lastMoveDirX = 0;
-      lastMoveDirY = 0;
+      resetRubTracking();
     }
 
     const mx = Number(e.movementX) || 0;
@@ -138,17 +150,23 @@ function init({
     const absX = Math.abs(mx);
     const absY = Math.abs(my);
 
-    // 偵測方向反轉（用於免選單直接來回揉頭，避免滑鼠單純路過誤觸）
+    // 偵測「有效長度」的方向折返（單向需移動 >= 22px 才算一段，過濾手抖與單純路過）
     if (!isWaitingForPet) {
-      if (absX >= 3) {
-        const dirX = mx > 0 ? 1 : -1;
-        if (lastMoveDirX !== 0 && dirX !== lastMoveDirX) rubReversals++;
-        lastMoveDirX = dirX;
+      if (mx !== 0) {
+        if ((segX > 0 && mx < 0) || (segX < 0 && mx > 0)) {
+          if (Math.abs(segX) >= MIN_RUB_SEGMENT_PX) rubReversals++;
+          segX = mx;
+        } else {
+          segX += mx;
+        }
       }
-      if (absY >= 3) {
-        const dirY = my > 0 ? 1 : -1;
-        if (lastMoveDirY !== 0 && dirY !== lastMoveDirY) rubReversals++;
-        lastMoveDirY = dirY;
+      if (my !== 0) {
+        if ((segY > 0 && my < 0) || (segY < 0 && my > 0)) {
+          if (Math.abs(segY) >= MIN_RUB_SEGMENT_PX) rubReversals++;
+          segY = my;
+        } else {
+          segY += my;
+        }
       }
     }
 
@@ -156,15 +174,15 @@ function init({
     lastPetTime = now;
 
     // 觸發條件：
-    // 1. 透過右鍵「摸摸」進入的模式：移動超過 220px 即觸發
-    // 2. 平常免開選單直接揉頭：須有至少 2 次來回方向反轉且移動超過 240px
-    const triggeredByMode = isWaitingForPet && petScore > 220;
-    const triggeredDirectly = !isWaitingForPet && rubReversals >= 2 && petScore > 240;
+    // 1. 透過右鍵「摸摸」進入的模式：移動超過 300px 即觸發
+    // 2. 平常免開選單直接揉頭：須有至少 4 次有效折返（每段 >= 22px）且累計移動超過 420px
+    const triggeredByMode = isWaitingForPet && petScore > MODE_PET_DISTANCE;
+    const triggeredDirectly = !isWaitingForPet && rubReversals >= DIRECT_RUB_REVERSALS && petScore > DIRECT_RUB_DISTANCE;
 
     if ((triggeredByMode || triggeredDirectly) && !isPetting) {
       isPetting = true;
       petCount++;
-      rubReversals = 0;
+      resetRubTracking();
       clearWaitingIdleTimer();
       setPettingVisualState(true);
 
@@ -195,7 +213,7 @@ function init({
       if (pettingTimeout) clearTimeout(pettingTimeout);
       pettingTimeout = setTimeout(() => {
         isPetting = false;
-        petScore = 0;
+        resetRubTracking();
         kiwi.classList.remove('kiwi-petting');
         if (heart) heart.style.display = 'none';
         if (getCurrentAction() === 'petting') {

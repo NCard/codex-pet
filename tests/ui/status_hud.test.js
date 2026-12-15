@@ -233,16 +233,25 @@ describe('Pet RPG Status HUD Unit Tests (HP / MP / SP)', () => {
       kiwi.dispatchEvent(ev);
     };
 
-    // Casual single-direction pass-by across the pet should NOT trigger petting
+    // Casual single-direction pass-by and tiny hand jitter should NOT trigger petting
     moveMouse(180);
     moveMouse(180);
+    moveMouse(10);
+    moveMouse(-10);
+    moveMouse(10);
+    moveMouse(-10);
     expect(savePetState).not.toHaveBeenCalled();
     expect(moodState.mood).toBe(40);
 
-    // Back-and-forth rubbing (>= 2 direction reversals + > 240px total) SHOULD trigger petting
-    moveMouse(100);
-    moveMouse(-100);
-    moveMouse(100);
+    // Leaving or clicking should reset rub progress
+    kiwi.dispatchEvent(new MouseEvent('mouseleave'));
+
+    // Deliberate back-and-forth rubbing (>= 4 reversals with >= 22px segments & > 420px total) SHOULD trigger petting
+    moveMouse(90);
+    moveMouse(-90);
+    moveMouse(90);
+    moveMouse(-90);
+    moveMouse(90);
     expect(savePetState).toHaveBeenCalledTimes(1);
     expect(moodState.mood).toBeGreaterThanOrEqual(52);
     expect(onPettingStateChange).toHaveBeenCalledWith(true);
