@@ -589,6 +589,8 @@ const INTERACTIVE_MOUSE_SELECTOR = [
   '.pet-todo-badge',
   '#pet-timer-capsule',
   '.pet-timer-capsule',
+  '#pet-water-badge',
+  '.pet-water-badge',
   '#water-reminder-card',
   '.water-reminder-card',
   '#slash-skill-popover',
