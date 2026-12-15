@@ -26,6 +26,7 @@ function init({
   savePetState,
   showTempBubble,
   getCurrentAction,
+  onStatIncrement,
   onVisibilityChange
 } = {}) {
   let reminderTimer = null;
@@ -118,9 +119,16 @@ function init({
     }
 
     state.waterLog = result.log;
-    state.stats = incrementCompanionStat(state.stats, 'waterTotalMl', result.addedMl);
-    if (result.justReachedGoal) {
-      state.stats = incrementCompanionStat(state.stats, 'waterDaysMetGoal', 1);
+    if (typeof onStatIncrement === 'function') {
+      onStatIncrement('waterTotalMl', result.addedMl);
+      if (result.justReachedGoal) {
+        onStatIncrement('waterDaysMetGoal', 1);
+      }
+    } else {
+      state.stats = incrementCompanionStat(state.stats, 'waterTotalMl', result.addedMl);
+      if (result.justReachedGoal) {
+        state.stats = incrementCompanionStat(state.stats, 'waterDaysMetGoal', 1);
+      }
     }
 
     // 陪主人喝水，Wiki Wiki 也開心回一點 HP / MP

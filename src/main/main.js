@@ -1483,6 +1483,13 @@ app.whenReady().then(() => {
     if (settingsWindow) settingsWindow.webContents.send('reload-data');
   });
 
+  // 僅即時同步陪伴統計與成就進度至設定中心（絕不重置未儲存的設定草稿）
+  ipcMain.on('stats-updated', (_event, payload) => {
+    if (settingsWindow && !settingsWindow.isDestroyed()) {
+      settingsWindow.webContents.send('stats-updated', payload);
+    }
+  });
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

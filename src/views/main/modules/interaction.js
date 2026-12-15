@@ -17,7 +17,7 @@ function startPettingMode() {
   petScore = 0;
 }
 
-function init({ kiwi, getCurrentAction, setCurrentAction, physics, getIsDraggingOutfit, getIsDraggingBed, petState, savePetState, showTempBubble }) {
+function init({ kiwi, getCurrentAction, setCurrentAction, physics, getIsDraggingOutfit, getIsDraggingBed, petState, savePetState, showTempBubble, onStatIncrement }) {
   kiwi.addEventListener('mousemove', (e) => {
     // 只有在等待被摸的狀態下才會觸發摸摸運算
     if (!isWaitingForPet) return;
@@ -51,8 +51,12 @@ function init({ kiwi, getCurrentAction, setCurrentAction, physics, getIsDragging
       // 每摸一下即時回復 12~18 點隨機心情（MP），讓狀態條自然有感回升
       const mpGain = rollStatRecoveryAmount(15, 3);
       petState.mood = Math.min(100, (typeof petState.mood === 'number' ? petState.mood : 100) + mpGain);
-      petState.stats = incrementCompanionStat(petState.stats, 'petCount', 1);
-      if (savePetState) savePetState();
+      if (typeof onStatIncrement === 'function') {
+        onStatIncrement('petCount', 1);
+      } else {
+        petState.stats = incrementCompanionStat(petState.stats, 'petCount', 1);
+        if (savePetState) savePetState();
+      }
 
       // 每次摸摸都跳一下
       kiwi.classList.add('jumping');

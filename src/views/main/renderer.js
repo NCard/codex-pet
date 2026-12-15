@@ -304,8 +304,8 @@ ipcRenderer.on('todo-completed-reward', (_event, payload = {}) => {
   const mpGain = statusHudModule.rollStatRecoveryAmount(3, 1);
   const prevMood = typeof petState.mood === 'number' ? petState.mood : 100;
   petState.mood = Math.min(100, prevMood + mpGain);
-  petState.stats = incrementCompanionStat(petState.stats, 'todoDoneCount', 1);
   savePetState();
+  recordCompanionStat('todoDoneCount', 1);
   if (kiwi) {
     kiwi.classList.add('jumping');
     setTimeout(() => { kiwi.classList.remove('jumping'); }, 520);
@@ -662,11 +662,14 @@ const physicsCtx = {
 };
 physics.initDragging(physicsCtx);
 
-const { incrementCompanionStat } = require('../../utils/companion_stats');
+const { createStatsManager } = require('./modules/stats_manager');
+let statsManager = null;
+
 function recordCompanionStat(key, delta = 1) {
-  if (!petState) return;
-  petState.stats = incrementCompanionStat(petState.stats, key, delta);
-  savePetState();
+  if (statsManager) {
+    return statsManager.record(key, delta);
+  }
+  return null;
 }
 
 let timerWidgetRef = null;
@@ -709,6 +712,38 @@ refreshChatModeBar = syncChatModeBarFn;
 physicsCtx.openChat = openChat;
 physicsCtx.getIsAlarmActive = getIsAlarmActive;
 physicsCtx.dismissAlarm = dismissAlarm;
+
+// 🏆 啟動陪伴統計與成長管理器（單一入口計數、使用時間累計、成就升階與升級慶祝、設定頁即時刷新）
+statsManager = createStatsManager({
+  getPetState: () => petState,
+  savePetState,
+  onRankUp: (rankedList) => {
+    if (!rankedList || rankedList.length === 0) return;
+    const first = rankedList[0];
+    if (kiwi && kiwi.classList) {
+      kiwi.classList.add('jumping');
+      setTimeout(() => kiwi.classList.remove('jumping'), 600);
+    }
+    if (!getIsAlarmActive()) {
+      showTempBubble(`🏆 成就升階！「${first.title}」晉升為 ${first.rankBadge}（+${first.earnedXp > 0 ? first.nextRankXp || '' : ''}經驗加成）✨`, 4800);
+    }
+  },
+  onLevelUp: ({ to }) => {
+    if (kiwi && kiwi.classList) {
+      kiwi.classList.add('jumping');
+      setTimeout(() => kiwi.classList.remove('jumping'), 650);
+    }
+    if (!getIsAlarmActive()) {
+      showTempBubble(`🎉 陪伴等級提升！Wiki Wiki 升到 Lv.${to} 啦！謝謝主人一直陪著我 🥝✨`, 5200);
+    }
+  },
+  onStatsUpdated: (stats, waterLog) => {
+    if (ipcRenderer && typeof ipcRenderer.send === 'function') {
+      ipcRenderer.send('stats-updated', { stats, waterLog });
+    }
+  }
+});
+statsManager.startActiveTimeTracking();
 
 // 📊 啟動底部 RPG 風格狀態條（HP 飽食 / MP 心情 / SP 剩餘 CPU 耐力）與待辦小徽章
 const statusHudModule = require('./modules/status_hud');
@@ -770,6 +805,7 @@ waterReminderRef = waterReminderModule.init({
   savePetState,
   showTempBubble,
   getCurrentAction: () => currentAction,
+  onStatIncrement: recordCompanionStat,
   onVisibilityChange: (visible) => {
     if (wandering && typeof wandering.setWaterCardPaused === 'function') {
       wandering.setWaterCardPaused(Boolean(visible));
@@ -1048,7 +1084,8 @@ const ballGame = ballGameModule.init({
   showTempBubble, getRealWindowPos, physics, laser,
   setCurrentAction: (action) => currentAction = action,
   getCurrentAction: () => currentAction,
-  setWindowPos: (newX, newY) => { x = newX; y = newY; }
+  setWindowPos: (newX, newY) => { x = newX; y = newY; },
+  onStatIncrement: recordCompanionStat
 });
 
 menus.init({
@@ -1067,7 +1104,8 @@ menus.init({
     menuSleep, menuHistory, menuAlarm, menuClose, menuLaser,
     outfitContainer
   },
-  laser, interaction
+  laser, interaction,
+  onStatIncrement: recordCompanionStat
 });
 
 interaction.init({
@@ -1079,7 +1117,8 @@ interaction.init({
   getIsDraggingBed: () => typeof isDraggingBed !== 'undefined' ? isDraggingBed : false,
   petState,
   savePetState,
-  showTempBubble
+  showTempBubble,
+  onStatIncrement: recordCompanionStat
 });
 
 

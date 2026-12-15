@@ -42,7 +42,8 @@ function init({
   laser,
   setCurrentAction,
   getCurrentAction,
-  setWindowPos
+  setWindowPos,
+  onStatIncrement
 } = {}) {
   let isActive = false;
   let score = 0;
@@ -145,8 +146,12 @@ function init({
     const mpGain = rollStatRecoveryAmount(FETCH_MP_REWARD, FETCH_MP_SPREAD);
     const prevMood = typeof petState.mood === 'number' ? petState.mood : 100;
     petState.mood = Math.min(100, prevMood + mpGain);
-    petState.stats = incrementCompanionStat(petState.stats, 'ballCatchCount', 1);
-    if (typeof savePetState === 'function') savePetState();
+    if (typeof onStatIncrement === 'function') {
+      onStatIncrement('ballCatchCount', 1);
+    } else {
+      petState.stats = incrementCompanionStat(petState.stats, 'ballCatchCount', 1);
+      if (typeof savePetState === 'function') savePetState();
+    }
 
     kiwi.classList.remove('kiwi-chasing', 'walking');
     kiwi.classList.add('jumping');

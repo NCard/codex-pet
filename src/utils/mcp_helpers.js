@@ -6,7 +6,12 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
-const { normalizeCompanionStats, evaluateAchievements } = require('./companion_stats');
+const {
+  normalizeCompanionStats,
+  evaluateAchievements,
+  computeLevelProgress,
+  formatActiveDuration
+} = require('./companion_stats');
 
 /**
  * 批次產生標準 UUID v4
@@ -242,10 +247,12 @@ function searchChatHistoryFile(historyFilePath, query, { limit = 8, decryptFn = 
 function formatCompanionStatsReport(petState = {}) {
   const stats = normalizeCompanionStats(petState.stats);
   const achievements = evaluateAchievements(stats);
+  const lvl = computeLevelProgress(stats);
   const unlocked = achievements.filter((a) => a.unlocked);
 
   const lines = [
-    `🏆 Wiki Wiki 陪伴統計與成就（已解鎖 ${unlocked.length} / ${achievements.length}）`,
+    `🏆 Wiki Wiki 陪伴等級：Lv.${lvl.level} / ${lvl.maxLevel}（總經驗 ${lvl.totalXp.toLocaleString()} XP${lvl.isMaxLevel ? '・已滿級' : `，距下一級 ${lvl.currentLevelXp}/${lvl.nextLevelXp} XP`}）`,
+    `- 累計陪伴時間：${formatActiveDuration(lvl.activeMinutes)}（+${lvl.activeTimeXp} XP）`,
     `- 累計對話互動：${stats.chatCount} 次`,
     `- 累計喝水紀錄：${stats.waterTotalMl} ml（達標 ${stats.waterDaysMetGoal} 天）`,
     `- 完成番茄鐘：${stats.pomodoroDoneCount} 次`,
@@ -254,10 +261,12 @@ function formatCompanionStatsReport(petState = {}) {
     `- 餵食與撫摸：餵食 ${stats.feedCount} 次、撫摸 ${stats.petCount} 次`,
     `- 追球與雷射互動：撿球 ${stats.ballCatchCount} 次、抓紅點 ${stats.laserCatchCount} 次`,
     '',
-    '🎖️ 成就清單：',
+    `🎖️ 排位成就清單（已解鎖 ${unlocked.length} / ${achievements.length}）：`,
     ...achievements.map((a) => {
-      const status = a.unlocked ? '✅ 已解鎖' : `進度 ${a.progress}/${a.target}`;
-      return `- ${a.title}（${a.desc}）：${status}`;
+      const progressText = a.isMaxRank
+        ? `最高排位（${a.value} ${a.unit}）`
+        : `${a.value}/${a.target} ${a.unit}（下一階：${a.nextRankLabel}）`;
+      return `- ${a.title}：${a.rankBadge}｜${progressText}（+${a.earnedXp} XP）`;
     })
   ];
   return lines.join('\n');

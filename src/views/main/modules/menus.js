@@ -13,7 +13,8 @@ function init({
     menuSleep, menuHistory, menuAlarm, menuClose, menuLaser,
     outfitContainer
   },
-  laser, interaction
+  laser, interaction,
+  onStatIncrement
 }) {
   // 右鍵點擊奇異鳥，顯示自訂選單視窗
   kiwi.addEventListener('contextmenu', (e) => {
@@ -44,8 +45,12 @@ function init({
 
     const hpGain = rollStatRecoveryAmount(30, 5);
     petState.hunger = Math.min(100, currentHunger + hpGain);
-    petState.stats = incrementCompanionStat(petState.stats, 'feedCount', 1);
-    savePetState();
+    if (typeof onStatIncrement === 'function') {
+      onStatIncrement('feedCount', 1);
+    } else {
+      petState.stats = incrementCompanionStat(petState.stats, 'feedCount', 1);
+      savePetState();
+    }
     
     setCurrentAction('eating'); // 進入吃飯狀態
     

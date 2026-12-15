@@ -7,10 +7,15 @@ const {
   recordWaterIntake
 } = require('../src/utils/wellness_tracker');
 const {
+  MAX_LEVEL,
+  XP_PER_ACTIVE_MINUTE,
   normalizeCompanionStats,
   incrementCompanionStat,
-  evaluateAchievements
+  evaluateAchievements,
+  computeLevelProgress,
+  formatActiveDuration
 } = require('../src/utils/companion_stats');
+const { createStatsManager } = require('../src/views/main/modules/stats_manager');
 const {
   formatCountdownMs,
   formatStopwatchMs,
@@ -67,9 +72,62 @@ test('companion_stats increments counters safely and evaluates achievement unloc
   const achievements = evaluateAchievements(stats);
   const byId = Object.fromEntries(achievements.map((a) => [a.id, a]));
   assert.equal(byId.chatterbox.unlocked, true);
+  assert.equal(byId.chatterbox.rankIndex, 1); // 20 >= 10 (銅牌)
   assert.equal(byId.hydration_hero.unlocked, true);
   assert.equal(byId.focus_master.unlocked, true);
   assert.equal(byId.ball_champ.unlocked, false);
+});
+
+test('ranked achievements, active time XP, Lv.999 cap, and StatsManager callbacks work accurately', () => {
+  // 驗證 5 階排位與大師滿階
+  const highStats = normalizeCompanionStats({
+    laserCatchCount: 650, // >= 600 (大師 5 階)
+    activeMinutes: 125    // 125 * 5 = 625 XP
+  });
+  const achs = evaluateAchievements(highStats);
+  const laser = achs.find((a) => a.id === 'laser_hunter');
+  assert.equal(laser.rankIndex, 5);
+  assert.equal(laser.rankLabel, '大師');
+  assert.equal(laser.isMaxRank, true);
+  assert.equal(laser.earnedXp, 80 + 180 + 360 + 700 + 1400);
+
+  const prog = computeLevelProgress(highStats);
+  assert.equal(prog.activeTimeXp, 125 * XP_PER_ACTIVE_MINUTE);
+  assert.equal(prog.achievementXp, laser.earnedXp);
+  assert.equal(prog.totalXp, prog.activeTimeXp + prog.achievementXp);
+  assert.ok(prog.level > 1 && prog.level < MAX_LEVEL);
+  assert.equal(formatActiveDuration(125), '2 小時 5 分');
+
+  // 驗證等級最高鎖定在 Lv. 999
+  const maxProg = computeLevelProgress({ activeMinutes: 10000000 });
+  assert.equal(maxProg.level, 999);
+  assert.equal(maxProg.isMaxLevel, true);
+  assert.equal(maxProg.percent, 100);
+
+  // 驗證 StatsManager 觸發 onRankUp、onLevelUp 與 onStatsUpdated
+  const fakePetState = { stats: { laserCatchCount: 9, activeMinutes: 15 }, waterLog: null };
+  let savedCount = 0;
+  let rankUps = [];
+  let levelUps = [];
+  let updatedCount = 0;
+  const mgr = createStatsManager({
+    getPetState: () => fakePetState,
+    savePetState: () => { savedCount++; },
+    onRankUp: (list) => { rankUps = list; },
+    onLevelUp: (info) => { levelUps.push(info); },
+    onStatsUpdated: () => { updatedCount++; }
+  });
+
+  // 第 10 次紅點解鎖銅牌 (+80 XP)，原本 15*5=75 XP -> 155 XP 升至 Lv.2
+  const res = mgr.record('laserCatchCount', 1);
+  assert.equal(savedCount, 1);
+  assert.equal(updatedCount, 1);
+  assert.equal(res.rankedUp.length, 1);
+  assert.equal(rankUps[0].id, 'laser_hunter');
+  assert.equal(rankUps[0].rankIndex, 1);
+  assert.equal(levelUps.length, 1);
+  assert.equal(levelUps[0].from, 1);
+  assert.equal(levelUps[0].to, 2);
 });
 
 test('timer_engine supports Pomodoro countdown, pause/resume, finish, and Stopwatch with laps', () => {

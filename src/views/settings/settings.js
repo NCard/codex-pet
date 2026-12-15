@@ -17,7 +17,12 @@ const { playAlarmChirp, playHourlyChime } = require('../../utils/audio');
 const { resolveThemeId } = require('../../utils/themes');
 const { createDefaultSettings, normalizeShortcutDisplay } = require('../../utils/default_settings');
 const { calculateRecommendedWaterMl, normalizeWaterLog, getLocalDateKey } = require('../../utils/wellness_tracker');
-const { normalizeCompanionStats, evaluateAchievements } = require('../../utils/companion_stats');
+const {
+  normalizeCompanionStats,
+  evaluateAchievements,
+  computeLevelProgress,
+  formatActiveDuration
+} = require('../../utils/companion_stats');
 const { hydrateUiIcons, getUiIconSvg } = require('../../utils/ui_icons');
 require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 const { AIProviderFactory } = require('../../services/ai_provider');
@@ -2094,12 +2099,40 @@ function updateWaterRecommendBanner() {
   textEl.textContent = `💡 依 ${rec.weightKg}kg（${rec.activityLabel}）推薦每日：${rec.recommendedMl} ml（建議 ${rec.minMl}～${rec.maxMl} ml）`;
 }
 
-function renderCompanionStatsCard() {
+function renderCompanionStatsCard(overrideStats = null, overrideWaterLog = null) {
+  const levelBanner = document.getElementById('companion-level-banner');
   const statsGrid = document.getElementById('companion-stats-grid');
   const achGrid = document.getElementById('companion-achievements-grid');
   if (!statsGrid || !achGrid) return;
-  const stats = normalizeCompanionStats(petState?.stats);
-  const todayWater = normalizeWaterLog(petState?.waterLog, getLocalDateKey());
+  const stats = normalizeCompanionStats(overrideStats || petState?.stats);
+  const todayWater = normalizeWaterLog(overrideWaterLog || petState?.waterLog, getLocalDateKey());
+  const lvl = computeLevelProgress(stats);
+
+  if (levelBanner) {
+    const xpLabel = lvl.isMaxLevel
+      ? `MAX (${lvl.totalXp.toLocaleString()} XP)`
+      : `${lvl.currentLevelXp.toLocaleString()} / ${lvl.nextLevelXp.toLocaleString()} XP`;
+    levelBanner.innerHTML = `
+      <div style="background: linear-gradient(135deg, rgba(16,185,129,0.12) 0%, rgba(56,189,248,0.12) 100%); border: 1px solid rgba(16,185,129,0.35); border-radius: 10px; padding: 9px 11px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div style="display:flex; align-items:baseline; gap:6px;">
+            <span style="font-size:15px; font-weight:900; color:#047857;">Lv.${lvl.level}</span>
+            <span style="font-size:10.5px; color:#64748b; font-weight:600;">/ ${lvl.maxLevel}</span>
+            <span style="font-size:10.5px; color:#0369a1; font-weight:600;">⏱️ 陪伴 ${formatActiveDuration(lvl.activeMinutes)}</span>
+          </div>
+          <span style="font-size:10.5px; font-weight:700; color:#334155;">${xpLabel}</span>
+        </div>
+        <div style="margin-top:6px; height:7px; border-radius:999px; background:rgba(148,163,184,0.22); overflow:hidden;">
+          <div style="height:100%; width:${lvl.percent}%; background:linear-gradient(90deg, #10b981, #0ea5e9); border-radius:999px; transition:width 0.25s ease;"></div>
+        </div>
+        <div style="margin-top:4px; font-size:10px; color:#64748b; display:flex; justify-content:space-between;">
+          <span>總經驗 ${lvl.totalXp.toLocaleString()} XP（陪伴 +${lvl.activeTimeXp.toLocaleString()} / 成就 +${lvl.achievementXp.toLocaleString()}）</span>
+          <span>${lvl.percent}%</span>
+        </div>
+      </div>
+    `;
+  }
+
   const tiles = [
     { icon: getUiIconSvg('chat', { size: 15 }), label: '累計對話', val: `${stats.chatCount} 次` },
     { icon: getUiIconSvg('ball', { size: 15 }), label: '追球/雷射', val: `${stats.ballCatchCount + stats.laserCatchCount} 次` },
@@ -2115,16 +2148,38 @@ function renderCompanionStatsCard() {
   `).join('');
 
   const achievements = evaluateAchievements(stats);
-  achGrid.innerHTML = achievements.map((a) => `
-    <div style="border: 1px solid ${a.unlocked ? '#86efac' : 'rgba(148,163,184,0.28)'}; background: ${a.unlocked ? 'rgba(220,252,231,0.45)' : 'rgba(148,163,184,0.06)'}; border-radius: 8px; padding: 6px 8px; font-size: 11px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; font-weight:700;">
-        <span>${a.icon} ${a.title}</span>
-        <span style="font-size:10px; color:${a.unlocked ? '#15803d' : '#64748b'};">${a.unlocked ? '已解鎖 ✨' : `${a.percent}%`}</span>
+  achGrid.innerHTML = achievements.map((a) => {
+    const nextHint = a.isMaxRank
+      ? `最高排位達成（${a.value.toLocaleString()} ${a.unit}）`
+      : `下一階 ${a.nextRankLabel}：${a.value.toLocaleString()} / ${a.target.toLocaleString()} ${a.unit}`;
+    return `
+      <div style="border: 1px solid ${a.rankBorder}; background: ${a.rankBg}; border-radius: 8px; padding: 7px 8px; font-size: 11px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; font-weight:700;">
+          <span>${a.icon} ${a.title}</span>
+          <span style="font-size:10px; padding:1px 6px; border-radius:999px; background:rgba(255,255,255,0.75); color:${a.rankColor}; white-space:nowrap;">${a.rankBadge}</span>
+        </div>
+        <div style="margin-top:5px; height:4px; border-radius:999px; background:rgba(148,163,184,0.24); overflow:hidden;">
+          <div style="height:100%; width:${a.percent}%; background:${a.rankColor}; border-radius:999px;"></div>
+        </div>
+        <div style="font-size: 10px; color: #475569; margin-top: 4px; display:flex; justify-content:space-between; gap:4px;">
+          <span>${nextHint}</span>
+          <span style="color:#64748b; white-space:nowrap;">+${a.earnedXp} XP</span>
+        </div>
       </div>
-      <div style="font-size: 10px; color: #64748b; margin-top: 2px;">${a.desc}（${a.value}/${a.target}）</div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
+
+// 非破壞性即時刷新統計與等級進度（絕不覆蓋未儲存的設定草稿）
+ipcRenderer.on('stats-updated', (_event, payload = {}) => {
+  if (payload && payload.stats) {
+    petState.stats = payload.stats;
+  }
+  if (payload && payload.waterLog) {
+    petState.waterLog = payload.waterLog;
+  }
+  renderCompanionStatsCard(payload?.stats, payload?.waterLog);
+});
 
 [els.enableWaterReminder, els.waterIntervalMinutes, els.waterDailyGoalMl, els.waterCupMl].forEach((el) => {
   el?.addEventListener('change', () => {
