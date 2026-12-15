@@ -20,7 +20,7 @@ let isJumpingBeforeRechase = false;
 
 // Dependencies
 let ipcRenderer, kiwi, laserDot, customMenu, showTempBubble, getRealWindowPos, physics;
-let setCurrentAction, getCurrentAction, setWindowPos;
+let setCurrentAction, getCurrentAction, setWindowPos, onCatch;
 
 function init(deps) {
   ipcRenderer = deps.ipcRenderer;
@@ -33,6 +33,7 @@ function init(deps) {
   setCurrentAction = deps.setCurrentAction;
   getCurrentAction = deps.getCurrentAction;
   setWindowPos = deps.setWindowPos;
+  onCatch = deps.onCatch;
 
   // Bind shortcuts
   window.addEventListener('keydown', (e) => {
@@ -225,6 +226,9 @@ function updateLaserPhysicsLoop() {
         if (distance < pounceDist && now - lastPounceTime > 800) {
           lastPounceTime = now;
           laserScore++;
+          if (typeof onCatch === 'function') {
+            try { onCatch(laserScore); } catch (_) {}
+          }
 
           isWaitingMouseLeave = true;
           pouncedMouseX = globalMouse.x;

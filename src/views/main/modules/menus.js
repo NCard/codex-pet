@@ -1,5 +1,6 @@
 const { getDialogue } = require('../../../utils/dialogues');
 const { rollStatRecoveryAmount } = require('./status_hud');
+const { incrementCompanionStat } = require('../../../utils/companion_stats');
 
 const FULL_HUNGER_THRESHOLD = 95;
 
@@ -43,6 +44,7 @@ function init({
 
     const hpGain = rollStatRecoveryAmount(30, 5);
     petState.hunger = Math.min(100, currentHunger + hpGain);
+    petState.stats = incrementCompanionStat(petState.stats, 'feedCount', 1);
     savePetState();
     
     setCurrentAction('eating'); // 進入吃飯狀態

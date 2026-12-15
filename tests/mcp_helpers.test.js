@@ -69,10 +69,12 @@ test('searchChatHistoryFile searches decrypted/plain history with multi-keyword 
 
 test('formatCompanionStatsReport and formatApiUsageReport format readable summaries', () => {
   const statsText = formatCompanionStatsReport({
-    stats: { chatCount: 15, waterTotalMl: 2500, waterDaysMetGoal: 1, pomodoroCompleted: 2 }
+    stats: { chatCount: 15, waterTotalMl: 2500, waterDaysMetGoal: 1, pomodoroDoneCount: 2, laserCatchCount: 15 }
   });
   assert.match(statsText, /累計對話互動：15 次/);
   assert.match(statsText, /累計喝水紀錄：2500 ml/);
+  assert.match(statsText, /完成番茄鐘：2 次/);
+  assert.match(statsText, /抓紅點 15 次/);
   assert.match(statsText, /成就清單/);
 
   const usageText = formatApiUsageReport({

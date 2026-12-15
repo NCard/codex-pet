@@ -304,6 +304,7 @@ ipcRenderer.on('todo-completed-reward', (_event, payload = {}) => {
   const mpGain = statusHudModule.rollStatRecoveryAmount(3, 1);
   const prevMood = typeof petState.mood === 'number' ? petState.mood : 100;
   petState.mood = Math.min(100, prevMood + mpGain);
+  petState.stats = incrementCompanionStat(petState.stats, 'todoDoneCount', 1);
   savePetState();
   if (kiwi) {
     kiwi.classList.add('jumping');
@@ -1038,7 +1039,8 @@ laser.init({
   customMenu, showTempBubble, getRealWindowPos, physics,
   setCurrentAction: (action) => currentAction = action,
   getCurrentAction: () => currentAction,
-  setWindowPos: (newX, newY) => { x = newX; y = newY; }
+  setWindowPos: (newX, newY) => { x = newX; y = newY; },
+  onCatch: () => recordCompanionStat('laserCatchCount', 1)
 });
 
 const ballGame = ballGameModule.init({
