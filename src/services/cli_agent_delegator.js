@@ -541,7 +541,7 @@ async function detectAgents(execFileFn = execFile, options = {}) {
   return results;
 }
 
-function buildDelegationPrompt({ userMessage, personaInstruction = '', recentContext = [] }) {
+function buildDelegationPrompt({ userMessage, personaInstruction = '', recentContext = [], workdir = '' }) {
   const sections = [];
   if (personaInstruction && personaInstruction.trim()) {
     sections.push(
@@ -551,6 +551,13 @@ function buildDelegationPrompt({ userMessage, personaInstruction = '', recentCon
     );
   } else {
     sections.push('你是一隻親切可愛的桌面奇異鳥助理「Wiki Wiki」，請以繁體中文自然、清楚且有條理地回答使用者的問題。除非主人明確要求檢查專案檔案，否則請直接回答，不要掃描工作目錄。');
+  }
+
+  const cleanWorkdir = typeof workdir === 'string' ? workdir.trim() : '';
+  if (cleanWorkdir) {
+    sections.push(
+      `【目前工作目錄】\n${cleanWorkdir}\n（主人已指定此資料夾作為目前工作目錄；若主人提及檔名或要求檢查、清理或修改檔案，請直接在此目錄中尋找與操作。）`
+    );
   }
 
   if (Array.isArray(recentContext) && recentContext.length > 0) {

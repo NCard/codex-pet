@@ -261,10 +261,56 @@ function init({
     }
   }
 
+  function getActiveHighTierAgentId() {
+    const raw = String(petState.settings?.highTierAgent || 'codex').trim();
+    return raw || 'codex';
+  }
+
+  function getActiveHighTierWorkdir() {
+    const settings = petState.settings || {};
+    const agentId = getActiveHighTierAgentId();
+    const agentCfg = settings.highTierAgentConfigs && settings.highTierAgentConfigs[agentId];
+    if (agentCfg && typeof agentCfg.workdir === 'string') {
+      return agentCfg.workdir.trim();
+    }
+    return String(settings.highTierWorkdir || '').trim();
+  }
+
+  function formatTooltipPath(dirPath) {
+    const clean = String(dirPath || '').trim();
+    if (clean.length <= 28) return clean;
+    const sep = clean.includes('\\') ? '\\' : '/';
+    const parts = clean.split(/[\\/]+/).filter(Boolean);
+    const lines = [];
+    let current = '';
+    parts.forEach((part, idx) => {
+      const piece = idx === 0 ? part : `${sep}${part}`;
+      if (current && (current.length + piece.length) > 28) {
+        lines.push(current);
+        current = piece;
+      } else {
+        current += piece;
+      }
+    });
+    if (current) lines.push(current);
+    return lines.join('\n');
+  }
+
   function setHighTierWorkdir(dirPath) {
     if (!petState.settings) petState.settings = {};
     const clean = String(dirPath || '').trim();
     petState.settings.highTierWorkdir = clean;
+    const agentId = getActiveHighTierAgentId();
+    if (!petState.settings.highTierAgentConfigs || typeof petState.settings.highTierAgentConfigs !== 'object') {
+      petState.settings.highTierAgentConfigs = {};
+    }
+    const existingCfg = petState.settings.highTierAgentConfigs[agentId] && typeof petState.settings.highTierAgentConfigs[agentId] === 'object'
+      ? petState.settings.highTierAgentConfigs[agentId]
+      : {};
+    petState.settings.highTierAgentConfigs[agentId] = {
+      ...existingCfg,
+      workdir: clean
+    };
     if (clean) {
       const prev = Array.isArray(petState.settings.highTierRecentWorkdirs)
         ? petState.settings.highTierRecentWorkdirs.filter((p) => p && p !== clean)
@@ -277,7 +323,7 @@ function init({
 
   function renderWorkdirPopover() {
     if (!chatWorkdirPopover) return;
-    const currentDir = String(petState.settings?.highTierWorkdir || '').trim();
+    const currentDir = getActiveHighTierWorkdir();
     const recentRaw = Array.isArray(petState.settings?.highTierRecentWorkdirs)
       ? petState.settings.highTierRecentWorkdirs
       : [];
@@ -378,11 +424,11 @@ function init({
       const showWorkdir = inputOpen && active;
       chatWorkdirWrap.style.display = showWorkdir ? 'inline-flex' : 'none';
       if (showWorkdir) {
-        const curDir = String(petState.settings?.highTierWorkdir || '').trim();
+        const curDir = getActiveHighTierWorkdir();
         chatWorkdirBtn.textContent = `📁 ${getWorkdirDisplayName(curDir)}`;
         chatWorkdirBtn.title = curDir
-          ? `目前工作目錄：${curDir}（點擊快速切換）`
-          : '目前使用安全暫存目錄（點擊快速指定專案資料夾）';
+          ? `目前工作目錄（點擊切換）：\n${formatTooltipPath(curDir)}`
+          : '目前使用安全暫存目錄\n點擊快速指定專案資料夾';
       } else {
         closeWorkdirPopover();
       }
@@ -1559,6 +1605,7 @@ ${scenarioText}
           try {
             delegateRes = await ipcRenderer.invoke('cli-agent-delegate', {
               agentId: targetAgentId,
+              workdir: getActiveHighTierWorkdir(),
               userMessage: cleanQuestion,
               personaInstruction: `${personaText}\n${scenarioText}`.trim(),
               recentContext: sessionContext.slice(-6),

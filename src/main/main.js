@@ -1694,10 +1694,12 @@ ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
     ...(payload.settings || {}),
     enableHighTierAgent: true
   });
+  const delegatedWorkdir = payload.workdir !== undefined ? payload.workdir : cfg.highTierWorkdir;
   const prompt = cliAgentDelegator.buildDelegationPrompt({
     userMessage: payload.userMessage || '',
     personaInstruction: payload.personaInstruction || '',
-    recentContext: payload.recentContext || []
+    recentContext: payload.recentContext || [],
+    workdir: delegatedWorkdir
   });
 
   // 優先使用已儲存於 chat_images 的壓縮圖檔，否則降級將 DataURL 寫入暫存檔並在結束後清理
@@ -1729,7 +1731,6 @@ ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
 
   const delegatedAgent = payload.agentId || cfg.highTierAgent || 'codex';
   const delegatedTaskId = `wiki-cli-${Date.now()}`;
-  const delegatedWorkdir = payload.workdir !== undefined ? payload.workdir : cfg.highTierWorkdir;
   const hubRef = global.__agentHubInstance;
 
   if (hubRef) {
