@@ -10,6 +10,7 @@ let isPausedByOutfit = false;
 let isPausedByAgentHub = false;
 let isPausedByWatchCursor = false;
 let isPausedByWaterCard = false;
+let isPausedByPetting = false;
 
 const DEFAULT_WANDER_SETTINGS = {
   enableWandering: true,
@@ -127,6 +128,13 @@ function setWatchCursorPaused(val) {
 function setWaterCardPaused(val) {
   isPausedByWaterCard = Boolean(val);
   if (isPausedByWaterCard && activeMoveInterval && !activeMoveForced) {
+    stopCurrentWalk();
+  }
+}
+
+function setPettingPaused(val) {
+  isPausedByPetting = Boolean(val);
+  if (isPausedByPetting && activeMoveInterval && !activeMoveForced) {
     stopCurrentWalk();
   }
 }
@@ -283,7 +291,7 @@ function performWalk(options = {}) {
     // 非強制走動時，若關閉自由散步或正在說話／輸入／右鍵選單開啟／專注陪伴／稍後提醒待命中則暫緩
     if (!options.force) {
       if (!config.enableWandering) return false;
-      if (isPausedByMenu || isPausedByFocus || isPausedByOutfit || isPausedByAgentHub || isPausedByWatchCursor || isPausedByWaterCard) return false;
+      if (isPausedByMenu || isPausedByFocus || isPausedByOutfit || isPausedByAgentHub || isPausedByWatchCursor || isPausedByWaterCard || isPausedByPetting) return false;
       if (isSnoozing) return false;
       if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return false;
       if (chatBubble && chatBubble.style.display === 'block') return false;
@@ -458,7 +466,7 @@ function startWanderingLoop() {
     () => {
       try {
         const liveConfig = getWanderConfig();
-        if (!liveConfig.enableWandering || isPausedByMenu || isPausedByFocus || isPausedByOutfit || isPausedByAgentHub || isPausedByWatchCursor || isPausedByWaterCard) return;
+        if (!liveConfig.enableWandering || isPausedByMenu || isPausedByFocus || isPausedByOutfit || isPausedByAgentHub || isPausedByWatchCursor || isPausedByWaterCard || isPausedByPetting) return;
         const { getCurrentAction } = deps;
         if (typeof getCurrentAction === 'function' && getCurrentAction() !== 'idle') return;
 
@@ -484,6 +492,7 @@ function destroy() {
   isPausedByAgentHub = false;
   isPausedByWatchCursor = false;
   isPausedByWaterCard = false;
+  isPausedByPetting = false;
   defaultScheduler.unregister('pet:wandering-loop');
   stopCurrentWalk();
 }
@@ -503,6 +512,7 @@ module.exports = {
   setAgentHubPaused,
   setWatchCursorPaused,
   setWaterCardPaused,
+  setPettingPaused,
   resolveWanderConfig,
   getWanderBounds,
   getZoneWeight,

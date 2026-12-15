@@ -1128,7 +1128,12 @@ interaction.init({
   petState,
   savePetState,
   showTempBubble,
-  onStatIncrement: recordCompanionStat
+  onStatIncrement: recordCompanionStat,
+  onPettingStateChange: (active) => {
+    if (wandering && typeof wandering.setPettingPaused === 'function') {
+      wandering.setPettingPaused(Boolean(active));
+    }
+  }
 });
 
 

@@ -200,6 +200,56 @@ describe('Pet RPG Status HUD Unit Tests (HP / MP / SP)', () => {
     jest.useRealTimers();
   });
 
+  test('menu-free direct rubbing triggers petting on back-and-forth strokes without false-triggering on single pass-by', () => {
+    jest.useFakeTimers();
+    document.body.innerHTML += `
+      <div id="kiwi-wrapper"></div>
+      <div id="kiwi-heart" style="display:none;"></div>
+    `;
+    const kiwi = document.getElementById('kiwi-wrapper');
+    let currentAction = 'idle';
+    const moodState = { hunger: 50, mood: 40, settings: { showStatusBars: true, enableHungerSystem: true } };
+    const savePetState = jest.fn();
+    const showTempBubble = jest.fn();
+    const onPettingStateChange = jest.fn();
+
+    interaction.init({
+      kiwi,
+      getCurrentAction: () => currentAction,
+      setCurrentAction: (a) => { currentAction = a; },
+      physics: { getIsDragging: () => false },
+      getIsDraggingOutfit: () => false,
+      getIsDraggingBed: () => false,
+      petState: moodState,
+      savePetState,
+      showTempBubble,
+      onPettingStateChange
+    });
+
+    const moveMouse = (dx, dy = 0) => {
+      const ev = new MouseEvent('mousemove', { clientX: 80, clientY: 60 });
+      Object.defineProperty(ev, 'movementX', { value: dx });
+      Object.defineProperty(ev, 'movementY', { value: dy });
+      kiwi.dispatchEvent(ev);
+    };
+
+    // Casual single-direction pass-by across the pet should NOT trigger petting
+    moveMouse(180);
+    moveMouse(180);
+    expect(savePetState).not.toHaveBeenCalled();
+    expect(moodState.mood).toBe(40);
+
+    // Back-and-forth rubbing (>= 2 direction reversals + > 240px total) SHOULD trigger petting
+    moveMouse(100);
+    moveMouse(-100);
+    moveMouse(100);
+    expect(savePetState).toHaveBeenCalledTimes(1);
+    expect(moodState.mood).toBeGreaterThanOrEqual(52);
+    expect(onPettingStateChange).toHaveBeenCalledWith(true);
+
+    jest.useRealTimers();
+  });
+
   test('rollStatRecoveryAmount produces natural random spread around base with minimum 1', () => {
     expect(statusHud.rollStatRecoveryAmount(15, 3, () => 0.0)).toBe(12);
     expect(statusHud.rollStatRecoveryAmount(15, 3, () => 0.5)).toBe(15);

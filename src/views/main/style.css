@@ -424,9 +424,38 @@ body, html {
   filter: drop-shadow(0 3px 3px rgba(74, 48, 28, 0.34)) !important;
 }
 
+#kiwi-sprite-wrapper.is-petting-ready {
+  cursor: grab;
+  filter: drop-shadow(0 0 10px rgba(251, 146, 180, 0.38));
+}
+
 #kiwi-sprite-wrapper.kiwi-petting {
-  animation: happy-jump 0.48s ease-in-out infinite;
-  transform-origin: 50% 90%;
+  animation: pettingSquish 0.56s ease-in-out infinite;
+  transform-origin: 50% 92%;
+  cursor: grabbing;
+}
+
+@keyframes pettingSquish {
+  0%, 100% { transform: scale(1, 1) rotate(0deg); }
+  25%      { transform: scale(1.09, 0.9) rotate(-3.5deg) translateY(3px); }
+  50%      { transform: scale(0.97, 1.05) rotate(0deg) translateY(-4px); }
+  75%      { transform: scale(1.08, 0.91) rotate(3.5deg) translateY(3px); }
+}
+
+.pet-sparkle-particle {
+  position: absolute;
+  pointer-events: none;
+  z-index: 15;
+  transform: translate(-50%, 0) scale(0.5);
+  opacity: 0;
+  filter: drop-shadow(0 2px 4px rgba(244, 63, 94, 0.35));
+  animation: petParticleFloat 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes petParticleFloat {
+  0%   { opacity: 0; transform: translate(-50%, 6px) scale(0.45); }
+  22%  { opacity: 1; transform: translate(-50%, -10px) scale(1.18); }
+  100% { opacity: 0; transform: translate(-50%, -44px) scale(0.85); }
 }
 
 @keyframes happy-jump {
