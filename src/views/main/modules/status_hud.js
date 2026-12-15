@@ -153,7 +153,7 @@ function init({ hudEl, todoBadgeEl, getPetState, getCpuUsage, onOpenTodo }) {
     const lvl = computeLevelProgress(state.stats);
     if (levelBadge) levelBadge.textContent = `Lv.${lvl.level}`;
     if (xpFill) xpFill.style.width = `${lvl.percent}%`;
-    if (xpVal) xpVal.textContent = lvl.isMaxLevel ? 'MAX' : `${lvl.percent}%`;
+    if (xpVal) xpVal.textContent = lvl.isMaxLevel ? 'MAX' : `${lvl.percent}`;
     if (xpRow) {
       xpRow.title = lvl.isMaxLevel
         ? `陪伴等級 Lv.${lvl.level} / ${lvl.maxLevel}（MAX • 總經驗 ${lvl.totalXp} XP）`
