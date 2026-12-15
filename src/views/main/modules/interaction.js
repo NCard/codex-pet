@@ -186,9 +186,8 @@ function init({
       clearWaitingIdleTimer();
       setPettingVisualState(true);
 
-      const oldAction = currentAction;
       setCurrentAction('petting');
-      kiwi.classList.remove('kiwi-pecking', 'jumping');
+      kiwi.classList.remove('kiwi-pecking', 'jumping', 'walking');
       kiwi.classList.add('kiwi-petting');
 
       const heart = document.getElementById('kiwi-heart');
@@ -217,7 +216,7 @@ function init({
         kiwi.classList.remove('kiwi-petting');
         if (heart) heart.style.display = 'none';
         if (getCurrentAction() === 'petting') {
-          setCurrentAction(oldAction === 'eating' ? 'idle' : oldAction);
+          setCurrentAction('idle');
         }
 
         // 連摸 3 次後說出撒嬌對話並完成一輪撫摸

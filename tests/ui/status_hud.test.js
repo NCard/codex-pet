@@ -256,6 +256,20 @@ describe('Pet RPG Status HUD Unit Tests (HP / MP / SP)', () => {
     expect(moodState.mood).toBeGreaterThanOrEqual(52);
     expect(onPettingStateChange).toHaveBeenCalledWith(true);
 
+    // Regression: petting triggered while walking must return to 'idle' (never restore stale 'moving')
+    jest.advanceTimersByTime(850);
+    currentAction = 'moving';
+    kiwi.classList.add('walking');
+    moveMouse(90);
+    moveMouse(-90);
+    moveMouse(90);
+    moveMouse(-90);
+    moveMouse(90);
+    expect(currentAction).toBe('petting');
+    expect(kiwi.classList.contains('walking')).toBe(false);
+    jest.advanceTimersByTime(850);
+    expect(currentAction).toBe('idle');
+
     jest.useRealTimers();
   });
 
