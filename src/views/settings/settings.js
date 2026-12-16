@@ -16,6 +16,7 @@ const { getAdaptiveChatSize, resolveChatSize } = require('../../utils/chat_sizin
 const { playAlarmChirp, playHourlyChime } = require('../../utils/audio');
 const { resolveThemeId } = require('../../utils/themes');
 const { createDefaultSettings, normalizeShortcutDisplay } = require('../../utils/default_settings');
+const { normalizeTopmostIgnoreRules, TOPMOST_RULE_PRESETS } = require('../../utils/topmost_rules');
 const { calculateRecommendedWaterMl, normalizeWaterLog, getLocalDateKey } = require('../../utils/wellness_tracker');
 const {
   normalizeCompanionStats,
@@ -48,6 +49,7 @@ let isBedEditing = false;
 let pendingClose = false;
 let workingProviderConfigs = {};
 let activeProviderId = 'gemini';
+let workingTopmostIgnoreRules = [];
 
 function loadCommittedStateFromDisk() {
   try {
@@ -79,6 +81,13 @@ const els = {
   enablePetShadow: document.getElementById('setting-enablePetShadow'),
   enableSpriteAnim: document.getElementById('setting-enableSpriteAnim'),
   keepAboveFullscreen: document.getElementById('setting-keepAboveFullscreen'),
+  topmostIgnoreSnippingCapture: document.getElementById('setting-topmostIgnoreSnippingCapture'),
+  topmostRuleType: document.getElementById('topmost-rule-type'),
+  topmostRulePattern: document.getElementById('topmost-rule-pattern'),
+  topmostRuleAddBtn: document.getElementById('topmost-rule-add-btn'),
+  topmostRulePresets: document.getElementById('topmost-rule-presets'),
+  topmostRulesList: document.getElementById('topmost-rules-list'),
+  topmostRulesCountBadge: document.getElementById('topmost-rules-count-badge'),
   enableWandering: document.getElementById('setting-enableWandering'),
   wanderFrequency: document.getElementById('setting-wanderFrequency'),
   wanderSpeed: document.getElementById('setting-wanderSpeed'),
@@ -353,6 +362,13 @@ function initUI() {
   if (els.keepAboveFullscreen) {
     els.keepAboveFullscreen.checked = s.keepAboveFullscreen !== undefined ? Boolean(s.keepAboveFullscreen) : defaultSettings.keepAboveFullscreen;
   }
+  if (els.topmostIgnoreSnippingCapture) {
+    els.topmostIgnoreSnippingCapture.checked = s.topmostIgnoreSnippingCapture !== undefined
+      ? Boolean(s.topmostIgnoreSnippingCapture)
+      : defaultSettings.topmostIgnoreSnippingCapture;
+  }
+  workingTopmostIgnoreRules = normalizeTopmostIgnoreRules(s.topmostIgnoreRules);
+  renderTopmostIgnoreRulesUI();
   if (els.enableWandering) {
     els.enableWandering.checked = s.enableWandering !== undefined ? Boolean(s.enableWandering) : defaultSettings.enableWandering;
   }
@@ -1691,6 +1707,8 @@ function checkDirty() {
     current.enablePetShadow !== (s.enablePetShadow ?? defaultSettings.enablePetShadow) ||
     current.enableSpriteAnim !== (s.enableSpriteAnim ?? defaultSettings.enableSpriteAnim) ||
     current.keepAboveFullscreen !== (s.keepAboveFullscreen ?? defaultSettings.keepAboveFullscreen) ||
+    current.topmostIgnoreSnippingCapture !== (s.topmostIgnoreSnippingCapture ?? defaultSettings.topmostIgnoreSnippingCapture) ||
+    JSON.stringify(current.topmostIgnoreRules) !== JSON.stringify(normalizeTopmostIgnoreRules(s.topmostIgnoreRules)) ||
     current.enableWandering !== (s.enableWandering ?? defaultSettings.enableWandering) ||
     current.wanderFrequency !== (s.wanderFrequency ?? defaultSettings.wanderFrequency) ||
     current.wanderSpeed !== (s.wanderSpeed ?? defaultSettings.wanderSpeed) ||
@@ -1773,6 +1791,8 @@ function getFormValues() {
     enablePetShadow: els.enablePetShadow ? Boolean(els.enablePetShadow.checked) : defaultSettings.enablePetShadow,
     enableSpriteAnim: els.enableSpriteAnim ? Boolean(els.enableSpriteAnim.checked) : defaultSettings.enableSpriteAnim,
     keepAboveFullscreen: els.keepAboveFullscreen ? Boolean(els.keepAboveFullscreen.checked) : defaultSettings.keepAboveFullscreen,
+    topmostIgnoreSnippingCapture: els.topmostIgnoreSnippingCapture ? Boolean(els.topmostIgnoreSnippingCapture.checked) : defaultSettings.topmostIgnoreSnippingCapture,
+    topmostIgnoreRules: normalizeTopmostIgnoreRules(workingTopmostIgnoreRules),
     enableWandering: els.enableWandering ? Boolean(els.enableWandering.checked) : defaultSettings.enableWandering,
     wanderFrequency: els.wanderFrequency ? els.wanderFrequency.value : defaultSettings.wanderFrequency,
     wanderSpeed: els.wanderSpeed ? parseFloat(els.wanderSpeed.value) : defaultSettings.wanderSpeed,
@@ -2332,6 +2352,126 @@ els.enableSpriteAnim?.addEventListener('change', () => {
 els.keepAboveFullscreen?.addEventListener('change', () => {
   checkDirty();
   previewBroadcast();
+});
+
+const TOPMOST_MATCH_TYPE_LABELS = {
+  process: '程序名稱',
+  title: '視窗標題',
+  class: '視窗類別'
+};
+
+function renderTopmostIgnoreRulesUI() {
+  if (els.topmostRulesCountBadge) {
+    const enabledCount = workingTopmostIgnoreRules.filter((r) => r.enabled !== false).length;
+    els.topmostRulesCountBadge.textContent = enabledCount > 0 ? `已啟用 ${enabledCount} 條規則` : '預設僅截圖退讓';
+  }
+  if (els.topmostRulePresets && els.topmostRulePresets.children.length <= 1) {
+    TOPMOST_RULE_PRESETS.forEach((preset) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.textContent = `+ ${preset.label}`;
+      chip.style.cssText = 'padding: 2px 7px; border-radius: 999px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; font-size: 11px; cursor: pointer;';
+      chip.addEventListener('click', () => {
+        addTopmostIgnoreRule(preset.matchType, preset.pattern);
+      });
+      els.topmostRulePresets.appendChild(chip);
+    });
+  }
+  if (!els.topmostRulesList) return;
+  els.topmostRulesList.innerHTML = '';
+  if (workingTopmostIgnoreRules.length === 0) {
+    const emptyEl = document.createElement('div');
+    emptyEl.style.cssText = 'font-size: 11px; color: #94a3b8; padding: 4px 2px;';
+    emptyEl.textContent = '尚未新增自訂白名單規則（支援程序名稱如 ShareX、視窗標題或視窗類別）。';
+    els.topmostRulesList.appendChild(emptyEl);
+    return;
+  }
+
+  workingTopmostIgnoreRules.forEach((rule, idx) => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 7px; border: 1px solid rgba(148,163,184,0.3); background: #fff; font-size: 12px;';
+
+    const left = document.createElement('label');
+    left.style.cssText = 'display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; cursor: pointer;';
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = rule.enabled !== false;
+    cb.addEventListener('change', () => {
+      workingTopmostIgnoreRules[idx] = { ...rule, enabled: cb.checked };
+      renderTopmostIgnoreRulesUI();
+      checkDirty();
+      previewBroadcast();
+    });
+
+    const tag = document.createElement('span');
+    tag.textContent = TOPMOST_MATCH_TYPE_LABELS[rule.matchType] || '程序名稱';
+    tag.style.cssText = 'font-size: 10px; padding: 1px 6px; border-radius: 999px; background: #e0f2fe; color: #0369a1; white-space: nowrap;';
+
+    const text = document.createElement('span');
+    text.textContent = rule.pattern;
+    text.style.cssText = `overflow: hidden; text-overflow: ellipsis; white-space: nowrap; ${rule.enabled === false ? 'text-decoration: line-through; color: #94a3b8;' : 'color: #1e293b;'}`;
+
+    left.appendChild(cb);
+    left.appendChild(tag);
+    left.appendChild(text);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.textContent = '刪除';
+    delBtn.style.cssText = 'padding: 2px 7px; border-radius: 6px; border: 1px solid #fecaca; background: #fef2f2; color: #dc2626; font-size: 11px; cursor: pointer; white-space: nowrap;';
+    delBtn.addEventListener('click', () => {
+      workingTopmostIgnoreRules = workingTopmostIgnoreRules.filter((_, i) => i !== idx);
+      renderTopmostIgnoreRulesUI();
+      checkDirty();
+      previewBroadcast();
+    });
+
+    row.appendChild(left);
+    row.appendChild(delBtn);
+    els.topmostRulesList.appendChild(row);
+  });
+}
+
+function addTopmostIgnoreRule(matchType, pattern) {
+  const clean = String(pattern || '').trim();
+  if (!clean) return;
+  const next = normalizeTopmostIgnoreRules([
+    ...workingTopmostIgnoreRules,
+    {
+      id: `topmost_rule_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      matchType,
+      pattern: clean,
+      enabled: true
+    }
+  ]);
+  workingTopmostIgnoreRules = next;
+  renderTopmostIgnoreRulesUI();
+  checkDirty();
+  previewBroadcast();
+}
+
+els.topmostIgnoreSnippingCapture?.addEventListener('change', () => {
+  checkDirty();
+  previewBroadcast();
+});
+
+els.topmostRuleAddBtn?.addEventListener('click', () => {
+  const type = els.topmostRuleType ? els.topmostRuleType.value : 'process';
+  const pattern = els.topmostRulePattern ? els.topmostRulePattern.value : '';
+  if (!String(pattern || '').trim()) return;
+  addTopmostIgnoreRule(type, pattern);
+  if (els.topmostRulePattern) {
+    els.topmostRulePattern.value = '';
+    els.topmostRulePattern.focus();
+  }
+});
+
+els.topmostRulePattern?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    els.topmostRuleAddBtn?.click();
+  }
 });
 
 els.enableWandering?.addEventListener('change', () => {

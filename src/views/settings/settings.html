@@ -795,7 +795,7 @@
           </div>
         </div>
 
-        <div class="control-group">
+        <div class="control-group" data-search-keywords="最上層 置頂 全螢幕 遠端桌面 截圖 剪取工具 檢取工具 白名單 忽略 退讓 topmost snipping whitelist">
           <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none;">
             <span style="font-weight: bold;">📌 強化置頂（保持在全螢幕與遠端桌面之上）</span>
             <input type="checkbox" id="setting-keepAboveFullscreen" checked style="width: 18px; height: 18px; cursor: pointer;">
@@ -803,6 +803,39 @@
           <div style="font-size: 11px; color: #666; margin-top: 4px;">
             * 開啟後自動維持最高視窗層級（不搶鍵盤焦點），避免切換到全螢幕或 Windows 遠端桌面時被壓到後面；看影片想隱藏時可暫時關閉。
           </div>
+
+          <details id="topmost-advanced-details" style="margin-top: 10px; border: 1px solid rgba(100, 116, 139, 0.22); border-radius: 10px; padding: 8px 10px; background: rgba(255, 255, 255, 0.45);">
+            <summary style="cursor: pointer; font-size: 12px; font-weight: 600; color: #334155; user-select: none; display: flex; align-items: center; justify-content: space-between;">
+              <span>⚙️ 進階：截圖退讓與忽略白名單</span>
+              <span id="topmost-rules-count-badge" style="font-size: 11px; font-weight: 500; color: #64748b;"></span>
+            </summary>
+            <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px;">
+              <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none; font-size: 12px;">
+                <span>✂️ 自動忽略 Windows 剪取工具「截圖中」狀態</span>
+                <input type="checkbox" id="setting-topmostIgnoreSnippingCapture" checked style="width: 16px; height: 16px; cursor: pointer;">
+              </label>
+              <div style="font-size: 11px; color: #64748b; margin-top: -6px;">
+                * 觸發 Win+Shift+S 或剪取工具框選畫面時暫時退讓最上層，避免擋到或被拍進截圖；截圖結束後立即恢復（一般編輯視窗不受影響）。
+              </div>
+
+              <div style="border-top: 1px dashed rgba(100, 116, 139, 0.25); padding-top: 8px;">
+                <div style="font-size: 12px; font-weight: 600; color: #334155; margin-bottom: 6px;">🛡️ 白名單忽略規則（命中前景視窗時暫時取消最上層）</div>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px;">
+                  <select id="topmost-rule-type" style="padding: 5px 8px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 12px; background: #fff;">
+                    <option value="process">程序名稱</option>
+                    <option value="title">視窗標題</option>
+                    <option value="class">視窗類別</option>
+                  </select>
+                  <input type="text" id="topmost-rule-pattern" placeholder="例如：Snipaste、ShareX 或視窗標題關鍵字" style="flex: 1; min-width: 140px; padding: 5px 8px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 12px;">
+                  <button type="button" id="topmost-rule-add-btn" class="btn-secondary" style="padding: 5px 10px; font-size: 12px; white-space: nowrap;">+ 新增規則</button>
+                </div>
+                <div id="topmost-rule-presets" style="display: flex; gap: 5px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; font-size: 11px; color: #64748b;">
+                  <span>常用快加：</span>
+                </div>
+                <div id="topmost-rules-list" style="display: flex; flex-direction: column; gap: 5px;"></div>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
 

@@ -31,6 +31,7 @@ const EDITABLE_SETTING_SPECS = Object.freeze({
   enablePetShadow: { label: '角色接地陰影', type: 'boolean' },
   enableSpriteAnim: { label: '角色表情動作幀', type: 'boolean' },
   keepAboveFullscreen: { label: '維持置頂（含全螢幕）', type: 'boolean' },
+  topmostIgnoreSnippingCapture: { label: '截圖中自動退讓最上層', type: 'boolean' },
   enableWandering: { label: '自由散步', type: 'boolean' },
   wanderFrequency: { label: '散步頻率', type: 'enum', values: ['low', 'normal', 'high'] },
   wanderSpeed: { label: '散步速度', type: 'number', min: 1, max: 6, integer: false },

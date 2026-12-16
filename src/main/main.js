@@ -20,6 +20,7 @@ const { resolveThemeId, getThemeMeta } = require('../utils/themes');
 const { DEFAULT_SUMMON_SHORTCUT, toElectronAccelerator } = require('../utils/default_settings');
 const { AgentHub } = require('./agent_hub');
 const { createForegroundWatcher } = require('./foreground_watcher');
+const { shouldYieldTopmost, normalizeTopmostIgnoreRules } = require('../utils/topmost_rules');
 const { PROTOCOL_VERSION, AGENT_STATUS, buildSetupSnippets } = require('../utils/agent_hub_protocol');
 const mainScheduler = new Scheduler('main');
 const { autoUpdater } = require('electron-updater');
@@ -163,6 +164,11 @@ let splashShownAt = 0;
 let mainReady = false;
 let keepAboveFullscreenEnabled = true;
 let committedKeepAboveFullscreen = true;
+let topmostIgnoreSnippingCapture = true;
+let committedTopmostIgnoreSnippingCapture = true;
+let topmostIgnoreRules = [];
+let committedTopmostIgnoreRules = [];
+let topmostYieldedByRule = false;
 let committedTheme = 'kiwi';
 let activeContextMenuWin = null;
 
@@ -175,6 +181,13 @@ let mainForegroundWatcher = null;
 function applyMainWindowTopmost({ forceSilentRaise = false } = {}) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   try {
+    // 若目前前景視窗命中「截圖中」或白名單禮讓規則，維持暫時退讓最上層，避免擋到截圖或特定程式
+    if (topmostYieldedByRule) {
+      mainWindow.setAlwaysOnTop(false);
+      mainWindow.setVisibleOnAllWorkspaces(false);
+      return;
+    }
+
     // 若右鍵選單正在顯示，或其他自有子視窗（設定／歷史／檢閱板等）持有焦點，絕不重排 mainWindow 以免蓋住自家人
     if (isContextMenuOpen()) return;
     const focusedWin = BrowserWindow.getFocusedWindow();
@@ -192,21 +205,52 @@ function applyMainWindowTopmost({ forceSilentRaise = false } = {}) {
   } catch (_) {}
 }
 
+function shouldRunForegroundWatcher() {
+  if (keepAboveFullscreenEnabled) return true;
+  if (topmostIgnoreSnippingCapture) return true;
+  return Array.isArray(topmostIgnoreRules) && topmostIgnoreRules.some((r) => r && r.enabled !== false);
+}
+
+function handleForegroundWindowChange(_hwnd, info) {
+  const verdict = shouldYieldTopmost(info || {}, {
+    ignoreSnippingCapture: topmostIgnoreSnippingCapture,
+    rules: topmostIgnoreRules
+  });
+
+  if (verdict.yield) {
+    if (!topmostYieldedByRule) {
+      topmostYieldedByRule = true;
+      applyMainWindowTopmost({ forceSilentRaise: false });
+    }
+    return;
+  }
+
+  if (topmostYieldedByRule) {
+    topmostYieldedByRule = false;
+    applyMainWindowTopmost({ forceSilentRaise: false });
+    return;
+  }
+
+  if (keepAboveFullscreenEnabled) {
+    applyMainWindowTopmost({ forceSilentRaise: true });
+  }
+}
+
 function syncTopmostWatcher() {
   if (!mainForegroundWatcher) {
     mainForegroundWatcher = createForegroundWatcher({
-      onForegroundChange: () => {
-        if (keepAboveFullscreenEnabled) {
-          applyMainWindowTopmost({ forceSilentRaise: true });
-        }
-      },
-      debounceMs: 90
+      onForegroundChange: handleForegroundWindowChange,
+      debounceMs: 25
     });
   }
-  if (keepAboveFullscreenEnabled) {
+  if (shouldRunForegroundWatcher()) {
     mainForegroundWatcher.start();
   } else {
     mainForegroundWatcher.stop();
+    if (topmostYieldedByRule) {
+      topmostYieldedByRule = false;
+      applyMainWindowTopmost({ forceSilentRaise: false });
+    }
   }
 }
 
@@ -289,6 +333,10 @@ function createWindow() {
 
   keepAboveFullscreenEnabled = savedSettings.keepAboveFullscreen !== false;
   committedKeepAboveFullscreen = keepAboveFullscreenEnabled;
+  topmostIgnoreSnippingCapture = savedSettings.topmostIgnoreSnippingCapture !== false;
+  committedTopmostIgnoreSnippingCapture = topmostIgnoreSnippingCapture;
+  topmostIgnoreRules = normalizeTopmostIgnoreRules(savedSettings.topmostIgnoreRules);
+  committedTopmostIgnoreRules = topmostIgnoreRules.map((r) => ({ ...r }));
   committedTheme = savedSettings.theme || 'kiwi';
   applyMainWindowTopmost({ forceSilentRaise: false });
   syncTopmostWatcher();
@@ -1369,8 +1417,20 @@ app.whenReady().then(() => {
   }
 
   function restoreCommittedMainSettings() {
+    let topmostChanged = false;
     if (keepAboveFullscreenEnabled !== committedKeepAboveFullscreen) {
       keepAboveFullscreenEnabled = committedKeepAboveFullscreen;
+      topmostChanged = true;
+    }
+    if (topmostIgnoreSnippingCapture !== committedTopmostIgnoreSnippingCapture) {
+      topmostIgnoreSnippingCapture = committedTopmostIgnoreSnippingCapture;
+      topmostChanged = true;
+    }
+    if (JSON.stringify(topmostIgnoreRules) !== JSON.stringify(committedTopmostIgnoreRules)) {
+      topmostIgnoreRules = committedTopmostIgnoreRules.map((r) => ({ ...r }));
+      topmostChanged = true;
+    }
+    if (topmostChanged) {
       applyMainWindowTopmost({ forceSilentRaise: false });
       syncTopmostWatcher();
     }
@@ -1378,9 +1438,23 @@ app.whenReady().then(() => {
   }
 
   ipcMain.on('settings-changed', (event, settingsData) => {
+    let topmostChanged = false;
     if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
       committedKeepAboveFullscreen = Boolean(settingsData.keepAboveFullscreen);
       keepAboveFullscreenEnabled = committedKeepAboveFullscreen;
+      topmostChanged = true;
+    }
+    if (settingsData && settingsData.topmostIgnoreSnippingCapture !== undefined) {
+      committedTopmostIgnoreSnippingCapture = Boolean(settingsData.topmostIgnoreSnippingCapture);
+      topmostIgnoreSnippingCapture = committedTopmostIgnoreSnippingCapture;
+      topmostChanged = true;
+    }
+    if (settingsData && Array.isArray(settingsData.topmostIgnoreRules)) {
+      committedTopmostIgnoreRules = normalizeTopmostIgnoreRules(settingsData.topmostIgnoreRules);
+      topmostIgnoreRules = committedTopmostIgnoreRules.map((r) => ({ ...r }));
+      topmostChanged = true;
+    }
+    if (topmostChanged) {
       applyMainWindowTopmost({ forceSilentRaise: false });
       syncTopmostWatcher();
     }
@@ -1398,8 +1472,20 @@ app.whenReady().then(() => {
   });
 
   ipcMain.on('settings-preview', (event, settingsData) => {
+    let topmostChanged = false;
     if (settingsData && settingsData.keepAboveFullscreen !== undefined) {
       keepAboveFullscreenEnabled = Boolean(settingsData.keepAboveFullscreen);
+      topmostChanged = true;
+    }
+    if (settingsData && settingsData.topmostIgnoreSnippingCapture !== undefined) {
+      topmostIgnoreSnippingCapture = Boolean(settingsData.topmostIgnoreSnippingCapture);
+      topmostChanged = true;
+    }
+    if (settingsData && Array.isArray(settingsData.topmostIgnoreRules)) {
+      topmostIgnoreRules = normalizeTopmostIgnoreRules(settingsData.topmostIgnoreRules);
+      topmostChanged = true;
+    }
+    if (topmostChanged) {
       applyMainWindowTopmost({ forceSilentRaise: false });
       syncTopmostWatcher();
     }

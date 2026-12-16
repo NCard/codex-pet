@@ -42,6 +42,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   enablePetShadow: true,
   enableSpriteAnim: true,
   keepAboveFullscreen: true,
+  topmostIgnoreSnippingCapture: true,
+  topmostIgnoreRules: [],
   enableWandering: true,
   wanderFrequency: 'normal',
   wanderSpeed: 2.5,
