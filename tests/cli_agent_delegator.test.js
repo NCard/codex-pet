@@ -350,4 +350,79 @@ test('CLI Agent Delegator Unit Tests', async (t) => {
     assert.equal(polluted.antigravity.model, '');
     assert.equal(polluted.codex.model, '');
   });
+
+  await t.test('parseCliProgressLine extracts Codex JSONL progress events and ignores noisy banners', () => {
+    assert.equal(delegator.parseCliProgressLine('OpenAI Codex v0.172.0', 'codex'), null);
+    assert.equal(delegator.parseCliProgressLine('--------', 'codex'), null);
+
+    const turnStart = delegator.parseCliProgressLine(JSON.stringify({ type: 'turn.started' }), 'codex');
+    assert.equal(turnStart.phase, 'thinking');
+
+    const reasoning = delegator.parseCliProgressLine(
+      JSON.stringify({ type: 'item.completed', item: { type: 'reasoning', text: '**檢查 LOG_DB.csv 編碼與 NUL 字元**\n細節...' } }),
+      'codex'
+    );
+    assert.equal(reasoning.icon, '🧠');
+    assert.match(reasoning.label, /檢查 LOG_DB\.csv/);
+
+    const cmdStart = delegator.parseCliProgressLine(
+      JSON.stringify({ type: 'item.started', item: { type: 'command_execution', command: 'powershell -Command "python clean.py"' } }),
+      'codex'
+    );
+    assert.equal(cmdStart.icon, '⚙️');
+    assert.match(cmdStart.label, /python clean\.py/);
+
+    const fileEdit = delegator.parseCliProgressLine(
+      JSON.stringify({ type: 'item.completed', item: { type: 'file_change', changes: [{ path: 'C:\\work\\LOG_DB.csv', kind: 'update' }] } }),
+      'codex'
+    );
+    assert.equal(fileEdit.icon, '📝');
+    assert.match(fileEdit.label, /LOG_DB\.csv/);
+
+    const agentMsg = delegator.parseCliProgressLine(
+      JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: '已清理完成！' } }),
+      'codex'
+    );
+    assert.equal(agentMsg.agentMessage, '已清理完成！');
+  });
+
+  await t.test('runDelegatedTask streams real-time progress callbacks and returns progressSteps', async () => {
+    const progressEvents = [];
+    const fakeSpawn = () => {
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.stdin = { write: () => {}, end: () => {} };
+      child.kill = () => {};
+      setTimeout(() => {
+        child.stdout.emit('data', Buffer.from(
+          `${JSON.stringify({ type: 'turn.started' })}\n` +
+          `${JSON.stringify({ type: 'item.started', item: { type: 'command_execution', command: 'python check.py' } })}\n` +
+          `${JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: '清理完畢，CSV 驗證通過！' } })}\n`
+        ));
+        child.emit('close', 0);
+      }, 15);
+      return child;
+    };
+
+    const res = await delegator.runDelegatedTask(
+      {
+        agentId: 'codex',
+        prompt: '清理 LOG_DB.csv',
+        binaryPath: 'C:\\codex.exe',
+        model: 'gpt-6.2-sol',
+        onProgress: (ev) => progressEvents.push(ev)
+      },
+      {
+        spawn: fakeSpawn,
+        fs: { existsSync: (p) => p === 'C:\\codex.exe', statSync: () => ({ isFile: () => true }) }
+      }
+    );
+
+    assert.equal(res.ok, true);
+    assert.equal(res.text, '清理完畢，CSV 驗證通過！');
+    assert.ok(progressEvents.length >= 3);
+    assert.ok(Array.isArray(res.progressSteps) && res.progressSteps.length >= 3);
+    assert.match(progressEvents[1].label, /python check\.py/);
+  });
 });

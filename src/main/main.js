@@ -1775,7 +1775,7 @@ ipcMain.handle('cli-agent-test', async (_event, options = {}) => {
   });
 });
 
-ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
+ipcMain.handle('cli-agent-delegate', async (event, payload = {}) => {
   const cfg = cliAgentDelegator.resolveDelegationConfig({
     ...(payload.settings || {}),
     enableHighTierAgent: true
@@ -1842,7 +1842,30 @@ ipcMain.handle('cli-agent-delegate', async (_event, payload = {}) => {
       model: cfg.highTierModel,
       binaryPath: cfg.highTierBinaryPath,
       imagePaths: allImagePaths,
-      timeoutMs: payload.timeoutMs || 120000
+      timeoutMs: payload.timeoutMs || 120000,
+      onProgress: (progress) => {
+        try {
+          if (event && event.sender && !event.sender.isDestroyed()) {
+            event.sender.send('cli-agent-progress', {
+              taskId: delegatedTaskId,
+              agentId: delegatedAgent,
+              ...progress
+            });
+          }
+        } catch (_) {}
+        if (hubRef && progress && progress.label) {
+          hubRef.ingestEvent({
+            protocolVersion: PROTOCOL_VERSION,
+            agent: 'internal',
+            sessionId: delegatedTaskId,
+            taskId: delegatedTaskId,
+            status: AGENT_STATUS.RUNNING,
+            toolName: delegatedAgent,
+            summary: `${progress.icon || '✨'} ${progress.label}`,
+            cwd: delegatedWorkdir
+          });
+        }
+      }
     });
     if (hubRef) {
       hubRef.ingestEvent({

@@ -585,6 +585,142 @@ function parseModelFromCodexOutput(stdoutText = '') {
   return match ? match[1].trim() : '';
 }
 
+function shortenProgressText(text, maxLen = 68) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}…` : clean;
+}
+
+function stripShellWrapper(cmd) {
+  let clean = String(cmd || '').trim();
+  // 去掉常見的 powershell / cmd / bash -lc 外殼，只留下真正指令
+  clean = clean.replace(/^(?:"[^"]*(?:powershell|pwsh|cmd|bash|sh)(?:\.exe)?"|(?:powershell|pwsh|cmd|bash|sh)(?:\.exe)?)\s+(?:-[a-zA-Z]+\s+)*(?:\/[cCkK]\s+)?/i, '');
+  clean = clean.replace(/^["']|["']$/g, '').trim();
+  return clean || String(cmd || '').trim();
+}
+
+function summarizeReasoningText(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return '深度思考中…';
+  // 優先抓取 Codex 常用的 **小標題**
+  const boldMatch = raw.match(/\*\*([^*]{2,60})\*\*/);
+  if (boldMatch && boldMatch[1]) {
+    return shortenProgressText(boldMatch[1], 60);
+  }
+  const firstLine = raw.split(/\r?\n/).map((l) => l.replace(/^#+\s*/, '').trim()).find(Boolean) || raw;
+  return shortenProgressText(firstLine, 60);
+}
+
+function parseCliProgressLine(line, agentId = 'codex') {
+  const trimmed = String(line || '').trim();
+  if (!trimmed) return null;
+
+  // 1. 優先解析 Codex --json 輸出的 JSONL 結構化事件
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const ev = JSON.parse(trimmed);
+      if (!ev || typeof ev !== 'object') return null;
+      const evType = String(ev.type || '');
+      const modelHint = typeof ev.model === 'string' ? ev.model.trim() : '';
+
+      if (evType === 'turn.started') {
+        return { phase: 'thinking', icon: '🧠', label: '開始深度思考與規劃…', modelHint };
+      }
+      if (evType === 'turn.completed') {
+        return { phase: 'done', icon: '✨', label: '思考與執行完成', modelHint };
+      }
+      if (evType === 'turn.failed' || evType === 'error') {
+        const msg = ev.error?.message || ev.message || '執行遇到錯誤';
+        return { phase: 'error', icon: '⚠️', label: shortenProgressText(msg, 64), modelHint };
+      }
+
+      if ((evType === 'item.started' || evType === 'item.completed' || evType === 'item.updated') && ev.item && typeof ev.item === 'object') {
+        const item = ev.item;
+        const itemType = String(item.type || '');
+        const isCompleted = evType === 'item.completed';
+
+        if (itemType === 'reasoning') {
+          const summary = summarizeReasoningText(item.text || item.summary || '');
+          return { phase: 'thinking', icon: '🧠', label: `思考：${summary}`, modelHint };
+        }
+        if (itemType === 'command_execution') {
+          const cmd = shortenProgressText(stripShellWrapper(item.command || item.cmd || ''), 56);
+          if (!cmd) return null;
+          if (isCompleted) {
+            const ok = item.exit_code === undefined || item.exit_code === 0;
+            return { phase: 'exec_done', icon: ok ? '✅' : '⚠️', label: `完成指令：${cmd}`, modelHint };
+          }
+          return { phase: 'exec', icon: '⚙️', label: `執行指令：${cmd}`, modelHint };
+        }
+        if (itemType === 'file_change') {
+          const changes = Array.isArray(item.changes) ? item.changes : [];
+          const names = changes
+            .map((c) => (c && c.path ? path.basename(String(c.path)) : ''))
+            .filter(Boolean)
+            .slice(0, 3);
+          const desc = names.length > 0 ? names.join(', ') : '專案檔案';
+          return {
+            phase: 'file',
+            icon: '📝',
+            label: `${isCompleted ? '已修改' : '修改中'}：${shortenProgressText(desc, 56)}`,
+            modelHint
+          };
+        }
+        if (itemType === 'mcp_tool_call') {
+          const toolName = item.tool || item.name || item.server || 'MCP 工具';
+          return {
+            phase: 'tool',
+            icon: '🔧',
+            label: `${isCompleted ? '工具完成' : '呼叫工具'}：${shortenProgressText(toolName, 56)}`,
+            modelHint
+          };
+        }
+        if (itemType === 'web_search') {
+          const q = shortenProgressText(item.query || '', 56);
+          return { phase: 'search', icon: '🔍', label: q ? `搜尋：${q}` : '網路查詢中…', modelHint };
+        }
+        if (itemType === 'agent_message') {
+          const msgText = typeof item.text === 'string' ? item.text.trim() : '';
+          return {
+            phase: 'writing',
+            icon: '💬',
+            label: '整理最終回覆中…',
+            agentMessage: msgText,
+            modelHint
+          };
+        }
+      }
+      return null;
+    } catch (_) {
+      // 非 JSON 行則交給下方純文字解析
+    }
+  }
+
+  // 2. 純文字進度行（相容 stderr 橫幅過濾與 Antigravity 等其他 CLI）
+  if (
+    /^(-{4,}|OpenAI Codex v|workdir:|model:|provider:|approval:|sandbox:|reasoning effort:|reasoning summaries:|session id:|tokens used|mcp startup:|user$|codex$)/i.test(trimmed)
+  ) {
+    return null;
+  }
+
+  if (agentId === 'codex') {
+    if (/^thinking$/i.test(trimmed)) {
+      return { phase: 'thinking', icon: '🧠', label: '深度思考中…' };
+    }
+    const execMatch = trimmed.match(/^exec\s+(.+)$/i);
+    if (execMatch) {
+      return { phase: 'exec', icon: '⚙️', label: `執行指令：${shortenProgressText(stripShellWrapper(execMatch[1]), 56)}` };
+    }
+    return null;
+  }
+
+  // Antigravity / 其他 CLI：取有意義的狀態行
+  if (trimmed.length >= 4 && trimmed.length <= 140) {
+    return { phase: 'status', icon: '⚡', label: shortenProgressText(trimmed, 60) };
+  }
+  return null;
+}
+
 function buildCodexExecArgs({ workdir, sandboxMode, effort, model, outputFile, imagePaths = [] }) {
   const args = [
     'exec',
@@ -592,6 +728,7 @@ function buildCodexExecArgs({ workdir, sandboxMode, effort, model, outputFile, i
     '-s', sandboxMode,
     '--skip-git-repo-check',
     '--ephemeral',
+    '--json',
     '--color', 'never',
     '-o', outputFile
   ];
@@ -678,6 +815,7 @@ async function runDelegatedTask({
   binaryPath = '',
   imagePaths = [],
   timeoutMs = 120000,
+  onProgress = null,
   _fallbackAttempted = false
 } = {}, deps = {}) {
   const spawnFn = deps.spawn || spawn;
@@ -746,7 +884,54 @@ async function runDelegatedTask({
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
+    let stdoutLineBuf = '';
+    let stderrLineBuf = '';
+    let lastAgentMessage = '';
+    let streamedModel = '';
+    const progressSteps = [];
     let settled = false;
+
+    const emitProgress = (evt) => {
+      if (!evt || !evt.label) return;
+      if (evt.modelHint && !streamedModel) streamedModel = evt.modelHint;
+      if (evt.agentMessage) lastAgentMessage = evt.agentMessage;
+      const last = progressSteps[progressSteps.length - 1];
+      if (!last || last.label !== evt.label) {
+        progressSteps.push({
+          phase: evt.phase || 'status',
+          icon: evt.icon || '✨',
+          label: evt.label,
+          elapsedMs: Date.now() - startTime
+        });
+        if (progressSteps.length > 24) {
+          progressSteps.shift();
+        }
+      }
+      if (typeof onProgress === 'function') {
+        try {
+          onProgress({
+            phase: evt.phase || 'status',
+            icon: evt.icon || '✨',
+            label: evt.label,
+            elapsedMs: Date.now() - startTime,
+            steps: progressSteps.slice(-6)
+          });
+        } catch (_) {
+          // ignore progress callback errors
+        }
+      }
+    };
+
+    const feedStreamLines = (buf, chunkText) => {
+      const combined = buf + chunkText;
+      const lines = combined.split(/\r?\n/);
+      const remainder = lines.pop() || '';
+      for (const line of lines) {
+        const parsed = parseCliProgressLine(line, agentId);
+        if (parsed) emitProgress(parsed);
+      }
+      return remainder;
+    };
 
     const cleanupTemp = () => {
       try {
@@ -793,12 +978,16 @@ async function runDelegatedTask({
 
     if (child.stdout) {
       child.stdout.on('data', (chunk) => {
-        stdout += chunk.toString('utf8');
+        const text = chunk.toString('utf8');
+        stdout += text;
+        stdoutLineBuf = feedStreamLines(stdoutLineBuf, text);
       });
     }
     if (child.stderr) {
       child.stderr.on('data', (chunk) => {
-        stderr += chunk.toString('utf8');
+        const text = chunk.toString('utf8');
+        stderr += text;
+        stderrLineBuf = feedStreamLines(stderrLineBuf, text);
       });
     }
 
@@ -812,6 +1001,15 @@ async function runDelegatedTask({
         return;
       }
 
+      if (stdoutLineBuf.trim()) {
+        const parsed = parseCliProgressLine(stdoutLineBuf, agentId);
+        if (parsed) emitProgress(parsed);
+      }
+      if (stderrLineBuf.trim()) {
+        const parsed = parseCliProgressLine(stderrLineBuf, agentId);
+        if (parsed) emitProgress(parsed);
+      }
+
       let finalMessage = '';
       try {
         if (agentId === 'codex' && fs.existsSync(tempOutputFile)) {
@@ -821,12 +1019,16 @@ async function runDelegatedTask({
         // fallback to stdout
       }
 
+      if (!finalMessage && lastAgentMessage) {
+        finalMessage = lastAgentMessage;
+      }
+
       if (!finalMessage && stdout.trim()) {
         finalMessage = stdout.trim();
       }
 
       const detectedModel = agentId === 'codex'
-        ? (parseModelFromCodexOutput(stdout) || parseModelFromCodexOutput(stderr) || model || 'Codex Default')
+        ? (streamedModel || parseModelFromCodexOutput(stdout) || parseModelFromCodexOutput(stderr) || model || 'Codex Default')
         : (model || 'Antigravity Default');
 
       if (code !== 0 && !finalMessage) {
@@ -844,6 +1046,11 @@ async function runDelegatedTask({
             if (activeCancelFinish === finish) activeCancelFinish = null;
             cleanupTemp();
             settled = true;
+            emitProgress({
+              phase: 'retry',
+              icon: '🔄',
+              label: `模型 ${failedModel} 不支援，自動改用 ${fallbackModel} 重試…`
+            });
             runDelegatedTask({
               agentId,
               prompt,
@@ -854,6 +1061,7 @@ async function runDelegatedTask({
               binaryPath,
               imagePaths,
               timeoutMs,
+              onProgress,
               _fallbackAttempted: true
             }, deps).then((retryRes) => {
               if (retryRes && retryRes.ok) {
@@ -904,7 +1112,8 @@ async function runDelegatedTask({
       finish({
         ok: true,
         text: finalMessage,
-        model: detectedModel
+        model: detectedModel,
+        progressSteps
       });
     });
 
@@ -957,6 +1166,7 @@ module.exports = {
   buildCodexExecArgs,
   buildCliErrorHint,
   parseModelFromCodexOutput,
+  parseCliProgressLine,
   runDelegatedTask,
   cancelCurrentTask
 };

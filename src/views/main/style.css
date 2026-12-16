@@ -1440,6 +1440,79 @@ body, html {
   background: #fecaca;
 }
 
+.high-tier-progress-box {
+  margin-top: 7px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(99, 102, 241, 0.08);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.high-tier-progress-current {
+  color: #3730a3;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.high-tier-progress-trail {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(99, 102, 241, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.high-tier-progress-trail:empty {
+  display: none;
+}
+
+.high-tier-progress-step {
+  color: #64748b;
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.high-tier-trace {
+  margin: 4px 0 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(241, 245, 249, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  font-size: 11px;
+  color: #475569;
+}
+
+.high-tier-trace summary {
+  cursor: pointer;
+  font-weight: 600;
+  user-select: none;
+}
+
+.high-tier-trace-list {
+  margin-top: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.high-tier-trace-item {
+  font-size: 10.5px;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.high-tier-trace-sec {
+  color: #94a3b8;
+  font-size: 10px;
+}
+
 #custom-menu {
   position: absolute;
   background-color: #fbfdf8;

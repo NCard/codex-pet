@@ -1586,12 +1586,38 @@ ${scenarioText}
           const agentLabel = getHighTierAgentLabel();
           const targetAgentId = /^\/codex(\s|$)/i.test(text) ? 'codex' : (petState.settings?.highTierAgent || 'codex');
           const startWaitMs = Date.now();
-          chatContent.innerHTML = `${namePrefix}✨ 正在請 <b>${escapeHtml(agentLabel)}</b> 深度思考中... <span id="high-tier-elapsed" style="font-size: 11px; color: #64748b;">(0s)</span><div class="high-tier-cancel-row"><button id="btn-cancel-high-tier" type="button" class="high-tier-cancel-btn">✕ 取消</button></div>`;
+          const activeWorkdirName = getWorkdirDisplayName(getActiveHighTierWorkdir());
+          chatContent.innerHTML = `${namePrefix}✨ 正在請 <b>${escapeHtml(agentLabel)}</b> 深度思考中... <span id="high-tier-elapsed" style="font-size: 11px; color: #64748b;">(0s)</span>`
+            + `<div id="high-tier-progress-box" class="high-tier-progress-box">`
+            + `<div id="high-tier-progress-current" class="high-tier-progress-current">⏳ 啟動代理（工作目錄：${escapeHtml(activeWorkdirName)}）…</div>`
+            + `<div id="high-tier-progress-trail" class="high-tier-progress-trail"></div>`
+            + `</div>`
+            + `<div class="high-tier-cancel-row"><button id="btn-cancel-high-tier" type="button" class="high-tier-cancel-btn">✕ 取消</button></div>`;
           const cancelBtn = document.getElementById('btn-cancel-high-tier');
           if (cancelBtn) {
             cancelBtn.addEventListener('click', () => {
               ipcRenderer.send('cli-agent-cancel');
             });
+          }
+          const handleHighTierProgress = (_ev, progress) => {
+            if (!progress || !progress.label) return;
+            const curEl = document.getElementById('high-tier-progress-current');
+            const trailEl = document.getElementById('high-tier-progress-trail');
+            if (curEl) {
+              curEl.textContent = `${progress.icon || '✨'} ${progress.label}`;
+            }
+            if (trailEl && Array.isArray(progress.steps) && progress.steps.length > 1) {
+              const prevSteps = progress.steps.slice(0, -1).slice(-3);
+              trailEl.innerHTML = prevSteps
+                .map((st) => {
+                  const secTag = typeof st.elapsedMs === 'number' ? ` (${(st.elapsedMs / 1000).toFixed(0)}s)` : '';
+                  return `<div class="high-tier-progress-step">${escapeHtml(`${st.icon || '•'} ${st.label}${secTag}`)}</div>`;
+                })
+                .join('');
+            }
+          };
+          if (ipcRenderer && typeof ipcRenderer.on === 'function') {
+            ipcRenderer.on('cli-agent-progress', handleHighTierProgress);
           }
           const elapsedTimer = setInterval(() => {
             const el = document.getElementById('high-tier-elapsed');
@@ -1615,6 +1641,9 @@ ${scenarioText}
             });
           } finally {
             clearInterval(elapsedTimer);
+            if (ipcRenderer && typeof ipcRenderer.removeListener === 'function') {
+              ipcRenderer.removeListener('cli-agent-progress', handleHighTierProgress);
+            }
           }
 
           if (delegateRes && delegateRes.ok && delegateRes.text) {
@@ -1624,8 +1653,15 @@ ${scenarioText}
 
             const sec = ((delegateRes.elapsedMs || 0) / 1000).toFixed(1);
             const badgeHtml = `<div class="high-tier-badge">✨ ${escapeHtml(delegateRes.agentName || agentLabel)} 深度思考 (${escapeHtml(delegateRes.model || 'Flagship')} • ${sec}s)</div>`;
+            const traceSteps = Array.isArray(delegateRes.progressSteps) ? delegateRes.progressSteps : [];
+            const traceHtml = traceSteps.length > 0
+              ? `<details class="high-tier-trace"><summary>📋 執行與推理過程（${traceSteps.length} 步）</summary><div class="high-tier-trace-list">${traceSteps.map((st) => {
+                const secTag = typeof st.elapsedMs === 'number' ? ` <span class="high-tier-trace-sec">${(st.elapsedMs / 1000).toFixed(1)}s</span>` : '';
+                return `<div class="high-tier-trace-item">${escapeHtml(`${st.icon || '•'} ${st.label}`)}${secTag}</div>`;
+              }).join('')}</div></details>`
+              : '';
             lastRealReplyRaw = delegateRes.text;
-            const formattedHtml = badgeHtml + renderMarkdown(lastRealReplyRaw);
+            const formattedHtml = badgeHtml + traceHtml + renderMarkdown(lastRealReplyRaw);
             lastRealReply = formattedHtml;
             chatContent.innerHTML = formattedHtml;
             pushSessionTurn({
