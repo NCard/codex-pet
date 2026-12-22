@@ -35,6 +35,6 @@ test('filterSlashSkills returns all skills for "/" and filters by prefix, alias,
 
   const clearSkill = SLASH_SKILLS.find((s) => s.cmd === '/clear');
   assert.ok(clearSkill);
-  assert.match(clearSkill.desc, /上下文|新話題/);
-  assert.match(clearSkill.desc, /不影響歷史紀錄/);
+  assert.match(clearSkill.desc, /關閉/);
+  assert.match(clearSkill.desc, /歷史/);
 });

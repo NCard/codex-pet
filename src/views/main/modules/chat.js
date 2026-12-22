@@ -954,13 +954,29 @@ function init({
     }
   }
 
+  function closeActiveConversation({ keepInputOpen = true } = {}) {
+    resetActiveSession();
+    cancelChatAutoHide();
+    bubbleKind = 'none';
+    if (chatContent) chatContent.innerHTML = '';
+    if (chatBubble) chatBubble.style.display = 'none';
+    if (!keepInputOpen) {
+      if (chatInput) {
+        chatInput.style.display = 'none';
+        chatInput.value = '';
+      }
+      if (typeof chatEscHint !== 'undefined' && chatEscHint) chatEscHint.style.display = 'none';
+    }
+    syncChatModeBar();
+    pushModeStateToInspector();
+  }
+
   if (chatClear) {
     chatClear.addEventListener('click', () => {
-      resetActiveSession();
-      chatContent.innerHTML = `${namePrefix}${getDialogue('system', 'clearChat')}`;
-      pushModeStateToInspector();
-      if (bubbleKind === 'chat') {
-        scheduleChatAutoHide();
+      const wasInputOpen = Boolean(chatInput && chatInput.style.display !== 'none');
+      closeActiveConversation({ keepInputOpen: wasInputOpen });
+      if (wasInputOpen && chatInput) {
+        chatInput.focus();
       }
     });
   }
@@ -1382,7 +1398,7 @@ function init({
     }
   });
 
-  async function sendMessage(text) {
+  async function sendMessage(text, sendOptions = {}) {
     const originalDraftText = typeof text === 'string' ? text : '';
     const attachedImages = pendingImages.slice();
     if (!text && attachedImages.length === 0) return;
@@ -1657,8 +1673,22 @@ function init({
             reply = '目前環境無法開啟資料夾選擇器喔～';
           }
         } else if (cmd === '/clear') {
-          resetActiveSession();
-          reply = '已清除本次對話上下文並開啟新話題囉！<br><span style="font-size: 11px; color: #64748b;">（歷史紀錄仍完整保留；如需清空全部歷史，請至「歷史紀錄」或「設定中心」確認刪除）</span>';
+          const fromInspector = Boolean(sendOptions && sendOptions.fromInspector);
+          const keepInput = !fromInspector;
+          closeActiveConversation({ keepInputOpen: keepInput });
+          if (chatInput) {
+            chatInput.disabled = false;
+            chatInput.placeholder = '對話... (Shift+Enter 換行)';
+            if (keepInput) {
+              chatInput.style.display = 'block';
+              if (typeof chatEscHint !== 'undefined' && chatEscHint) chatEscHint.style.display = 'block';
+              syncChatModeBar();
+              chatInput.focus();
+            }
+          }
+          isAIThinking = false;
+          if (typeof onThinkingChange === 'function') onThinkingChange(false);
+          return;
         } else {
           reply = '這是什麼奇怪的指令呀？Wiki Wiki 聽不懂 (歪頭)<br>試試看 /help 吧！';
         }
@@ -2633,7 +2663,7 @@ ${scenarioText}
         clearTimeout(bubbleTimeout);
         bubbleTimeout = null;
       }
-      sendMessage(msg);
+      sendMessage(msg, { fromInspector: true });
     });
 
     const syncInspectorWindow = (content = '') => {
@@ -2662,11 +2692,7 @@ ${scenarioText}
 
     ipcRenderer.on('inspector-new-topic', () => {
       if (isAIThinking || isAlarmActive) return;
-      resetActiveSession();
-      const notice = '✨ 已清除上下文並開啟新話題囉！';
-      chatContent.innerHTML = `${namePrefix}${notice}`;
-      chatBubble.style.display = 'block';
-      syncInspectorWindow('');
+      closeActiveConversation({ keepInputOpen: false });
     });
 
     ipcRenderer.on('history-resume-session', (_event, payload) => {

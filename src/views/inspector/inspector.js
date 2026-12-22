@@ -333,7 +333,7 @@ function updateInspector(data = {}) {
     } else if (isRunning) {
       contentEl.innerHTML = '<div class="live-streaming-placeholder"><span class="pulse-dot"></span> 奇異鳥正在思考與執行工具中，結果將即時呈現在此...</div>';
     } else {
-      contentEl.innerHTML = '<div style="color: #94a3b8; font-style: italic;">目前無回覆內容</div>';
+      contentEl.innerHTML = '<div style="color: #94a3b8; font-style: italic; text-align: center; padding: 36px 16px;">目前沒有進行中的對話，可直接輸入開啟新話題，或點擊上方「歷史」接續先前的對話</div>';
     }
   }
 
