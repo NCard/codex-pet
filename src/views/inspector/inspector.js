@@ -535,12 +535,16 @@ function syncInspectorModeUI(modeState = {}) {
 
   if (inspectorAiBtn) {
     inspectorAiBtn.classList.toggle('is-pro', isPro);
+    inspectorAiBtn.title = isPro
+      ? `目前：深度思考 · ${agLabel}（點擊即時切換對話 AI）`
+      : '目前：一般模式（點擊即時切換對話 AI）';
   }
   if (inspectorAiIcon) {
     inspectorAiIcon.innerHTML = getUiIconSvg(isPro ? ag : 'chat', { size: 13 });
   }
   if (inspectorAiLabel) {
-    inspectorAiLabel.textContent = isPro ? `深度思考 · ${agLabel}` : '一般模式';
+    inspectorAiLabel.textContent = '';
+    inspectorAiLabel.style.display = 'none';
   }
   if (inspectorAiPopover && inspectorAiPopover.style.display !== 'none') {
     renderInspectorAiPopover();
@@ -549,7 +553,8 @@ function syncInspectorModeUI(modeState = {}) {
   if (inspectorWorkdirWrap && inspectorWorkdirBtn) {
     inspectorWorkdirWrap.style.display = isPro ? 'inline-flex' : 'none';
     if (isPro) {
-      inspectorWorkdirBtn.innerHTML = `${getUiIconSvg('folder', { size: 12 })}<span>${escapeHtml(latestModeState.workdirLabel || '暫存')}</span>`;
+      inspectorWorkdirBtn.innerHTML = getUiIconSvg('folder', { size: 13 });
+      inspectorWorkdirBtn.classList.toggle('has-custom-dir', Boolean(latestModeState.workdir));
       inspectorWorkdirBtn.title = latestModeState.workdir
         ? `目前工作目錄：${latestModeState.workdir}（點擊快速切換）`
         : '目前使用安全暫存目錄（點擊快速指定專案資料夾）';

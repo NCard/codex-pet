@@ -2774,8 +2774,38 @@ body, html {
   box-shadow: none !important;
   background: transparent !important;
   border-radius: 12px !important;
-  padding: 9px 12px 10px 18px;
-  min-height: 46px;
+  padding: 9px 52px 10px 18px;
+  min-height: 44px;
+}
+
+.chat-input-box.has-workdir-pill #chat-input {
+  padding-right: 84px;
+}
+
+.chat-input-box .chat-workdir-btn {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 999px;
+}
+
+.chat-input-box .chat-workdir-btn.has-custom-dir {
+  background: rgba(254, 243, 199, 0.95);
+  border-color: rgba(245, 158, 11, 0.75);
+}
+
+.chat-input-box .chat-pro-toggle {
+  height: 24px;
+  padding: 0 7px;
+  gap: 3px;
+  border-radius: 999px;
+}
+
+.chat-input-box .mode-caret {
+  font-size: 10px;
+  opacity: 0.75;
+  line-height: 1;
 }
 
 .chat-input-box:not(.is-standalone) #chat-input-resize-handle {

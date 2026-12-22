@@ -573,20 +573,26 @@ function init({
     const active = useHighTierMode || forcedByNoApiKey;
     chatProToggle.classList.toggle('active', active);
     chatProToggle.innerHTML = active
-      ? `${getUiIconSvg(agentId, { size: 13 })}<span>深度思考 · ${escapeHtml(agentLabel)}</span><span style="opacity:0.75;">▾</span>`
-      : `${getUiIconSvg('chat', { size: 13 })}<span>一般模式</span><span style="opacity:0.75;">▾</span>`;
-    chatProToggle.title = '點一下即時切換對話 AI（一般模式 / Codex / Antigravity）';
+      ? `${getUiIconSvg(agentId, { size: 13 })}<span class="mode-caret">▾</span>`
+      : `${getUiIconSvg('chat', { size: 13 })}<span class="mode-caret">▾</span>`;
+    chatProToggle.title = active
+      ? `目前：深度思考 · ${agentLabel}（點一下即時切換對話 AI）`
+      : '目前：一般模式（點一下即時切換對話 AI）';
 
-    // 僅在深度思考模式時顯示精巧的資料夾快選膠囊，避免一般模式擁擠
+    // 僅在深度思考模式時顯示精巧純圖示資料夾膠囊（移入顯示完整路徑，有指定目錄時亮色提示）
     if (chatWorkdirWrap && chatWorkdirBtn) {
       const showWorkdir = inputOpen && active;
       chatWorkdirWrap.style.display = showWorkdir ? 'inline-flex' : 'none';
+      if (chatInputBox) {
+        chatInputBox.classList.toggle('has-workdir-pill', showWorkdir);
+      }
       if (showWorkdir) {
         const curDir = getActiveHighTierWorkdir();
-        chatWorkdirBtn.innerHTML = `${getUiIconSvg('folder', { size: 12 })}<span>${escapeHtml(getWorkdirDisplayName(curDir))}</span>`;
+        chatWorkdirBtn.innerHTML = getUiIconSvg('folder', { size: 13 });
+        chatWorkdirBtn.classList.toggle('has-custom-dir', Boolean(curDir));
         chatWorkdirBtn.title = curDir
-          ? `目前工作目錄（點擊切換）：\n${formatTooltipPath(curDir)}`
-          : '目前使用安全暫存目錄\n點擊快速指定專案資料夾';
+          ? `目前工作目錄：${getWorkdirDisplayName(curDir)}\n${formatTooltipPath(curDir)}\n（點擊快速切換）`
+          : '目前使用安全暫存目錄\n（點擊快速指定專案資料夾）';
       } else {
         closeWorkdirPopover();
       }

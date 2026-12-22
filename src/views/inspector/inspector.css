@@ -1170,7 +1170,7 @@ strong {
   box-sizing: border-box;
   border: none !important;
   background: transparent !important;
-  padding: 2px 136px 2px 4px;
+  padding: 2px 86px 2px 4px;
   min-height: 28px;
   max-height: 120px;
   resize: none;
@@ -1178,6 +1178,24 @@ strong {
   line-height: 1.5;
   color: #0f172a;
   outline: none;
+}
+
+.inspector-floating-card .inspector-workdir-btn {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  justify-content: center;
+}
+
+.inspector-floating-card .inspector-workdir-btn.has-custom-dir {
+  background: #fef3c7;
+  border-color: rgba(245, 158, 11, 0.75);
+}
+
+.inspector-floating-card .inspector-ai-pill {
+  height: 26px;
+  padding: 0 8px;
+  gap: 3px;
 }
 
 .inspector-composer-footer {
