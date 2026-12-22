@@ -1,6 +1,6 @@
 
 const { renderMarkdown, escapeHtml } = require('../../../utils/markdown');
-const { bindMarkdownInteractions, writeTextToClipboard } = require('../../common/markdown_interactions');
+const { bindMarkdownInteractions } = require('../../common/markdown_interactions');
 let electronClipboard = null;
 let electronShell = null;
 try {
@@ -753,7 +753,6 @@ function init({
 
   const chatExpandBtn = document.getElementById('chat-expand-btn');
   const chatHistoryBtn = document.getElementById('chat-history-btn');
-  const chatCopyBtn = document.getElementById('chat-copy-btn');
 
   // 統一綁定對話泡泡內的程式碼「📋 複製」按鈕與 Markdown 安全外部連結
   if (chatContent) {
@@ -768,25 +767,6 @@ function init({
       e.preventDefault();
       e.stopPropagation();
       ipcRenderer.send('open-history');
-    });
-  }
-
-  if (chatCopyBtn) {
-    chatCopyBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const textToCopy = (lastRealReplyRaw || (chatContent ? chatContent.innerText : '') || '').trim();
-      if (!textToCopy) return;
-      if (writeTextToClipboard(textToCopy, electronClipboard)) {
-        const origHtml = chatCopyBtn.dataset.origHtml || chatCopyBtn.innerHTML;
-        chatCopyBtn.dataset.origHtml = origHtml;
-        chatCopyBtn.innerHTML = `${getUiIconSvg('check', { size: 13 })}已複製`;
-        if (chatCopyBtn._resetTimer) clearTimeout(chatCopyBtn._resetTimer);
-        chatCopyBtn._resetTimer = setTimeout(() => {
-          chatCopyBtn.innerHTML = origHtml;
-          chatCopyBtn._resetTimer = null;
-        }, 1400);
-      }
     });
   }
 
