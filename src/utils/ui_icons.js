@@ -370,6 +370,12 @@ const ICON_PATHS = {
   export: [
     '<path d="M12 4.5V14.2M12 14.2L8.4 10.6M12 14.2L15.6 10.6" stroke="#0284c7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
     '<path d="M5 15.5V17.5C5 18.6 5.9 19.5 7 19.5H17C18.1 19.5 19 18.6 19 17.5V15.5" stroke="#0ea5e9" stroke-width="1.8" stroke-linecap="round"/>'
+  ].join(''),
+
+  resize_nwse: [
+    '<path d="M5.5 5.5L18.5 18.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    '<path d="M5.5 11.2V5.5H11.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<path d="M18.5 12.8V18.5H12.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
   ].join('')
 };
 

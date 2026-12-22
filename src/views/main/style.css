@@ -1074,11 +1074,19 @@ body, html {
   opacity: 0.45;
   user-select: none;
   -webkit-user-select: none;
-  z-index: 15;
+  z-index: 30;
   transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
+.chat-resize-handle > span[data-ui-icon] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
 .chat-bubble:hover .chat-resize-handle,
+.chat-input-box:hover .chat-resize-handle,
 .chat-resize-handle:hover,
 .chat-resize-handle.resizing {
   opacity: 1;
