@@ -2726,12 +2726,24 @@ body, html {
   position: static;
 }
 
+.chat-input-box .chat-mode-bar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 2px 8px 6px 10px;
+  margin-left: 0;
+}
+
 .chat-input-box .chat-popover-up {
   top: auto !important;
-  bottom: calc(100% + 6px) !important;
-  right: 6px !important;
+  bottom: calc(100% + 4px) !important;
+  right: 8px !important;
   left: auto !important;
-  max-width: calc(100% - 12px);
+  max-width: calc(100% - 16px);
   z-index: 140 !important;
 }
 
