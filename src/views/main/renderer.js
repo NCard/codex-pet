@@ -1189,6 +1189,7 @@ const agentHubBadgeController = agentHubBadgeModule.init({
   compactWrapEl: document.getElementById('agent-hub-compact-wrap'),
   compactPillEl: document.getElementById('agent-hub-compact-pill'),
   chatBubbleEl: chatBubble,
+  chatInputEl: chatInput,
   kiwi,
   getCurrentAction: () => currentAction,
   getPetState: () => petState,

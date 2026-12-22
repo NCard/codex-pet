@@ -8,6 +8,7 @@
 const { playHourlyChime } = require('../../../utils/audio');
 const { STATUS_LABELS } = require('../../../utils/agent_hub_protocol');
 const { getAgentIconSvg } = require('../../../utils/agent_icons');
+const { getUiIconSvg } = require('../../../utils/ui_icons');
 
 // 已完成任務在桌寵頭上短暫顯示 12 秒後自動隱藏（多代理任務看板視窗仍會保留）
 const COMPLETED_HEAD_TTL_MS = 12000;
@@ -27,6 +28,7 @@ function init({
   compactWrapEl,
   compactPillEl,
   chatBubbleEl,
+  chatInputEl,
   kiwi,
   getCurrentAction,
   getPetState,
@@ -64,9 +66,12 @@ function init({
     }
   }
 
+  function isElVisible(el) {
+    return Boolean(el && el.style.display !== 'none' && el.style.display !== '');
+  }
+
   function detectChatBubbleVisible() {
-    if (!chatBubbleEl) return false;
-    return chatBubbleEl.style.display !== 'none' && chatBubbleEl.style.display !== '';
+    return isElVisible(chatBubbleEl) || isElVisible(chatInputEl);
   }
 
   function setCompactMode(enabled) {
@@ -143,7 +148,7 @@ function init({
     if (!isCompactMode || tasks.length === 0) {
       compactWrapEl.style.display = 'none';
       compactPillEl.innerHTML = '';
-      compactPillEl.classList.remove('is-waiting', 'is-error', 'is-open');
+      compactPillEl.classList.remove('is-waiting', 'is-error', 'is-open', 'is-pinned');
       return;
     }
 
@@ -158,6 +163,9 @@ function init({
     }
 
     const parts = [];
+    if (isCompactPinned) {
+      parts.push(`<span class="compact-pin-badge" aria-label="已釘選">${getUiIconSvg('pin', { size: 11 })}</span>`);
+    }
     if (waitingCount > 0) {
       parts.push(`<span class="compact-wait-dot">🔔${waitingCount}</span>`);
     } else if (runningCount === 0 && errorCount === 0 && completedCount > 0) {
@@ -174,6 +182,10 @@ function init({
     compactPillEl.classList.toggle('is-error', waitingCount === 0 && errorCount > 0);
     compactPillEl.classList.toggle('is-completed', waitingCount === 0 && errorCount === 0 && runningCount === 0 && completedCount > 0);
     compactPillEl.classList.toggle('is-open', isHoverExpanded || isCompactPinned);
+    compactPillEl.classList.toggle('is-pinned', isCompactPinned);
+    compactPillEl.title = isCompactPinned
+      ? '已釘選展開多代理狀態（點擊取消釘選）'
+      : '滑鼠移入向下展開多代理狀態，點擊釘選';
     compactWrapEl.style.display = 'inline-flex';
   }
 
@@ -397,12 +409,17 @@ function init({
     });
   }
 
-  if (chatBubbleEl && typeof MutationObserver !== 'undefined') {
+  if ((chatBubbleEl || chatInputEl) && typeof MutationObserver !== 'undefined') {
     isCompactMode = detectChatBubbleVisible();
     bubbleObserver = new MutationObserver(() => {
       setCompactMode(detectChatBubbleVisible());
     });
-    bubbleObserver.observe(chatBubbleEl, { attributes: true, attributeFilter: ['style', 'class'] });
+    if (chatBubbleEl) {
+      bubbleObserver.observe(chatBubbleEl, { attributes: true, attributeFilter: ['style', 'class'] });
+    }
+    if (chatInputEl) {
+      bubbleObserver.observe(chatInputEl, { attributes: true, attributeFilter: ['style', 'class'] });
+    }
   }
 
   return {

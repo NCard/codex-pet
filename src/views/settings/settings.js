@@ -405,6 +405,7 @@ function initUI() {
   if (activeWorkdirVal && !workingRecentWorkdirs.includes(activeWorkdirVal)) {
     workingRecentWorkdirs = [activeWorkdirVal, ...workingRecentWorkdirs].slice(0, 5);
   }
+  committedRecentWorkdirs = [...workingRecentWorkdirs];
   renderRecentWorkdirsList();
   renderHighTierDetectBadge();
   updateHighTierOptionsUI();
@@ -1392,6 +1393,7 @@ function updateWanderOptionsUI() {
 
 let cachedCliDetection = null;
 let workingRecentWorkdirs = [];
+let committedRecentWorkdirs = [];
 let workingBinaryPaths = {};
 let workingHighTierConfigs = {};
 let committedHighTierConfigs = {};
@@ -1442,9 +1444,9 @@ function buildInitialHighTierConfigs(settingsObj = {}, activeAgent = 'codex') {
   for (const agentId of ['codex', 'antigravity']) {
     const saved = rawMap[agentId];
     if (saved && typeof saved === 'object') {
-      const fallbackModel = saved.model !== undefined
-        ? saved.model
-        : sanitizeModelForHighTierAgent(agentId, settingsObj.highTierModel || '');
+      const savedModelStr = typeof saved.model === 'string' ? saved.model.trim() : '';
+      const legacyModelStr = sanitizeModelForHighTierAgent(agentId, settingsObj.highTierModel || '');
+      const fallbackModel = savedModelStr || legacyModelStr;
       result[agentId] = {
         model: sanitizeModelForHighTierAgent(agentId, fallbackModel),
         effort: saved.effort || (agentId === activeAgent ? settingsObj.highTierEffort : '') || defaultSettings.highTierEffort,
@@ -1742,7 +1744,7 @@ function checkDirty() {
     current.aiModel !== (s.aiModel ?? defaultSettings.aiModel) ||
     current.thinkingLevel !== (s.thinkingLevel ?? defaultSettings.thinkingLevel) ||
     current.enableHighTierAgent !== (s.enableHighTierAgent ?? defaultSettings.enableHighTierAgent) ||
-    JSON.stringify(current.highTierRecentWorkdirs) !== JSON.stringify(Array.isArray(s.highTierRecentWorkdirs) ? s.highTierRecentWorkdirs : defaultSettings.highTierRecentWorkdirs) ||
+    JSON.stringify(current.highTierRecentWorkdirs) !== JSON.stringify(committedRecentWorkdirs) ||
     JSON.stringify(current.highTierAgentConfigs) !== JSON.stringify(committedHighTierConfigs) ||
     current.aiScenario !== (s.aiScenario ?? defaultSettings.aiScenario) ||
     current.aiCustomScenario !== (s.aiCustomScenario ?? defaultSettings.aiCustomScenario) ||
@@ -1891,6 +1893,7 @@ function saveSettings() {
   petState = latestDiskState;
   committedSettings = cloneSettingsObject(nextSettings);
   committedHighTierConfigs = cloneSettingsObject(workingHighTierConfigs);
+  committedRecentWorkdirs = [...workingRecentWorkdirs];
   draftSettings = cloneSettingsObject(committedSettings);
   petState.settings = draftSettings;
   ipcRenderer.send('settings-changed', committedSettings);

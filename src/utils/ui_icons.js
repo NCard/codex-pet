@@ -357,6 +357,14 @@ const ICON_PATHS = {
     '<circle cx="12" cy="7.4" r="1.8" fill="rgba(217, 119, 6, 0.24)" stroke="#b45309" stroke-width="1.5"/>',
     '<circle cx="16.6" cy="9.2" r="1.7" fill="rgba(217, 119, 6, 0.24)" stroke="#b45309" stroke-width="1.5"/>',
     '<path d="M8 15.8C8 13.4 9.8 11.8 12 11.8C14.2 11.8 16 13.4 16 15.8C16 17.4 14.6 18.4 12 18.4C9.4 18.4 8 17.4 8 15.8Z" fill="rgba(217, 119, 6, 0.24)" stroke="#b45309" stroke-width="1.7"/>'
+  ].join(''),
+
+  pin: [
+    '<path d="M14.8 4.4L19.6 9.2L17.4 11.4L15.6 10.6L12.6 13.6L13.4 16.4L11.8 18L8.4 14.6L4.6 18.4L5.6 14.6L2.2 11.2L3.8 9.6L6.6 10.4L9.6 7.4L8.8 5.6L11 3.4L14.8 4.4Z" fill="rgba(251, 191, 36, 0.3)" stroke="#f59e0b" stroke-width="1.7" stroke-linejoin="round"/>'
+  ].join(''),
+
+  folder: [
+    '<path d="M3.8 7.2C3.8 6.1 4.7 5.2 5.8 5.2H9.6L11.4 7.2H18.2C19.3 7.2 20.2 8.1 20.2 9.2V17C20.2 18.1 19.3 19 18.2 19H5.8C4.7 19 3.8 18.1 3.8 17V7.2Z" fill="rgba(251, 191, 36, 0.22)" stroke="#d97706" stroke-width="1.7" stroke-linejoin="round"/>'
   ].join('')
 };
 

@@ -481,7 +481,7 @@ function init({
 
     const titleEl = document.createElement('div');
     titleEl.className = 'chat-workdir-popover-title';
-    titleEl.textContent = '🤖 選擇對話 AI';
+    titleEl.innerHTML = `${getUiIconSvg('ai', { size: 13 })}<span>選擇對話 AI</span>`;
     chatModePopover.appendChild(titleEl);
 
     const normalBtn = document.createElement('button');
@@ -489,7 +489,7 @@ function init({
     normalBtn.className = `chat-workdir-item chat-mode-item${!state.useHighTierMode ? ' active' : ''}`;
     normalBtn.disabled = !state.hasApiKey;
     normalBtn.title = state.hasApiKey ? '使用設定中心的預設 API 模型對話' : '尚未設定一般模式 API Key';
-    normalBtn.innerHTML = `<span class="chat-workdir-item-name">💬 一般模式（預設 AI）</span><span>${!state.useHighTierMode ? '✓' : ''}</span>`;
+    normalBtn.innerHTML = `<span class="chat-workdir-item-name">${getUiIconSvg('chat', { size: 13 })}<span>一般模式（預設 AI）</span></span><span>${!state.useHighTierMode ? '✓' : ''}</span>`;
     normalBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -510,7 +510,7 @@ function init({
       btn.type = 'button';
       btn.className = `chat-workdir-item chat-mode-item${isSelected ? ' active' : ''}`;
       btn.title = `即時切換為 ${ag.desc} 深度思考`;
-      btn.innerHTML = `<span class="chat-workdir-item-name">✨ 深度思考 · ${escapeHtml(ag.label)}</span><span>${isSelected ? '✓' : ''}</span>`;
+      btn.innerHTML = `<span class="chat-workdir-item-name">${getUiIconSvg(ag.id, { size: 13 })}<span>深度思考 · ${escapeHtml(ag.label)}</span></span><span>${isSelected ? '✓' : ''}</span>`;
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -548,11 +548,14 @@ function init({
     } else {
       renderPendingImages();
     }
+    const agentId = getActiveHighTierAgentId();
     const agentLabel = getHighTierAgentLabel();
     const forcedByNoApiKey = !resolveAI();
     const active = useHighTierMode || forcedByNoApiKey;
     chatProToggle.classList.toggle('active', active);
-    chatProToggle.textContent = active ? `✨ 深度思考 · ${agentLabel} ▾` : '💬 一般模式 ▾';
+    chatProToggle.innerHTML = active
+      ? `${getUiIconSvg(agentId, { size: 13 })}<span>深度思考 · ${escapeHtml(agentLabel)}</span><span style="opacity:0.75;">▾</span>`
+      : `${getUiIconSvg('chat', { size: 13 })}<span>一般模式</span><span style="opacity:0.75;">▾</span>`;
     chatProToggle.title = '點一下即時切換對話 AI（一般模式 / Codex / Antigravity）';
 
     // 僅在深度思考模式時顯示精巧的資料夾快選膠囊，避免一般模式擁擠
@@ -561,7 +564,7 @@ function init({
       chatWorkdirWrap.style.display = showWorkdir ? 'inline-flex' : 'none';
       if (showWorkdir) {
         const curDir = getActiveHighTierWorkdir();
-        chatWorkdirBtn.textContent = `📁 ${getWorkdirDisplayName(curDir)}`;
+        chatWorkdirBtn.innerHTML = `${getUiIconSvg('folder', { size: 12 })}<span>${escapeHtml(getWorkdirDisplayName(curDir))}</span>`;
         chatWorkdirBtn.title = curDir
           ? `目前工作目錄（點擊切換）：\n${formatTooltipPath(curDir)}`
           : '目前使用安全暫存目錄\n點擊快速指定專案資料夾';
@@ -2658,7 +2661,7 @@ ${scenarioText}
       const lastTurn = currentSessionTurns[currentSessionTurns.length - 1];
       const previewText = lastTurn ? lastTurn.text : '';
       lastRealReplyRaw = previewText;
-      lastRealReply = `<div style="font-size: 11px; color: #0284c7; margin-bottom: 4px; font-weight: 600;">📜 已載入歷史上下文（${currentSessionTurns.length} 則），可直接繼續追問</div>`
+      lastRealReply = `<div style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#0284c7;margin-bottom:4px;font-weight:600;">${getUiIconSvg('history', { size: 12 })}<span>已載入歷史上下文（${currentSessionTurns.length} 則），可直接繼續追問</span></div>`
         + renderMarkdown(previewText);
       chatContent.innerHTML = lastRealReply;
       chatBubble.style.display = 'block';
