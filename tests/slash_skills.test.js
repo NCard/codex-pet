@@ -32,4 +32,9 @@ test('filterSlashSkills returns all skills for "/" and filters by prefix, alias,
   assert.ok(zhWater.some((s) => s.cmd === '/water'));
 
   assert.deepEqual(filterSlashSkills('/water 300'), []);
+
+  const clearSkill = SLASH_SKILLS.find((s) => s.cmd === '/clear');
+  assert.ok(clearSkill);
+  assert.match(clearSkill.desc, /上下文|新話題/);
+  assert.match(clearSkill.desc, /不影響歷史紀錄/);
 });

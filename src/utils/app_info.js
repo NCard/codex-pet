@@ -148,7 +148,7 @@ function formatCommandsSection() {
     '- /calc [算式]：快速計算數學算式',
     '- /quota（或 /usage）：查看今日 AI 用量、Token 消耗與每日重置倒數',
     '- /laser：開啟／關閉雷射筆追逐小遊戲',
-    '- /clear：清除加密歷史對話紀錄'
+    '- /clear：清除目前對話上下文並開啟新話題（不影響歷史紀錄）'
   ].join('\n');
 }
 

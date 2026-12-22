@@ -165,7 +165,7 @@ function init({
   petState, savePetState, loadPetState, applyOutfitPos,
   getIsWorking, setIsWorking,
   laser, ai, getAI, mcpClient, getMcpClient, geminiTools, getGeminiTools, crypto,
-  saveChatHistory, clearChatHistory, resetIdle, ipcRenderer,
+  saveChatHistory, resetIdle, ipcRenderer,
   onThinkingChange, onSpeakBurst,
   getTimerWidget, getWaterReminder, getCompanionMode, onPetInteract, onStatIncrement
 }) {
@@ -958,6 +958,7 @@ function init({
     chatClear.addEventListener('click', () => {
       resetActiveSession();
       chatContent.innerHTML = `${namePrefix}${getDialogue('system', 'clearChat')}`;
+      pushModeStateToInspector();
       if (bubbleKind === 'chat') {
         scheduleChatAutoHide();
       }
@@ -1656,9 +1657,8 @@ function init({
             reply = '目前環境無法開啟資料夾選擇器喔～';
           }
         } else if (cmd === '/clear') {
-          clearChatHistory();
           resetActiveSession();
-          reply = '咻！💨 已經幫你把歷史紀錄清得乾乾淨淨啦！';
+          reply = '已清除本次對話上下文並開啟新話題囉！<br><span style="font-size: 11px; color: #64748b;">（歷史紀錄仍完整保留；如需清空全部歷史，請至「歷史紀錄」或「設定中心」確認刪除）</span>';
         } else {
           reply = '這是什麼奇怪的指令呀？Wiki Wiki 聽不懂 (歪頭)<br>試試看 /help 吧！';
         }

@@ -150,11 +150,11 @@ const SLASH_SKILLS = Object.freeze([
     cmd: '/clear',
     icon: '🧹',
     iconName: 'clear',
-    name: '清除歷史對話',
+    name: '清除本次對話',
     usage: '/clear',
-    desc: '清除目前加密對話紀錄',
+    desc: '清除目前對話上下文並開啟新話題（不影響歷史紀錄）',
     insertText: '/clear',
-    keywords: ['清除', '清空', '重置']
+    keywords: ['清除', '清理', '新話題', '上下文', '重置']
   },
   {
     cmd: '/help',
