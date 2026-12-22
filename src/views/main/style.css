@@ -2709,8 +2709,16 @@ body, html {
   border: 1.5px solid var(--theme-bubble-border, rgba(41, 182, 246, 0.45));
   background: var(--theme-bubble-bg, rgba(255, 255, 255, 0.96));
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  z-index: 120;
+  z-index: 25;
   -webkit-app-region: no-drag;
+}
+
+.chat-input-box.has-open-popover {
+  z-index: 150;
+}
+
+.agent-hub-drawer.is-overlay {
+  z-index: 130 !important;
 }
 
 .chat-input-box .chat-workdir-wrap,

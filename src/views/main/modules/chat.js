@@ -265,10 +265,18 @@ function init({
     return parts[parts.length - 1] || clean;
   }
 
+  function syncInputBoxPopoverLayer() {
+    if (!chatInputBox) return;
+    const workdirOpen = Boolean(chatWorkdirPopover && chatWorkdirPopover.style.display !== 'none');
+    const modeOpen = Boolean(chatModePopover && chatModePopover.style.display !== 'none');
+    chatInputBox.classList.toggle('has-open-popover', workdirOpen || modeOpen);
+  }
+
   function closeWorkdirPopover() {
     if (chatWorkdirPopover) {
       chatWorkdirPopover.style.display = 'none';
     }
+    syncInputBoxPopoverLayer();
   }
 
   function getActiveHighTierAgentId() {
@@ -449,6 +457,7 @@ function init({
     if (chatModePopover) {
       chatModePopover.style.display = 'none';
     }
+    syncInputBoxPopoverLayer();
   }
 
   function applyChatModeSelection({ useHighTier, agentId, workdir } = {}) {
@@ -596,6 +605,7 @@ function init({
           closeWorkdirPopover();
           renderChatModePopover();
           chatModePopover.style.display = 'flex';
+          syncInputBoxPopoverLayer();
         }
       } else {
         useHighTierMode = !useHighTierMode;
@@ -616,6 +626,7 @@ function init({
       } else {
         renderWorkdirPopover();
         chatWorkdirPopover.style.display = 'flex';
+        syncInputBoxPopoverLayer();
       }
     });
     window.addEventListener('click', (e) => {
