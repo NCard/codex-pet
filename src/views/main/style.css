@@ -2657,6 +2657,7 @@ body, html {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  margin-left: auto;
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -2708,8 +2709,22 @@ body, html {
   border: 1.5px solid var(--theme-bubble-border, rgba(41, 182, 246, 0.45));
   background: var(--theme-bubble-bg, rgba(255, 255, 255, 0.96));
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  z-index: 20;
+  z-index: 120;
   -webkit-app-region: no-drag;
+}
+
+.chat-input-box .chat-workdir-wrap,
+.chat-input-box .chat-mode-wrap {
+  position: static;
+}
+
+.chat-input-box .chat-popover-up {
+  top: auto !important;
+  bottom: calc(100% + 6px) !important;
+  right: 6px !important;
+  left: auto !important;
+  max-width: calc(100% - 12px);
+  z-index: 140 !important;
 }
 
 .chat-input-box #chat-input {

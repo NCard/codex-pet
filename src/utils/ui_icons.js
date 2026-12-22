@@ -365,6 +365,11 @@ const ICON_PATHS = {
 
   folder: [
     '<path d="M3.8 7.2C3.8 6.1 4.7 5.2 5.8 5.2H9.6L11.4 7.2H18.2C19.3 7.2 20.2 8.1 20.2 9.2V17C20.2 18.1 19.3 19 18.2 19H5.8C4.7 19 3.8 18.1 3.8 17V7.2Z" fill="rgba(251, 191, 36, 0.22)" stroke="#d97706" stroke-width="1.7" stroke-linejoin="round"/>'
+  ].join(''),
+
+  export: [
+    '<path d="M12 4.5V14.2M12 14.2L8.4 10.6M12 14.2L15.6 10.6" stroke="#0284c7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<path d="M5 15.5V17.5C5 18.6 5.9 19.5 7 19.5H17C18.1 19.5 19 18.6 19 17.5V15.5" stroke="#0ea5e9" stroke-width="1.8" stroke-linecap="round"/>'
   ].join('')
 };
 
