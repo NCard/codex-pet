@@ -2947,14 +2947,20 @@ ipcRenderer.on('settings-focus-section', (_e, sectionId) => {
   }
 });
 
-// 每個設定區塊標題支援點擊收合／展開（搜尋時自動展開命中區塊）
+// 每個設定區塊標題支援點擊收合／展開（同頁籤手風琴模式：一次只展開一項；搜尋時自動展開命中區塊）
 function initCollapsibleSections() {
-  const sections = document.querySelectorAll('.section');
+  const sections = Array.from(document.querySelectorAll('.section'));
+  const groups = new Map();
+
   sections.forEach((section) => {
     if (section.dataset.collapsibleInit === '1') return;
     const directTitle = Array.from(section.children).find((el) => el.classList && el.classList.contains('section-title'));
     const headerRow = directTitle || (section.firstElementChild && section.firstElementChild.querySelector('.section-title') ? section.firstElementChild : null);
     if (!headerRow) return;
+
+    const groupEl = section.closest('.subtab-content') || section.closest('.tab-content') || section.parentElement;
+    if (!groups.has(groupEl)) groups.set(groupEl, []);
+    groups.get(groupEl).push(section);
 
     section.dataset.collapsibleInit = '1';
     section.classList.add('is-collapsible');
@@ -2969,7 +2975,23 @@ function initCollapsibleSections() {
 
     headerRow.addEventListener('click', (e) => {
       if (e.target && e.target.closest('button, input, select, textarea, a, label')) return;
-      section.classList.toggle('is-collapsed');
+      const willExpand = section.classList.contains('is-collapsed');
+      if (willExpand) {
+        const siblings = groups.get(groupEl) || [];
+        siblings.forEach((sib) => {
+          if (sib !== section) sib.classList.add('is-collapsed');
+        });
+        section.classList.remove('is-collapsed');
+      } else {
+        section.classList.add('is-collapsed');
+      }
+    });
+  });
+
+  // 初始狀態：每個頁籤／子頁籤預設只展開第一項，其餘收合保持專注
+  groups.forEach((list) => {
+    list.forEach((sec, idx) => {
+      if (idx > 0) sec.classList.add('is-collapsed');
     });
   });
 
@@ -2979,6 +3001,12 @@ function initCollapsibleSections() {
       if (searchInputEl.value.trim()) {
         document.querySelectorAll('.section.is-collapsed').forEach((sec) => {
           sec.classList.remove('is-collapsed');
+        });
+      } else {
+        groups.forEach((list) => {
+          list.forEach((sec, idx) => {
+            sec.classList.toggle('is-collapsed', idx > 0);
+          });
         });
       }
     });
