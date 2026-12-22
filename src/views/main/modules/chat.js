@@ -1491,15 +1491,17 @@ function init({
       } catch (_) {}
     }
 
-    // 儲存使用者對話（帶入上下文 sessionId、分類與壓縮後的截圖檔名）
+    // 儲存使用者對話（帶入上下文 sessionId、分類與壓縮後的截圖檔名；/clear 屬於關閉對話操作，不寫入歷史紀錄）
     const displayUserText = attachedImages.length > 0 && savedImageFiles.length === 0
       ? `${text}\n[🖼️ 已附上 ${attachedImages.length} 張截圖]`
       : text;
-    saveChatHistory('user', displayUserText, {
-      sessionId: turnSessionId,
-      category: turnCategory,
-      images: savedImageFiles
-    });
+    if (!isClearCmd) {
+      saveChatHistory('user', displayUserText, {
+        sessionId: turnSessionId,
+        category: turnCategory,
+        images: savedImageFiles
+      });
+    }
     if (!isOtherSlashCmd && typeof onStatIncrement === 'function') {
       onStatIncrement('chatCount', 1);
     }
