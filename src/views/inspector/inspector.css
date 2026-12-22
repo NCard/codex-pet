@@ -1147,11 +1147,11 @@ strong {
 }
 
 .inspector-floating-card {
+  position: relative;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px 14px 8px;
+  padding: 10px 14px;
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(14px);
@@ -1170,8 +1170,8 @@ strong {
   box-sizing: border-box;
   border: none !important;
   background: transparent !important;
-  padding: 2px 4px;
-  min-height: 26px;
+  padding: 2px 136px 2px 4px;
+  min-height: 28px;
   max-height: 120px;
   resize: none;
   font-size: 13.5px;
@@ -1181,10 +1181,18 @@ strong {
 }
 
 .inspector-composer-footer {
-  display: flex;
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
+  pointer-events: none;
+}
+
+.inspector-composer-footer > * {
+  pointer-events: auto;
 }
 
 .inspector-ai-pill {

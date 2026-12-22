@@ -999,12 +999,14 @@ function init({
     bubbleKind = 'temp';
     chatBubble.style.display = 'block';
     chatContent.innerHTML = `${namePrefix}${text}`;
+    syncChatModeBar();
     
     if (bubbleTimeout) clearTimeout(bubbleTimeout);
     bubbleTimeout = setTimeout(() => {
       if (isAlarmActive || bubbleKind !== 'temp') return;
       chatBubble.style.display = 'none';
       bubbleKind = 'none';
+      syncChatModeBar();
     }, duration);
   }
   
@@ -1452,8 +1454,10 @@ function init({
     }
     inputHistory.recordSent(text);
 
+    const isClearCmd = /^\/clear(\s|$)/i.test(text);
     const turnCategory = isOtherSlashCmd ? 'command' : (canRouteHighTier ? 'pro' : 'ai');
-    const turnSessionId = isOtherSlashCmd ? createSessionId('cmd') : ensureActiveSessionId();
+    // 除 /clear 之外，其餘技能指令（如 /calc、/uuid、/md5、/help 等）皆歸入目前對話上下文
+    const turnSessionId = isClearCmd ? createSessionId('cmd') : ensureActiveSessionId();
 
     // 若有附加截圖，壓縮暫存至 chat_images 供展開檢閱板、歷史對話與 Codex 共用
     let savedImageFiles = [];
@@ -1662,13 +1666,18 @@ function init({
           lastRealReplyRaw = reply.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
           chatContent.innerHTML = `${namePrefix}${reply}`;
         }
-        pushSessionTurn({
-          role: 'kiwi',
-          text: lastRealReplyRaw,
-          timestamp: Date.now(),
-          category: 'command'
-        });
-        saveChatHistory('kiwi', lastRealReplyRaw, { sessionId: turnSessionId, category: 'command' });
+        if (cmd !== '/clear') {
+          sessionContext.push({ role: 'user', parts: [{ text }] });
+          sessionContext.push({ role: 'model', parts: [{ text: lastRealReplyRaw }] });
+          trimSessionContext(sessionContext);
+          pushSessionTurn({
+            role: 'kiwi',
+            text: lastRealReplyRaw,
+            timestamp: Date.now(),
+            category: 'command'
+          });
+          saveChatHistory('kiwi', lastRealReplyRaw, { sessionId: turnSessionId, category: 'command' });
+        }
         pushModeStateToInspector();
         
         chatInput.style.display = 'block';
