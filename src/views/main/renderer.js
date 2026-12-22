@@ -554,9 +554,12 @@ let ignoreMouseTimer = null;
 const INTERACTIVE_MOUSE_SELECTOR = [
   '.chat-bubble',
   '#chat-resize-handle',
+  '#chat-input-resize-handle',
   '.chat-resize-handle',
   '.chat-top-hints',
   '#chat-esc-hint',
+  '#chat-input-box',
+  '.chat-input-box',
   '#chat-input',
   '#chat-attachments-bar',
   '.chat-attachment-remove',
@@ -1302,6 +1305,8 @@ ipcRenderer.on('display-metrics-changed', () => {
 
 // ── 對話氣泡左上角手動拖曳縮放控制 (Direct Resize Handle) ──
 const chatResizeHandle = document.getElementById('chat-resize-handle');
+const chatInputResizeHandle = document.getElementById('chat-input-resize-handle');
+const chatResizeHandles = [chatResizeHandle, chatInputResizeHandle].filter(Boolean);
 let isResizingChat = false;
 let chatResizeStartX = 0;
 let chatResizeStartY = 0;
@@ -1311,20 +1316,22 @@ let chatResizeDraftW = 320;
 let chatResizeDraftH = 240;
 let chatResizeRaf = null;
 
-if (chatResizeHandle) {
-  chatResizeHandle.addEventListener('mousedown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    isResizingChat = true;
-    chatResizeHandle.classList.add('resizing');
-    chatResizeStartX = e.screenX;
-    chatResizeStartY = e.screenY;
+if (chatResizeHandles.length > 0) {
+  chatResizeHandles.forEach((handleEl) => {
+    handleEl.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      isResizingChat = true;
+      handleEl.classList.add('resizing');
+      chatResizeStartX = e.screenX;
+      chatResizeStartY = e.screenY;
 
-    const currentResolved = applyChatSize(petState.settings || {});
-    chatResizeStartW = currentResolved.chatWidth;
-    chatResizeStartH = currentResolved.chatHeight;
-    chatResizeDraftW = chatResizeStartW;
-    chatResizeDraftH = chatResizeStartH;
+      const currentResolved = applyChatSize(petState.settings || {});
+      chatResizeStartW = currentResolved.chatWidth;
+      chatResizeStartH = currentResolved.chatHeight;
+      chatResizeDraftW = chatResizeStartW;
+      chatResizeDraftH = chatResizeStartH;
+    });
   });
 
   window.addEventListener('mousemove', (e) => {
@@ -1357,7 +1364,7 @@ if (chatResizeHandle) {
   window.addEventListener('mouseup', () => {
     if (!isResizingChat) return;
     isResizingChat = false;
-    chatResizeHandle.classList.remove('resizing');
+    chatResizeHandles.forEach((h) => h.classList.remove('resizing'));
     if (!petState.settings) petState.settings = {};
     petState.settings.chatSizeMode = 'manual';
     petState.settings.chatWidth = chatResizeDraftW;

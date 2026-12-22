@@ -54,16 +54,6 @@
         <div id="agent-hub-compact-wrap" class="agent-hub-compact-wrap" style="display: none;">
           <button type="button" id="agent-hub-compact-pill" class="agent-hub-compact-pill" title="滑鼠移入向下展開多代理狀態，點擊切換釘選"></button>
         </div>
-        <div id="chat-mode-bar" class="chat-mode-bar" style="display: none;">
-          <div id="chat-workdir-wrap" class="chat-workdir-wrap" style="display: none;">
-            <button id="chat-workdir-btn" type="button" class="chat-workdir-btn" title="切換深度思考工作目錄">📁 暫存</button>
-            <div id="chat-workdir-popover" class="chat-workdir-popover" style="display: none;"></div>
-          </div>
-          <div id="chat-mode-wrap" class="chat-mode-wrap">
-            <button id="chat-pro-toggle" type="button" class="chat-pro-toggle" title="點一下即時切換對話 AI（一般模式 / Codex / Antigravity）">💬 一般模式 ▾</button>
-            <div id="chat-mode-popover" class="chat-workdir-popover chat-mode-popover" style="display: none;"></div>
-          </div>
-        </div>
       </div>
       <div class="chat-bubble" id="chat-bubble" style="display: none;">
         <div id="chat-resize-handle" class="chat-resize-handle" title="按住拖曳手動調整對話框寬高">⤢</div>
@@ -81,7 +71,20 @@
       </div>
       <div id="chat-attachments-bar" class="chat-attachments-bar" style="display: none;"></div>
       <div id="slash-skill-popover" class="slash-skill-popover" style="display: none;" role="listbox" aria-label="技能選單"></div>
-      <textarea id="chat-input" placeholder="對話... (輸入 / 喚出技能，Shift+Enter 換行)" style="display: none;"></textarea>
+      <div id="chat-input-box" class="chat-input-box" style="display: none;">
+        <div id="chat-input-resize-handle" class="chat-resize-handle" title="按住拖曳手動調整對話框寬高">⤢</div>
+        <textarea id="chat-input" placeholder="對話... (輸入 / 喚出技能，Shift+Enter 換行)" style="display: none;"></textarea>
+        <div id="chat-mode-bar" class="chat-mode-bar" style="display: none;">
+          <div id="chat-workdir-wrap" class="chat-workdir-wrap" style="display: none;">
+            <button id="chat-workdir-btn" type="button" class="chat-workdir-btn" title="切換深度思考工作目錄">暫存</button>
+            <div id="chat-workdir-popover" class="chat-workdir-popover chat-popover-up" style="display: none;"></div>
+          </div>
+          <div id="chat-mode-wrap" class="chat-mode-wrap">
+            <button id="chat-pro-toggle" type="button" class="chat-pro-toggle" title="點一下即時切換對話 AI（一般模式 / Codex / Antigravity）">一般模式 ▾</button>
+            <div id="chat-mode-popover" class="chat-workdir-popover chat-mode-popover chat-popover-up" style="display: none;"></div>
+          </div>
+        </div>
+      </div>
     </div>
     <!-- 自訂右鍵選單 -->
     <div id="custom-menu" style="display: none;">

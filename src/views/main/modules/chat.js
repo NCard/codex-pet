@@ -400,6 +400,7 @@ function init({
   }
 
   const chatModePopover = document.getElementById('chat-mode-popover');
+  const chatInputBox = document.getElementById('chat-input-box');
   const chatTopHistoryBtn = document.getElementById('chat-top-history-btn');
   if (chatTopHistoryBtn) {
     chatTopHistoryBtn.addEventListener('click', (e) => {
@@ -524,6 +525,11 @@ function init({
 
   function syncChatModeBar() {
     const inputOpen = chatInput && chatInput.style.display !== 'none';
+    if (chatInputBox) {
+      chatInputBox.style.display = inputOpen ? 'flex' : 'none';
+      const bubbleOpen = chatBubble && chatBubble.style.display !== 'none';
+      chatInputBox.classList.toggle('is-standalone', inputOpen && !bubbleOpen);
+    }
     if (chatTopHistoryBtn) {
       chatTopHistoryBtn.style.display = inputOpen ? 'inline-flex' : 'none';
     }

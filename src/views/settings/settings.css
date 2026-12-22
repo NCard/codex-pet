@@ -1170,7 +1170,7 @@ input[type="range"] {
   margin-top: 2px;
 }
 
-/* 每個設定區塊標題支援點擊收合／展開 */
+/* 每個設定區塊標題支援點擊收合／展開（填滿整張卡片外框） */
 .section.is-collapsible > .section-collapse-header {
   cursor: pointer;
   user-select: none;
@@ -1178,12 +1178,14 @@ input[type="range"] {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  border-radius: 8px;
+  margin: -16px -16px 12px -16px;
+  padding: 14px 16px;
+  border-radius: var(--theme-card-radius) var(--theme-card-radius) 0 0;
   transition: background 0.15s ease;
 }
 
 .section.is-collapsible > .section-collapse-header:hover {
-  background: rgba(148, 163, 184, 0.08);
+  background: rgba(148, 163, 184, 0.1);
 }
 
 .section-collapse-arrow {
@@ -1196,7 +1198,8 @@ input[type="range"] {
 }
 
 .section.is-collapsed > .section-collapse-header {
-  margin-bottom: 0 !important;
+  margin: -16px !important;
+  border-radius: var(--theme-card-radius);
 }
 
 .section.is-collapsed .section-collapse-arrow {

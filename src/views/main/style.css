@@ -2696,3 +2696,54 @@ body, html {
   align-items: center;
   gap: 5px;
 }
+
+/* 比照 Gemini 輸入框：將工作目錄與對話 AI 選擇置於輸入框右下角，並支援獨立拖曳縮放 */
+.chat-input-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 14px;
+  border: 1.5px solid var(--theme-bubble-border, rgba(41, 182, 246, 0.45));
+  background: var(--theme-bubble-bg, rgba(255, 255, 255, 0.96));
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  z-index: 20;
+  -webkit-app-region: no-drag;
+}
+
+.chat-input-box #chat-input {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  border-radius: 12px 12px 0 0 !important;
+  padding: 9px 12px 4px 18px;
+  min-height: 36px;
+}
+
+.chat-input-box:not(.is-standalone) #chat-input-resize-handle {
+  display: none;
+}
+
+.chat-input-box .chat-mode-bar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 2px 8px 6px 10px;
+  margin-left: 0;
+}
+
+.chat-input-box .chat-workdir-btn,
+.chat-input-box .chat-pro-toggle {
+  font-size: 11px;
+  padding: 2px 8px;
+  box-shadow: none;
+}
+
+.chat-popover-up {
+  top: auto !important;
+  bottom: calc(100% + 6px) !important;
+}
