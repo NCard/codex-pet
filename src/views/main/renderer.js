@@ -1317,7 +1317,17 @@ let chatResizeDraftH = 240;
 let chatResizeRaf = null;
 
 if (chatResizeHandles.length > 0) {
+  const clearResizeHandleHover = () => {
+    chatResizeHandles.forEach((h) => h.classList.remove('is-hovered'));
+  };
+
   chatResizeHandles.forEach((handleEl) => {
+    handleEl.addEventListener('mouseenter', () => {
+      handleEl.classList.add('is-hovered');
+    });
+    handleEl.addEventListener('mouseleave', () => {
+      handleEl.classList.remove('is-hovered');
+    });
     handleEl.addEventListener('mousedown', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1334,8 +1344,17 @@ if (chatResizeHandles.length > 0) {
     });
   });
 
+  // 透明穿透視窗中滑鼠快速移出到空白處或他視窗時，CSS :hover 容易卡住，改由全域移動與離焦即時清除高亮
   window.addEventListener('mousemove', (e) => {
-    if (!isResizingChat) return;
+    if (!isResizingChat) {
+      const targetHandle = e.target && typeof e.target.closest === 'function'
+        ? e.target.closest('.chat-resize-handle')
+        : null;
+      chatResizeHandles.forEach((h) => {
+        h.classList.toggle('is-hovered', h === targetHandle);
+      });
+      return;
+    }
     const dx = e.screenX - chatResizeStartX;
     const dy = e.screenY - chatResizeStartY;
 
@@ -1361,7 +1380,8 @@ if (chatResizeHandles.length > 0) {
     }
   });
 
-  window.addEventListener('mouseup', () => {
+  const finishChatResize = () => {
+    clearResizeHandleHover();
     if (!isResizingChat) return;
     isResizingChat = false;
     chatResizeHandles.forEach((h) => h.classList.remove('resizing'));
@@ -1375,5 +1395,9 @@ if (chatResizeHandles.length > 0) {
       chatWidth: chatResizeDraftW,
       chatHeight: chatResizeDraftH
     });
-  });
+  };
+
+  window.addEventListener('mouseup', finishChatResize);
+  window.addEventListener('blur', finishChatResize);
+  document.addEventListener('mouseleave', clearResizeHandleHover);
 }
