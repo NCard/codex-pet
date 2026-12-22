@@ -11,11 +11,8 @@
 <body>
   <div class="inspector-header">
     <div class="header-left">
-      <div class="header-title">
-        <span class="kiwi-avatar">🐦</span>
-        <span>Wiki Wiki Agent 完整檢閱板</span>
-      </div>
       <div class="header-meta" id="header-meta">
+        <span class="header-meta-icon" data-ui-icon="kiwi" data-ui-size="16"></span>
         <span id="meta-time">剛剛</span> • <span id="meta-chars">0 字元</span>
       </div>
     </div>
@@ -56,22 +53,21 @@
     </div>
   </div>
 
-  <!-- 檢閱板底部直接追問輸入列（含即時 AI 切換與工作目錄選擇，與主對話框雙向同步） -->
-  <div class="inspector-composer-wrap" id="inspector-composer">
-    <div class="inspector-composer-toolbar" id="inspector-composer-toolbar">
-      <div class="inspector-mode-group">
-        <span class="inspector-mode-label">對話 AI</span>
-        <select id="inspector-ai-select" class="inspector-ai-select" title="即時切換對話 AI（一般模式 / Codex / Antigravity）">
-          <option value="normal">💬 一般模式（預設 AI）</option>
-          <option value="pro:codex">✨ 深度思考 · Codex</option>
-          <option value="pro:antigravity">✨ 深度思考 · Antigravity</option>
-        </select>
+  <!-- 仿 Gemini 底部飄浮式對話輸入框（無送出鈕，Enter 送出，右下角切換目錄與對話 AI） -->
+  <div class="inspector-composer-dock" id="inspector-composer">
+    <div class="inspector-floating-card">
+      <textarea id="inspector-input" class="inspector-input" rows="1" placeholder="問問 Wiki Wiki...（Enter 送出，Shift+Enter 換行）"></textarea>
+      <div class="inspector-composer-footer">
+        <button type="button" id="inspector-workdir-btn" class="inspector-workdir-btn" style="display: none;" title="點擊選擇深度思考工作目錄"><span data-ui-icon="folder" data-ui-size="12"></span><span>暫存</span></button>
+        <div class="inspector-ai-pill" id="inspector-ai-pill">
+          <span id="inspector-ai-icon" class="inspector-ai-icon" data-ui-icon="chat" data-ui-size="13"></span>
+          <select id="inspector-ai-select" class="inspector-ai-select" title="即時切換對話 AI（一般模式 / Codex / Antigravity）">
+            <option value="normal">一般模式</option>
+            <option value="pro:codex">深度思考 · Codex</option>
+            <option value="pro:antigravity">深度思考 · Antigravity</option>
+          </select>
+        </div>
       </div>
-      <button type="button" id="inspector-workdir-btn" class="inspector-workdir-btn" style="display: none;" title="點擊選擇深度思考工作目錄">📁 暫存</button>
-    </div>
-    <div class="inspector-composer">
-      <textarea id="inspector-input" class="inspector-input" rows="2" placeholder="在這裡直接繼續追問...（Enter 送出，Shift+Enter 換行）"></textarea>
-      <button type="button" id="btn-inspector-send" class="action-btn primary inspector-send-btn" title="送出訊息 (Enter)">送出</button>
     </div>
   </div>
 

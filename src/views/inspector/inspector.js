@@ -20,8 +20,9 @@ const copyLatestBtn = document.getElementById('btn-copy-latest');
 const openHistoryBtn = document.getElementById('btn-open-history');
 const newTopicBtn = document.getElementById('btn-new-topic');
 const inspectorInput = document.getElementById('inspector-input');
-const inspectorSendBtn = document.getElementById('btn-inspector-send');
 const inspectorAiSelect = document.getElementById('inspector-ai-select');
+const inspectorAiPill = document.getElementById('inspector-ai-pill');
+const inspectorAiIcon = document.getElementById('inspector-ai-icon');
 const inspectorWorkdirBtn = document.getElementById('inspector-workdir-btn');
 const bodyEl = document.querySelector('.inspector-body');
 
@@ -350,6 +351,17 @@ function updateInspector(data = {}) {
   }
 }
 
+function updateInspectorAiVisual(val) {
+  const isPro = typeof val === 'string' && val.startsWith('pro:');
+  const agentId = isPro ? val.slice(4) : 'chat';
+  if (inspectorAiPill) {
+    inspectorAiPill.classList.toggle('is-pro', isPro);
+  }
+  if (inspectorAiIcon) {
+    inspectorAiIcon.innerHTML = getUiIconSvg(isPro ? agentId : 'chat', { size: 13 });
+  }
+}
+
 function syncInspectorModeUI(modeState = {}) {
   if (!modeState || typeof modeState !== 'object') return;
   if (inspectorAiSelect) {
@@ -357,8 +369,8 @@ function syncInspectorModeUI(modeState = {}) {
     if (normalOpt) {
       normalOpt.disabled = modeState.hasApiKey === false;
       normalOpt.textContent = modeState.hasApiKey === false
-        ? '💬 一般模式（未設 API Key）'
-        : '💬 一般模式（預設 AI）';
+        ? '一般模式（未設金鑰）'
+        : '一般模式';
     }
     const proCodexOpt = inspectorAiSelect.querySelector('option[value="pro:codex"]');
     const proAgyOpt = inspectorAiSelect.querySelector('option[value="pro:antigravity"]');
@@ -369,10 +381,10 @@ function syncInspectorModeUI(modeState = {}) {
     if (modeState.useHighTierMode && proEnabled) {
       const ag = modeState.highTierAgent === 'antigravity' ? 'antigravity' : 'codex';
       inspectorAiSelect.value = `pro:${ag}`;
-      inspectorAiSelect.classList.add('is-pro');
+      updateInspectorAiVisual(`pro:${ag}`);
     } else {
       inspectorAiSelect.value = 'normal';
-      inspectorAiSelect.classList.remove('is-pro');
+      updateInspectorAiVisual('normal');
     }
   }
 
@@ -380,7 +392,7 @@ function syncInspectorModeUI(modeState = {}) {
     const showDir = Boolean(modeState.useHighTierMode && modeState.enableHighTierAgent !== false);
     inspectorWorkdirBtn.style.display = showDir ? 'inline-flex' : 'none';
     if (showDir) {
-      inspectorWorkdirBtn.textContent = `📁 ${modeState.workdirLabel || '暫存'}`;
+      inspectorWorkdirBtn.innerHTML = `${getUiIconSvg('folder', { size: 12 })}<span>${escapeHtml(modeState.workdirLabel || '暫存')}</span>`;
       inspectorWorkdirBtn.title = modeState.workdir
         ? `目前工作目錄：${modeState.workdir}\n（點擊更換資料夾，右鍵切回安全暫存）`
         : '目前使用安全暫存目錄（點擊選擇專案資料夾）';
@@ -542,19 +554,23 @@ if (newTopicBtn) {
   });
 }
 
+function autoResizeInspectorInput() {
+  if (!inspectorInput) return;
+  inspectorInput.style.height = 'auto';
+  inspectorInput.style.height = `${Math.min(120, Math.max(26, inspectorInput.scrollHeight))}px`;
+}
+
 function submitInspectorMessage() {
   if (!inspectorInput) return;
   const text = inspectorInput.value.trim();
   if (!text) return;
   inspectorInput.value = '';
+  autoResizeInspectorInput();
   ipcRenderer.send('inspector-send-message', { text });
 }
 
-if (inspectorSendBtn) {
-  inspectorSendBtn.addEventListener('click', submitInspectorMessage);
-}
-
 if (inspectorInput) {
+  inspectorInput.addEventListener('input', autoResizeInspectorInput);
   inspectorInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -566,12 +582,11 @@ if (inspectorInput) {
 if (inspectorAiSelect) {
   inspectorAiSelect.addEventListener('change', () => {
     const val = inspectorAiSelect.value;
+    updateInspectorAiVisual(val);
     if (val === 'normal') {
-      inspectorAiSelect.classList.remove('is-pro');
       ipcRenderer.send('inspector-set-mode', { useHighTierMode: false });
     } else if (val.startsWith('pro:')) {
       const agentId = val.slice(4);
-      inspectorAiSelect.classList.add('is-pro');
       ipcRenderer.send('inspector-set-mode', { useHighTierMode: true, highTierAgent: agentId });
     }
   });
