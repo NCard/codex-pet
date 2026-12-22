@@ -21,6 +21,8 @@ const openHistoryBtn = document.getElementById('btn-open-history');
 const newTopicBtn = document.getElementById('btn-new-topic');
 const inspectorInput = document.getElementById('inspector-input');
 const inspectorSendBtn = document.getElementById('btn-inspector-send');
+const inspectorAiSelect = document.getElementById('inspector-ai-select');
+const inspectorWorkdirBtn = document.getElementById('inspector-workdir-btn');
 const bodyEl = document.querySelector('.inspector-body');
 
 const reasoningContainer = document.getElementById('inspector-reasoning');
@@ -343,6 +345,47 @@ function updateInspector(data = {}) {
       reasoningContainer.style.display = 'none';
     }
   }
+  if (data && data.chatModeState) {
+    syncInspectorModeUI(data.chatModeState);
+  }
+}
+
+function syncInspectorModeUI(modeState = {}) {
+  if (!modeState || typeof modeState !== 'object') return;
+  if (inspectorAiSelect) {
+    const normalOpt = inspectorAiSelect.querySelector('option[value="normal"]');
+    if (normalOpt) {
+      normalOpt.disabled = modeState.hasApiKey === false;
+      normalOpt.textContent = modeState.hasApiKey === false
+        ? '💬 一般模式（未設 API Key）'
+        : '💬 一般模式（預設 AI）';
+    }
+    const proCodexOpt = inspectorAiSelect.querySelector('option[value="pro:codex"]');
+    const proAgyOpt = inspectorAiSelect.querySelector('option[value="pro:antigravity"]');
+    const proEnabled = modeState.enableHighTierAgent !== false;
+    if (proCodexOpt) proCodexOpt.disabled = !proEnabled;
+    if (proAgyOpt) proAgyOpt.disabled = !proEnabled;
+
+    if (modeState.useHighTierMode && proEnabled) {
+      const ag = modeState.highTierAgent === 'antigravity' ? 'antigravity' : 'codex';
+      inspectorAiSelect.value = `pro:${ag}`;
+      inspectorAiSelect.classList.add('is-pro');
+    } else {
+      inspectorAiSelect.value = 'normal';
+      inspectorAiSelect.classList.remove('is-pro');
+    }
+  }
+
+  if (inspectorWorkdirBtn) {
+    const showDir = Boolean(modeState.useHighTierMode && modeState.enableHighTierAgent !== false);
+    inspectorWorkdirBtn.style.display = showDir ? 'inline-flex' : 'none';
+    if (showDir) {
+      inspectorWorkdirBtn.textContent = `📁 ${modeState.workdirLabel || '暫存'}`;
+      inspectorWorkdirBtn.title = modeState.workdir
+        ? `目前工作目錄：${modeState.workdir}\n（點擊更換資料夾，右鍵切回安全暫存）`
+        : '目前使用安全暫存目錄（點擊選擇專案資料夾）';
+    }
+  }
 }
 
 // 監聽 IPC 傳入之回覆資料
@@ -517,5 +560,32 @@ if (inspectorInput) {
       e.preventDefault();
       submitInspectorMessage();
     }
+  });
+}
+
+if (inspectorAiSelect) {
+  inspectorAiSelect.addEventListener('change', () => {
+    const val = inspectorAiSelect.value;
+    if (val === 'normal') {
+      inspectorAiSelect.classList.remove('is-pro');
+      ipcRenderer.send('inspector-set-mode', { useHighTierMode: false });
+    } else if (val.startsWith('pro:')) {
+      const agentId = val.slice(4);
+      inspectorAiSelect.classList.add('is-pro');
+      ipcRenderer.send('inspector-set-mode', { useHighTierMode: true, highTierAgent: agentId });
+    }
+  });
+}
+
+if (inspectorWorkdirBtn) {
+  inspectorWorkdirBtn.addEventListener('click', async () => {
+    const picked = await ipcRenderer.invoke('cli-agent-pick-workdir');
+    if (picked) {
+      ipcRenderer.send('inspector-set-mode', { workdir: picked });
+    }
+  });
+  inspectorWorkdirBtn.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    ipcRenderer.send('inspector-set-mode', { workdir: '' });
   });
 }

@@ -58,7 +58,10 @@
             <button id="chat-workdir-btn" type="button" class="chat-workdir-btn" title="切換深度思考工作目錄">📁 暫存</button>
             <div id="chat-workdir-popover" class="chat-workdir-popover" style="display: none;"></div>
           </div>
-          <button id="chat-pro-toggle" type="button" class="chat-pro-toggle" title="點一下切換深度思考模式，或輸入 /pro">💬 一般模式</button>
+          <div id="chat-mode-wrap" class="chat-mode-wrap">
+            <button id="chat-pro-toggle" type="button" class="chat-pro-toggle" title="點一下即時切換對話 AI（一般模式 / Codex / Antigravity）">💬 一般模式 ▾</button>
+            <div id="chat-mode-popover" class="chat-workdir-popover chat-mode-popover" style="display: none;"></div>
+          </div>
         </div>
       </div>
       <div class="chat-bubble" id="chat-bubble" style="display: none;">

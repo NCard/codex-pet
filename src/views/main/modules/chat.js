@@ -399,6 +399,121 @@ function init({
     chatWorkdirPopover.appendChild(clearBtn);
   }
 
+  const chatModePopover = document.getElementById('chat-mode-popover');
+  const HIGH_TIER_AGENTS = [
+    { id: 'codex', label: 'Codex', desc: 'OpenAI Codex CLI' },
+    { id: 'antigravity', label: 'Antigravity', desc: 'Google Antigravity CLI' }
+  ];
+
+  function getChatModeState() {
+    const enabled = isHighTierEnabled();
+    const hasApiKey = Boolean(resolveAI());
+    const agentId = getActiveHighTierAgentId();
+    const activeHighTier = enabled && (useHighTierMode || !hasApiKey);
+    const workdir = getActiveHighTierWorkdir();
+    return {
+      enableHighTierAgent: enabled,
+      hasApiKey,
+      useHighTierMode: activeHighTier,
+      highTierAgent: agentId,
+      workdir,
+      workdirLabel: getWorkdirDisplayName(workdir)
+    };
+  }
+
+  function pushModeStateToInspector() {
+    if (!ipcRenderer || typeof ipcRenderer.send !== 'function') return;
+    try {
+      ipcRenderer.send('update-inspector-live', {
+        title: 'Wiki Wiki 對話展開檢閱',
+        content: lastRealReplyRaw || '',
+        sessionId: currentSessionId,
+        conversationTurns: currentSessionTurns.slice(),
+        reasoningTrajectory: lastReasoningTrajectory,
+        chatModeState: getChatModeState(),
+        timestamp: Date.now()
+      });
+    } catch (_) {}
+  }
+
+  function closeChatModePopover() {
+    if (chatModePopover) {
+      chatModePopover.style.display = 'none';
+    }
+  }
+
+  function applyChatModeSelection({ useHighTier, agentId, workdir } = {}) {
+    if (!petState.settings) petState.settings = {};
+    let settingsChanged = false;
+    if (typeof agentId === 'string' && HIGH_TIER_AGENTS.some((a) => a.id === agentId)) {
+      if (petState.settings.highTierAgent !== agentId) {
+        petState.settings.highTierAgent = agentId;
+        settingsChanged = true;
+      }
+    }
+    if (typeof useHighTier === 'boolean') {
+      useHighTierMode = useHighTier;
+    }
+    if (typeof workdir === 'string') {
+      setHighTierWorkdir(workdir);
+      pushModeStateToInspector();
+      return;
+    }
+    if (settingsChanged && typeof savePetState === 'function') {
+      savePetState();
+    }
+    syncChatModeBar();
+    pushModeStateToInspector();
+  }
+
+  function renderChatModePopover() {
+    if (!chatModePopover) return;
+    const state = getChatModeState();
+    chatModePopover.innerHTML = '';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'chat-workdir-popover-title';
+    titleEl.textContent = '🤖 選擇對話 AI';
+    chatModePopover.appendChild(titleEl);
+
+    const normalBtn = document.createElement('button');
+    normalBtn.type = 'button';
+    normalBtn.className = `chat-workdir-item chat-mode-item${!state.useHighTierMode ? ' active' : ''}`;
+    normalBtn.disabled = !state.hasApiKey;
+    normalBtn.title = state.hasApiKey ? '使用設定中心的預設 API 模型對話' : '尚未設定一般模式 API Key';
+    normalBtn.innerHTML = `<span class="chat-workdir-item-name">💬 一般模式（預設 AI）</span><span>${!state.useHighTierMode ? '✓' : ''}</span>`;
+    normalBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!state.hasApiKey) return;
+      applyChatModeSelection({ useHighTier: false });
+      closeChatModePopover();
+      if (chatInput && chatInput.style.display !== 'none') chatInput.focus();
+    });
+    chatModePopover.appendChild(normalBtn);
+
+    const divider = document.createElement('div');
+    divider.className = 'chat-workdir-divider';
+    chatModePopover.appendChild(divider);
+
+    HIGH_TIER_AGENTS.forEach((ag) => {
+      const isSelected = state.useHighTierMode && state.highTierAgent === ag.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `chat-workdir-item chat-mode-item${isSelected ? ' active' : ''}`;
+      btn.title = `即時切換為 ${ag.desc} 深度思考`;
+      btn.innerHTML = `<span class="chat-workdir-item-name">✨ 深度思考 · ${escapeHtml(ag.label)}</span><span>${isSelected ? '✓' : ''}</span>`;
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        applyChatModeSelection({ useHighTier: true, agentId: ag.id });
+        closeChatModePopover();
+        if (chatInput && chatInput.style.display !== 'none') chatInput.focus();
+      });
+      chatModePopover.appendChild(btn);
+    });
+  }
+
   function syncChatModeBar() {
     if (!chatModeBar || !chatProToggle) return;
     const inputOpen = chatInput && chatInput.style.display !== 'none';
@@ -408,6 +523,7 @@ function init({
       chatModeBar.style.display = 'none';
       if (chatWorkdirWrap) chatWorkdirWrap.style.display = 'none';
       closeWorkdirPopover();
+      closeChatModePopover();
       if (typeof chatEscHint !== 'undefined' && chatEscHint) {
         chatEscHint.textContent = '按 ESC 退出對話';
       }
@@ -416,6 +532,7 @@ function init({
     chatModeBar.style.display = inputOpen ? 'inline-flex' : 'none';
     if (!inputOpen) {
       closeWorkdirPopover();
+      closeChatModePopover();
       renderPendingImages();
     } else {
       renderPendingImages();
@@ -424,10 +541,8 @@ function init({
     const forcedByNoApiKey = !resolveAI();
     const active = useHighTierMode || forcedByNoApiKey;
     chatProToggle.classList.toggle('active', active);
-    chatProToggle.textContent = active ? `✨ 深度思考 · ${agentLabel}` : '💬 一般模式';
-    chatProToggle.title = forcedByNoApiKey
-      ? `目前免金鑰直連 ${agentLabel} 深度思考模式`
-      : (active ? `本次將交由 ${agentLabel} 深度思考（點一下切回一般模式）` : '點一下切換深度思考模式，或直接輸入 /pro 問題');
+    chatProToggle.textContent = active ? `✨ 深度思考 · ${agentLabel} ▾` : '💬 一般模式 ▾';
+    chatProToggle.title = '點一下即時切換對話 AI（一般模式 / Codex / Antigravity）';
 
     // 僅在深度思考模式時顯示精巧的資料夾快選膠囊，避免一般模式擁擠
     if (chatWorkdirWrap && chatWorkdirBtn) {
@@ -453,10 +568,19 @@ function init({
       e.preventDefault();
       e.stopPropagation();
       if (!isHighTierEnabled()) return;
-      useHighTierMode = !useHighTierMode;
-      syncChatModeBar();
-      if (chatInput && chatInput.style.display !== 'none') {
-        chatInput.focus();
+      if (chatModePopover) {
+        const isOpen = chatModePopover.style.display !== 'none';
+        if (isOpen) {
+          closeChatModePopover();
+        } else {
+          closeWorkdirPopover();
+          renderChatModePopover();
+          chatModePopover.style.display = 'flex';
+        }
+      } else {
+        useHighTierMode = !useHighTierMode;
+        syncChatModeBar();
+        pushModeStateToInspector();
       }
     });
   }
@@ -465,6 +589,7 @@ function init({
     chatWorkdirBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      closeChatModePopover();
       const isOpen = chatWorkdirPopover.style.display !== 'none';
       if (isOpen) {
         closeWorkdirPopover();
@@ -476,6 +601,10 @@ function init({
     window.addEventListener('click', (e) => {
       if (chatWorkdirPopover.style.display !== 'none' && chatWorkdirWrap && !chatWorkdirWrap.contains(e.target)) {
         closeWorkdirPopover();
+      }
+      const modeWrap = document.getElementById('chat-mode-wrap');
+      if (chatModePopover && chatModePopover.style.display !== 'none' && modeWrap && !modeWrap.contains(e.target)) {
+        closeChatModePopover();
       }
     });
   }
@@ -779,30 +908,11 @@ function init({
         sessionId: currentSessionId,
         conversationTurns: currentSessionTurns.slice(),
         reasoningTrajectory: lastReasoningTrajectory,
+        chatModeState: getChatModeState(),
         timestamp: Date.now()
       });
     });
   }
-
-  // 代碼區塊內部一鍵複製按鈕委派
-  chatContent.addEventListener('click', (e) => {
-    const copyBtn = e.target.closest('.md-code-copy-btn');
-    if (!copyBtn) return;
-    const rawCode = decodeURIComponent(copyBtn.getAttribute('data-code') || '');
-    if (rawCode) {
-      try {
-        const { clipboard } = require('electron');
-        clipboard.writeText(rawCode);
-        const originalText = copyBtn.innerText;
-        copyBtn.innerText = '✅ 已複製！';
-        copyBtn.style.color = '#86efac';
-        setTimeout(() => {
-          copyBtn.innerText = originalText;
-          copyBtn.style.color = '#cbd5e1';
-        }, 1500);
-      } catch (_) {}
-    }
-  });
   
   function hideMonologueIfPresent() {
     const monoEl = document.getElementById('monologue-bubble');
@@ -827,6 +937,10 @@ function init({
     if (e.key === 'Escape') {
       if (chatWorkdirPopover && chatWorkdirPopover.style.display !== 'none') {
         closeWorkdirPopover();
+        return;
+      }
+      if (chatModePopover && chatModePopover.style.display !== 'none') {
+        closeChatModePopover();
         return;
       }
       if (customMenu && customMenu.style.display !== 'none') {
@@ -1556,6 +1670,7 @@ function init({
             sessionId: currentSessionId,
             conversationTurns: currentSessionTurns.slice(),
             reasoningTrajectory: lastReasoningTrajectory,
+            chatModeState: getChatModeState(),
             timestamp: Date.now()
           });
         } catch (_) {}
@@ -2483,10 +2598,20 @@ ${scenarioText}
           sessionId: currentSessionId,
           conversationTurns: currentSessionTurns.slice(),
           reasoningTrajectory: lastReasoningTrajectory,
+          chatModeState: getChatModeState(),
           timestamp: Date.now()
         });
       } catch (_) {}
     };
+
+    ipcRenderer.on('inspector-set-mode', (_event, payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      applyChatModeSelection({
+        useHighTier: typeof payload.useHighTierMode === 'boolean' ? payload.useHighTierMode : undefined,
+        agentId: typeof payload.highTierAgent === 'string' ? payload.highTierAgent : undefined,
+        workdir: typeof payload.workdir === 'string' ? payload.workdir : undefined
+      });
+    });
 
     ipcRenderer.on('inspector-new-topic', () => {
       if (isAIThinking || isAlarmActive) return;

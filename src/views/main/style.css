@@ -2634,3 +2634,21 @@ body, html {
   75%  { opacity: 1; transform: translate(-50%, -36px) scale(1.02); }
   100% { opacity: 0; transform: translate(-50%, -56px) scale(0.95); }
 }
+
+/* 對話 AI 多選項即時切換選單（沿用目錄選單膠囊風格） */
+.chat-mode-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.chat-mode-popover {
+  right: 0;
+  left: auto;
+  min-width: 178px;
+}
+
+.chat-mode-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
