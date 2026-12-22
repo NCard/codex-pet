@@ -58,7 +58,10 @@
     <div class="inspector-floating-card">
       <textarea id="inspector-input" class="inspector-input" rows="1" placeholder="問問 Wiki Wiki...（Enter 送出，Shift+Enter 換行）"></textarea>
       <div class="inspector-composer-footer">
-        <button type="button" id="inspector-workdir-btn" class="inspector-workdir-btn" style="display: none;" title="點擊選擇深度思考工作目錄"><span data-ui-icon="folder" data-ui-size="12"></span><span>暫存</span></button>
+        <div class="inspector-ai-wrap" id="inspector-workdir-wrap" style="display: none;">
+          <button type="button" id="inspector-workdir-btn" class="inspector-workdir-btn" title="點擊切換深度思考工作目錄"><span data-ui-icon="folder" data-ui-size="12"></span><span>暫存</span></button>
+          <div id="inspector-workdir-popover" class="inspector-ai-popover" style="display: none;"></div>
+        </div>
         <div class="inspector-ai-wrap" id="inspector-ai-wrap">
           <button type="button" id="inspector-ai-btn" class="inspector-ai-pill" title="即時切換對話 AI（一般模式 / Codex / Antigravity）">
             <span id="inspector-ai-icon" class="inspector-ai-icon" data-ui-icon="chat" data-ui-size="13"></span>

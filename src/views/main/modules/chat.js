@@ -428,13 +428,17 @@ function init({
     const agentId = getActiveHighTierAgentId();
     const activeHighTier = enabled && (useHighTierMode || !hasApiKey);
     const workdir = getActiveHighTierWorkdir();
+    const recentWorkdirs = Array.isArray(petState.settings?.highTierRecentWorkdirs)
+      ? petState.settings.highTierRecentWorkdirs.filter(Boolean).slice(0, 5)
+      : [];
     return {
       enableHighTierAgent: enabled,
       hasApiKey,
       useHighTierMode: activeHighTier,
       highTierAgent: agentId,
       workdir,
-      workdirLabel: getWorkdirDisplayName(workdir)
+      workdirLabel: getWorkdirDisplayName(workdir),
+      recentWorkdirs
     };
   }
 

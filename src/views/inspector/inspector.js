@@ -25,7 +25,9 @@ const inspectorAiBtn = document.getElementById('inspector-ai-btn');
 const inspectorAiIcon = document.getElementById('inspector-ai-icon');
 const inspectorAiLabel = document.getElementById('inspector-ai-label');
 const inspectorAiPopover = document.getElementById('inspector-ai-popover');
+const inspectorWorkdirWrap = document.getElementById('inspector-workdir-wrap');
 const inspectorWorkdirBtn = document.getElementById('inspector-workdir-btn');
+const inspectorWorkdirPopover = document.getElementById('inspector-workdir-popover');
 const bodyEl = document.querySelector('.inspector-body');
 
 let latestModeState = {
@@ -34,7 +36,8 @@ let latestModeState = {
   useHighTierMode: false,
   highTierAgent: 'codex',
   workdir: '',
-  workdirLabel: '暫存'
+  workdirLabel: '暫存',
+  recentWorkdirs: []
 };
 
 const reasoningContainer = document.getElementById('inspector-reasoning');
@@ -366,6 +369,81 @@ function closeInspectorAiPopover() {
   if (inspectorAiPopover) inspectorAiPopover.style.display = 'none';
 }
 
+function closeInspectorWorkdirPopover() {
+  if (inspectorWorkdirPopover) inspectorWorkdirPopover.style.display = 'none';
+}
+
+function getShortWorkdirName(dirPath) {
+  const clean = String(dirPath || '').trim().replace(/[\\/]+$/, '');
+  if (!clean) return '暫存';
+  const parts = clean.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] || clean;
+}
+
+function renderInspectorWorkdirPopover() {
+  if (!inspectorWorkdirPopover) return;
+  const currentDir = String(latestModeState.workdir || '').trim();
+  const recentRaw = Array.isArray(latestModeState.recentWorkdirs) ? latestModeState.recentWorkdirs : [];
+  const recentList = [...new Set([currentDir, ...recentRaw].filter(Boolean))].slice(0, 5);
+
+  inspectorWorkdirPopover.innerHTML = '';
+  const titleEl = document.createElement('div');
+  titleEl.className = 'inspector-ai-popover-title';
+  titleEl.innerHTML = `${getUiIconSvg('folder', { size: 13 })}<span>深度思考工作目錄</span>`;
+  inspectorWorkdirPopover.appendChild(titleEl);
+
+  recentList.forEach((dir) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = `inspector-ai-popover-item${dir === currentDir ? ' active' : ''}`;
+    item.title = dir;
+    item.innerHTML = `<span class="inspector-ai-item-left">${getUiIconSvg('folder', { size: 12 })}<span>${escapeHtml(getShortWorkdirName(dir))}</span></span><span>${dir === currentDir ? '✓' : ''}</span>`;
+    item.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      ipcRenderer.send('inspector-set-mode', { workdir: dir });
+      closeInspectorWorkdirPopover();
+      if (inspectorInput) inspectorInput.focus();
+    });
+    inspectorWorkdirPopover.appendChild(item);
+  });
+
+  if (recentList.length > 0) {
+    const div = document.createElement('div');
+    div.className = 'inspector-ai-popover-divider';
+    inspectorWorkdirPopover.appendChild(div);
+  }
+
+  const browseBtn = document.createElement('button');
+  browseBtn.type = 'button';
+  browseBtn.className = 'inspector-ai-popover-item';
+  browseBtn.innerHTML = `<span class="inspector-ai-item-left">${getUiIconSvg('folder', { size: 12 })}<span>瀏覽其他資料夾...</span></span>`;
+  browseBtn.addEventListener('click', async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    closeInspectorWorkdirPopover();
+    const picked = await ipcRenderer.invoke('cli-agent-pick-workdir');
+    if (picked) {
+      ipcRenderer.send('inspector-set-mode', { workdir: picked });
+    }
+    if (inspectorInput) inspectorInput.focus();
+  });
+  inspectorWorkdirPopover.appendChild(browseBtn);
+
+  const clearBtn = document.createElement('button');
+  clearBtn.type = 'button';
+  clearBtn.className = `inspector-ai-popover-item${!currentDir ? ' active' : ''}`;
+  clearBtn.innerHTML = `<span class="inspector-ai-item-left">${getUiIconSvg('clear', { size: 12 })}<span>不指定（安全暫存）</span></span><span>${!currentDir ? '✓' : ''}</span>`;
+  clearBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    ipcRenderer.send('inspector-set-mode', { workdir: '' });
+    closeInspectorWorkdirPopover();
+    if (inspectorInput) inspectorInput.focus();
+  });
+  inspectorWorkdirPopover.appendChild(clearBtn);
+}
+
 function renderInspectorAiPopover() {
   if (!inspectorAiPopover) return;
   const st = latestModeState || {};
@@ -453,13 +531,18 @@ function syncInspectorModeUI(modeState = {}) {
     renderInspectorAiPopover();
   }
 
-  if (inspectorWorkdirBtn) {
-    inspectorWorkdirBtn.style.display = isPro ? 'inline-flex' : 'none';
+  if (inspectorWorkdirWrap && inspectorWorkdirBtn) {
+    inspectorWorkdirWrap.style.display = isPro ? 'inline-flex' : 'none';
     if (isPro) {
       inspectorWorkdirBtn.innerHTML = `${getUiIconSvg('folder', { size: 12 })}<span>${escapeHtml(latestModeState.workdirLabel || '暫存')}</span>`;
       inspectorWorkdirBtn.title = latestModeState.workdir
-        ? `目前工作目錄：${latestModeState.workdir}\n（點擊更換資料夾，右鍵切回安全暫存）`
-        : '目前使用安全暫存目錄（點擊選擇專案資料夾）';
+        ? `目前工作目錄：${latestModeState.workdir}（點擊快速切換）`
+        : '目前使用安全暫存目錄（點擊快速指定專案資料夾）';
+      if (inspectorWorkdirPopover && inspectorWorkdirPopover.style.display !== 'none') {
+        renderInspectorWorkdirPopover();
+      }
+    } else {
+      closeInspectorWorkdirPopover();
     }
   }
 }
@@ -647,6 +730,7 @@ if (inspectorAiBtn && inspectorAiPopover) {
   inspectorAiBtn.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
+    closeInspectorWorkdirPopover();
     const isOpen = inspectorAiPopover.style.display !== 'none';
     if (isOpen) {
       closeInspectorAiPopover();
@@ -659,23 +743,29 @@ if (inspectorAiBtn && inspectorAiPopover) {
     if (inspectorAiPopover.style.display !== 'none' && inspectorAiWrap && !inspectorAiWrap.contains(e.target)) {
       closeInspectorAiPopover();
     }
+    if (inspectorWorkdirPopover && inspectorWorkdirPopover.style.display !== 'none' && inspectorWorkdirWrap && !inspectorWorkdirWrap.contains(e.target)) {
+      closeInspectorWorkdirPopover();
+    }
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && inspectorAiPopover.style.display !== 'none') {
+    if (e.key === 'Escape') {
       closeInspectorAiPopover();
+      closeInspectorWorkdirPopover();
     }
   });
 }
 
-if (inspectorWorkdirBtn) {
-  inspectorWorkdirBtn.addEventListener('click', async () => {
-    const picked = await ipcRenderer.invoke('cli-agent-pick-workdir');
-    if (picked) {
-      ipcRenderer.send('inspector-set-mode', { workdir: picked });
-    }
-  });
-  inspectorWorkdirBtn.addEventListener('contextmenu', (e) => {
+if (inspectorWorkdirBtn && inspectorWorkdirPopover) {
+  inspectorWorkdirBtn.addEventListener('click', (e) => {
     e.preventDefault();
-    ipcRenderer.send('inspector-set-mode', { workdir: '' });
+    e.stopPropagation();
+    closeInspectorAiPopover();
+    const isOpen = inspectorWorkdirPopover.style.display !== 'none';
+    if (isOpen) {
+      closeInspectorWorkdirPopover();
+    } else {
+      renderInspectorWorkdirPopover();
+      inspectorWorkdirPopover.style.display = 'flex';
+    }
   });
 }
