@@ -6,6 +6,8 @@ const { bindMarkdownInteractions } = require('../common/markdown_interactions');
 const { resolveChatImagePath } = require('../../utils/chat_image_store');
 const { hydrateUiIcons, getUiIconSvg } = require('../../utils/ui_icons');
 const { renderApprovalCardHtml } = require('../../utils/approval_card');
+const { filterSlashSkills } = require('../../utils/slash_skills');
+const { createChatInputHistory } = require('../../utils/chat_input_history');
 
 hydrateUiIcons(document);
 
@@ -20,6 +22,7 @@ const copyLatestBtn = document.getElementById('btn-copy-latest');
 const openHistoryBtn = document.getElementById('btn-open-history');
 const newTopicBtn = document.getElementById('btn-new-topic');
 const inspectorInput = document.getElementById('inspector-input');
+const inspectorSlashPopover = document.getElementById('inspector-slash-popover');
 const inspectorAiWrap = document.getElementById('inspector-ai-wrap');
 const inspectorAiBtn = document.getElementById('inspector-ai-btn');
 const inspectorAiIcon = document.getElementById('inspector-ai-icon');
@@ -363,6 +366,18 @@ function updateInspector(data = {}) {
   if (data && data.chatModeState) {
     syncInspectorModeUI(data.chatModeState);
   }
+
+  // 若切換到新的對話上下文，將既有使用者發言帶入檢閱板輸入歷史，方便直接按 ↑ 回溯
+  const incomingSessionId = String((data && data.sessionId) || '');
+  if (Array.isArray(turns) && turns.length > 0 && incomingSessionId !== seededHistorySessionId) {
+    seededHistorySessionId = incomingSessionId;
+    inspectorInputHistory.clearContext();
+    turns.forEach((t) => {
+      if (t && t.role === 'user' && t.text) {
+        inspectorInputHistory.recordSent(String(t.text));
+      }
+    });
+  }
 }
 
 function closeInspectorAiPopover() {
@@ -690,6 +705,9 @@ if (openHistoryBtn) {
 if (newTopicBtn) {
   newTopicBtn.addEventListener('click', () => {
     ipcRenderer.send('inspector-new-topic');
+    inspectorInputHistory.clearContext();
+    seededHistorySessionId = '';
+    closeInspectorSlashMenu();
     currentRawText = '';
     currentThreadCopyText = '';
     if (contentEl) {
@@ -699,6 +717,98 @@ if (newTopicBtn) {
     if (metaCharsEl) metaCharsEl.textContent = '0 字元';
     if (inspectorInput) inspectorInput.focus();
   });
+}
+
+const inspectorInputHistory = createChatInputHistory();
+let inspectorSlashItems = [];
+let inspectorSlashActiveIdx = -1;
+let seededHistorySessionId = '';
+
+function isInspectorSlashOpen() {
+  return Boolean(inspectorSlashPopover && inspectorSlashItems.length > 0 && inspectorSlashPopover.style.display !== 'none');
+}
+
+function closeInspectorSlashMenu() {
+  inspectorSlashItems = [];
+  inspectorSlashActiveIdx = -1;
+  if (inspectorSlashPopover) {
+    inspectorSlashPopover.style.display = 'none';
+    inspectorSlashPopover.innerHTML = '';
+  }
+}
+
+function renderInspectorSlashMenu() {
+  if (!inspectorSlashPopover) return;
+  if (inspectorSlashItems.length === 0) {
+    closeInspectorSlashMenu();
+    return;
+  }
+  inspectorSlashPopover.innerHTML = '';
+  const header = document.createElement('div');
+  header.className = 'inspector-slash-header';
+  header.textContent = '技能選單（↓ 選擇 • Tab / Enter 帶入 • Esc 關閉）';
+  inspectorSlashPopover.appendChild(header);
+
+  inspectorSlashItems.forEach((skill, idx) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = `inspector-slash-item${idx === inspectorSlashActiveIdx ? ' active' : ''}`;
+    const iconSvg = getUiIconSvg(skill.iconName || 'ai', { size: 13 });
+    item.innerHTML = `<span class="inspector-slash-icon">${iconSvg}</span><span class="inspector-slash-cmd">${escapeHtml(skill.cmd)}</span><span class="inspector-slash-desc">${escapeHtml(skill.desc)}</span>`;
+    item.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      selectInspectorSlashSkill(skill);
+    });
+    inspectorSlashPopover.appendChild(item);
+  });
+  inspectorSlashPopover.style.display = 'flex';
+  const activeEl = inspectorSlashPopover.querySelector('.inspector-slash-item.active');
+  if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+    activeEl.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function updateInspectorSlashMenu() {
+  if (!inspectorInput || !inspectorSlashPopover) return;
+  const matches = filterSlashSkills(inspectorInput.value);
+  if (matches.length === 0) {
+    closeInspectorSlashMenu();
+    return;
+  }
+  inspectorSlashItems = matches;
+  if (inspectorSlashActiveIdx >= inspectorSlashItems.length) {
+    inspectorSlashActiveIdx = inspectorSlashItems.length - 1;
+  }
+  renderInspectorSlashMenu();
+}
+
+function selectInspectorSlashSkill(skill) {
+  if (!skill || !inspectorInput) return;
+  inspectorInput.value = skill.insertText || `${skill.cmd} `;
+  const pos = inspectorInput.value.length;
+  if (typeof inspectorInput.setSelectionRange === 'function') {
+    inspectorInput.setSelectionRange(pos, pos);
+  }
+  inspectorInputHistory.pushEdit(inspectorInput.value, pos, pos);
+  closeInspectorSlashMenu();
+  autoResizeInspectorInput();
+  inspectorInput.focus();
+}
+
+function applyInspectorInputSnapshot(snap, { suppressSlashMenu = false } = {}) {
+  if (!snap || !inspectorInput) return;
+  inspectorInput.value = snap.value;
+  if (typeof inspectorInput.setSelectionRange === 'function') {
+    const start = Math.min(snap.selectionStart ?? snap.value.length, snap.value.length);
+    const end = Math.min(snap.selectionEnd ?? start, snap.value.length);
+    inspectorInput.setSelectionRange(start, end);
+  }
+  autoResizeInspectorInput();
+  if (suppressSlashMenu) {
+    closeInspectorSlashMenu();
+  } else {
+    updateInspectorSlashMenu();
+  }
 }
 
 function autoResizeInspectorInput() {
@@ -711,15 +821,95 @@ function submitInspectorMessage() {
   if (!inspectorInput) return;
   const text = inspectorInput.value.trim();
   if (!text) return;
+  inspectorInputHistory.recordSent(text);
+  closeInspectorSlashMenu();
   inspectorInput.value = '';
   autoResizeInspectorInput();
   ipcRenderer.send('inspector-send-message', { text });
 }
 
 if (inspectorInput) {
-  inspectorInput.addEventListener('input', autoResizeInspectorInput);
+  inspectorInput.addEventListener('input', () => {
+    inspectorInputHistory.pushEdit(inspectorInput.value, inspectorInput.selectionStart, inspectorInput.selectionEnd);
+    autoResizeInspectorInput();
+    updateInspectorSlashMenu();
+  });
   inspectorInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    if (e.isComposing) return;
+    const isMod = Boolean(e.ctrlKey || e.metaKey);
+    const keyLower = String(e.key || '').toLowerCase();
+
+    if (isInspectorSlashOpen() && !isMod && !e.altKey) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        inspectorSlashActiveIdx = inspectorSlashActiveIdx < 0 ? 0 : (inspectorSlashActiveIdx + 1) % inspectorSlashItems.length;
+        renderInspectorSlashMenu();
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        inspectorSlashActiveIdx = inspectorSlashActiveIdx <= 0 ? inspectorSlashItems.length - 1 : inspectorSlashActiveIdx - 1;
+        renderInspectorSlashMenu();
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeInspectorSlashMenu();
+        return;
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        selectInspectorSlashSkill(inspectorSlashItems[Math.max(0, inspectorSlashActiveIdx)]);
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey && inspectorSlashActiveIdx >= 0) {
+        e.preventDefault();
+        selectInspectorSlashSkill(inspectorSlashItems[inspectorSlashActiveIdx]);
+        return;
+      }
+    }
+
+    // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y 復原與重做
+    if (isMod && !e.altKey && keyLower === 'z') {
+      e.preventDefault();
+      const snap = e.shiftKey ? inspectorInputHistory.redo() : inspectorInputHistory.undo();
+      applyInspectorInputSnapshot(snap);
+      return;
+    }
+    if (isMod && !e.altKey && !e.shiftKey && keyLower === 'y') {
+      e.preventDefault();
+      applyInspectorInputSnapshot(inspectorInputHistory.redo());
+      return;
+    }
+
+    // ↑/↓ 歷史瀏覽（跳出 / 開頭時不自動綁入技能選單）
+    if (e.key === 'ArrowUp' && !isMod && !e.altKey && !e.shiftKey) {
+      const caret = typeof inspectorInput.selectionStart === 'number' ? inspectorInput.selectionStart : 0;
+      if (!inspectorInput.value.slice(0, caret).includes('\n')) {
+        const snap = inspectorInputHistory.navigateUp(inspectorInput.value);
+        if (snap) {
+          e.preventDefault();
+          applyInspectorInputSnapshot(snap, { suppressSlashMenu: true });
+        }
+        return;
+      }
+    }
+    if (e.key === 'ArrowDown' && !isMod && !e.altKey && !e.shiftKey && inspectorInputHistory.isBrowsing()) {
+      const caretEnd = typeof inspectorInput.selectionEnd === 'number' ? inspectorInput.selectionEnd : inspectorInput.value.length;
+      if (!inspectorInput.value.slice(caretEnd).includes('\n')) {
+        const snap = inspectorInputHistory.navigateDown();
+        if (snap) {
+          e.preventDefault();
+          applyInspectorInputSnapshot(snap, { suppressSlashMenu: true });
+        }
+        return;
+      }
+    }
+
+    if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       submitInspectorMessage();
     }

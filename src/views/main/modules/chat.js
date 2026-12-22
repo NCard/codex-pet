@@ -14,7 +14,7 @@ const { recordUsage, getUsageSummary } = require('../../../utils/usage_tracker')
 const { getDialogue } = require('../../../utils/dialogues');
 const { buildScenarioPrompt } = require('../../../utils/scenarios');
 const { createChatInputHistory } = require('../../../utils/chat_input_history');
-const { filterSlashSkills } = require('../../../utils/slash_skills');
+const { filterSlashSkills, buildHelpMarkdown } = require('../../../utils/slash_skills');
 const { getUiIconSvg } = require('../../../utils/ui_icons');
 const { parseProposalPreview } = require('../../../utils/settings_patch');
 const { renderApprovalCardHtml } = require('../../../utils/approval_card');
@@ -1157,7 +1157,7 @@ function init({
     }
   });
 
-  function applyInputSnapshot(snap) {
+  function applyInputSnapshot(snap, { suppressSlashMenu = false } = {}) {
     if (!snap) return;
     chatInput.value = snap.value;
     if (typeof chatInput.setSelectionRange === 'function') {
@@ -1165,7 +1165,11 @@ function init({
       const end = Math.min(snap.selectionEnd ?? start, snap.value.length);
       chatInput.setSelectionRange(start, end);
     }
-    updateSlashSkillMenu();
+    if (suppressSlashMenu) {
+      closeSlashSkillMenu();
+    } else {
+      updateSlashSkillMenu();
+    }
     if (bubbleKind === 'chat') {
       scheduleChatAutoHide();
     }
@@ -1318,7 +1322,7 @@ function init({
       return;
     }
 
-    // 上鍵：在第一行時帶入同上下文前幾次送出的對話
+    // 上鍵：在第一行時帶入同上下文前幾次送出的對話（瀏覽歷史時不自動綁入技能選單）
     if (e.key === 'ArrowUp' && !isMod && !e.altKey && !e.shiftKey) {
       const caret = typeof chatInput.selectionStart === 'number' ? chatInput.selectionStart : 0;
       const isOnFirstLine = !chatInput.value.slice(0, caret).includes('\n');
@@ -1326,13 +1330,13 @@ function init({
         const snap = inputHistory.navigateUp(chatInput.value);
         if (snap) {
           e.preventDefault();
-          applyInputSnapshot(snap);
+          applyInputSnapshot(snap, { suppressSlashMenu: true });
         }
         return;
       }
     }
 
-    // 下鍵：瀏覽歷史時在最後一行切回較新對話或原本草稿
+    // 下鍵：瀏覽歷史時在最後一行切回較新對話或原本草稿（瀏覽歷史時不自動綁入技能選單）
     if (e.key === 'ArrowDown' && !isMod && !e.altKey && !e.shiftKey && inputHistory.isBrowsing()) {
       const caretEnd = typeof chatInput.selectionEnd === 'number' ? chatInput.selectionEnd : chatInput.value.length;
       const isOnLastLine = !chatInput.value.slice(caretEnd).includes('\n');
@@ -1340,7 +1344,7 @@ function init({
         const snap = inputHistory.navigateDown();
         if (snap) {
           e.preventDefault();
-          applyInputSnapshot(snap);
+          applyInputSnapshot(snap, { suppressSlashMenu: true });
         }
         return;
       }
@@ -1489,21 +1493,10 @@ function init({
         let argStr = parts.slice(1).join(' ').trim();
         
         let reply = '';
+        let replyIsMarkdown = false;
         if (cmd === '/help') {
-          reply = 'Wiki Wiki 指令模式喵！<br>' +
-                  '<b>/help</b> : 顯示這個說明<br>' +
-                  '<b>/pro [問題]</b> : 委由本機高階 CLI 代理（Codex / Antigravity）深度回答 ✦<br>' +
-                  '<b>/cd [clear]</b> : 快速切換（或清除）深度思考的工作目錄 📁<br>' +
-                  '<b>/laser</b> : 開啟/關閉雷射筆追逐遊戲 🔴<br>' +
-                  '<b>/md5 [字串]</b> : 轉成 md5 32碼（未帶字串則自動取剪貼簿並複製）<br>' +
-                  '<b>/base64 [encode/decode] [字串]</b> : base64 轉換<br>' +
-                  '<b>/uuid</b> : 產生隨機 UUID<br>' +
-                  '<b>/calc [算式]</b> : 幫你算數學 (例如 1+1)<br>' +
-                  '<b>/pomodoro [分鐘]</b> : 啟動番茄鐘迷你倒數膠囊 (預設25分) 🍅<br>' +
-                  '<b>/stopwatch</b>（或 <b>/sw</b>）: 啟動桌面迷你碼表 ⏱️<br>' +
-                  '<b>/water [ml]</b> : 開啟喝水紀錄卡或直接記錄喝水量 💧<br>' +
-                  '<b>/todo [事項]</b> : 新增待辦事項<br>' +
-                  '<b>/clear</b> : 清除歷史對話紀錄';
+          reply = buildHelpMarkdown();
+          replyIsMarkdown = true;
         } else if (cmd === '/laser') {
           try { laser.toggleLaserGame(); } catch (e) { require('fs').writeFileSync('error.log', e.stack); }
           isAIThinking = false;
@@ -1660,10 +1653,23 @@ function init({
           reply = '這是什麼奇怪的指令呀？Wiki Wiki 聽不懂 (歪頭)<br>試試看 /help 吧！';
         }
         
-        lastRealReply = reply;
-        lastRealReplyRaw = reply.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
-        chatContent.innerHTML = `${namePrefix}${reply}`;
-        saveChatHistory('kiwi', reply, { sessionId: turnSessionId, category: 'command' });
+        if (replyIsMarkdown) {
+          lastRealReplyRaw = reply;
+          lastRealReply = renderMarkdown(reply);
+          chatContent.innerHTML = lastRealReply;
+        } else {
+          lastRealReply = reply;
+          lastRealReplyRaw = reply.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
+          chatContent.innerHTML = `${namePrefix}${reply}`;
+        }
+        pushSessionTurn({
+          role: 'kiwi',
+          text: lastRealReplyRaw,
+          timestamp: Date.now(),
+          category: 'command'
+        });
+        saveChatHistory('kiwi', lastRealReplyRaw, { sessionId: turnSessionId, category: 'command' });
+        pushModeStateToInspector();
         
         chatInput.style.display = 'block';
         if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';

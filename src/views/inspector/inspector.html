@@ -53,10 +53,11 @@
     </div>
   </div>
 
-  <!-- 仿 Gemini 底部飄浮式對話輸入框（無送出鈕，Enter 送出，右下角切換目錄與對話 AI） -->
+  <!-- 仿 Gemini 底部飄浮式對話輸入框（無送出鈕，Enter 送出，支援 / 技能選單與 ↑/↓ 輸入歷史） -->
   <div class="inspector-composer-dock" id="inspector-composer">
+    <div id="inspector-slash-popover" class="inspector-slash-popover" style="display: none;" role="listbox" aria-label="技能選單"></div>
     <div class="inspector-floating-card">
-      <textarea id="inspector-input" class="inspector-input" rows="1" placeholder="問問 Wiki Wiki...（Enter 送出，Shift+Enter 換行）"></textarea>
+      <textarea id="inspector-input" class="inspector-input" rows="1" placeholder="問問 Wiki Wiki...（輸入 / 喚出技能，↑↓ 歷史，Enter 送出）"></textarea>
       <div class="inspector-composer-footer">
         <div class="inspector-ai-wrap" id="inspector-workdir-wrap" style="display: none;">
           <button type="button" id="inspector-workdir-btn" class="inspector-workdir-btn" title="點擊切換深度思考工作目錄"><span data-ui-icon="folder" data-ui-size="12"></span><span>暫存</span></button>

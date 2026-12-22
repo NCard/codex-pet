@@ -201,8 +201,28 @@ function filterSlashSkills(inputValue) {
   return [...prefixMatches, ...fuzzyMatches];
 }
 
+function buildHelpMarkdown() {
+  const rows = SLASH_SKILLS.map((s) => `| \`${s.usage}\` | **${s.name}** | ${s.desc} |`).join('\n');
+  return [
+    '### Wiki Wiki 技能與操作指南',
+    '',
+    '| 技能指令 | 名稱 | 說明 |',
+    '|---|---|---|',
+    rows,
+    '',
+    '### 常用快捷操作',
+    '- **輸入 `/`**：喚出技能選單（`↓` 進入清單、`Tab` / `Enter` 帶入、`Esc` 關閉）',
+    '- **`↑` / `↓` 方向鍵**：快速帶回同上下文的歷史輸入（`Ctrl+Z` / `Ctrl+Y` 復原與重做）',
+    '- **`Shift + Enter`**：對話框換行；**`Esc`**：收起對話氣泡',
+    '- **`Alt + T`**：一鍵開關待辦事項視窗',
+    '- **右下角切換列**：免進設定即時切換一般模式／Codex／Antigravity 與工作目錄',
+    '- **直接揉頭**：將滑鼠移到 Wiki Wiki 頭上來回輕揉即可摸摸互動'
+  ].join('\n');
+}
+
 module.exports = {
   SLASH_SKILLS,
   shouldShowSkillMenu,
-  filterSlashSkills
+  filterSlashSkills,
+  buildHelpMarkdown
 };
