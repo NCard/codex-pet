@@ -816,11 +816,19 @@ function applyInspectorInputSnapshot(snap, { suppressSlashMenu = false } = {}) {
   }
 }
 
+const INSPECTOR_INPUT_MIN_HEIGHT = 28;
+const INSPECTOR_INPUT_MAX_HEIGHT = 180;
+
 function autoResizeInspectorInput() {
   if (!inspectorInput) return;
   inspectorInput.style.height = 'auto';
-  inspectorInput.style.height = `${Math.min(120, Math.max(26, inspectorInput.scrollHeight))}px`;
+  const scrollH = inspectorInput.scrollHeight;
+  const nextH = Math.min(INSPECTOR_INPUT_MAX_HEIGHT, Math.max(INSPECTOR_INPUT_MIN_HEIGHT, scrollH));
+  inspectorInput.style.height = `${nextH}px`;
+  inspectorInput.style.overflowY = scrollH > INSPECTOR_INPUT_MAX_HEIGHT ? 'auto' : 'hidden';
 }
+
+autoResizeInspectorInput();
 
 function submitInspectorMessage() {
   if (!inspectorInput) return;

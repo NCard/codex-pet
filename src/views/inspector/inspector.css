@@ -1166,13 +1166,15 @@ strong {
 }
 
 .inspector-floating-card .inspector-input {
+  flex: 0 0 auto;
   width: 100%;
   box-sizing: border-box;
   border: none !important;
   background: transparent !important;
   padding: 2px 86px 2px 4px;
   min-height: 28px;
-  max-height: 120px;
+  max-height: 180px;
+  overflow-y: hidden;
   resize: none;
   font-size: 13.5px;
   line-height: 1.5;
