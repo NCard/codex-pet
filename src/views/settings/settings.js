@@ -214,7 +214,9 @@ function getActiveProviderId() {
 function getEffectiveModelId() {
   const customVal = els.customModel ? els.customModel.value.trim() : '';
   if (customVal) return customVal;
-  return els.aiModel ? els.aiModel.value : 'gemini-3.5-flash-lite';
+  const selectVal = els.aiModel ? els.aiModel.value : '';
+  if (selectVal) return selectVal;
+  return (committedSettings && committedSettings.aiModel) || defaultSettings.aiModel || 'gemini-3.5-flash-lite';
 }
 
 function getTestResultRecord(providerId, modelId) {
@@ -394,6 +396,7 @@ function initUI() {
     ? { ...s.highTierBinaryPaths }
     : {};
   workingHighTierConfigs = buildInitialHighTierConfigs(s, initHighTierAgent);
+  committedHighTierConfigs = cloneSettingsObject(workingHighTierConfigs);
   loadHighTierInputsForAgent(initHighTierAgent);
   workingRecentWorkdirs = Array.isArray(s.highTierRecentWorkdirs)
     ? [...new Set(s.highTierRecentWorkdirs.map((d) => String(d || '').trim()).filter(Boolean))].slice(0, 5)
@@ -1391,6 +1394,7 @@ let cachedCliDetection = null;
 let workingRecentWorkdirs = [];
 let workingBinaryPaths = {};
 let workingHighTierConfigs = {};
+let committedHighTierConfigs = {};
 let activeHighTierAgentId = 'codex';
 
 const HIGH_TIER_MODEL_SUGGESTIONS = {
@@ -1438,10 +1442,13 @@ function buildInitialHighTierConfigs(settingsObj = {}, activeAgent = 'codex') {
   for (const agentId of ['codex', 'antigravity']) {
     const saved = rawMap[agentId];
     if (saved && typeof saved === 'object') {
+      const fallbackModel = saved.model !== undefined
+        ? saved.model
+        : sanitizeModelForHighTierAgent(agentId, settingsObj.highTierModel || '');
       result[agentId] = {
-        model: sanitizeModelForHighTierAgent(agentId, saved.model),
-        effort: saved.effort || defaultSettings.highTierEffort,
-        sandbox: saved.sandbox || defaultSettings.highTierSandbox,
+        model: sanitizeModelForHighTierAgent(agentId, fallbackModel),
+        effort: saved.effort || (agentId === activeAgent ? settingsObj.highTierEffort : '') || defaultSettings.highTierEffort,
+        sandbox: saved.sandbox || (agentId === activeAgent ? settingsObj.highTierSandbox : '') || defaultSettings.highTierSandbox,
         workdir: typeof saved.workdir === 'string' ? saved.workdir.trim() : '',
         binaryPath: (typeof saved.binaryPath === 'string' && saved.binaryPath.trim())
           ? saved.binaryPath.trim()
@@ -1736,7 +1743,7 @@ function checkDirty() {
     current.thinkingLevel !== (s.thinkingLevel ?? defaultSettings.thinkingLevel) ||
     current.enableHighTierAgent !== (s.enableHighTierAgent ?? defaultSettings.enableHighTierAgent) ||
     JSON.stringify(current.highTierRecentWorkdirs) !== JSON.stringify(Array.isArray(s.highTierRecentWorkdirs) ? s.highTierRecentWorkdirs : defaultSettings.highTierRecentWorkdirs) ||
-    JSON.stringify(current.highTierAgentConfigs) !== JSON.stringify(buildInitialHighTierConfigs(s, s.highTierAgent || defaultSettings.highTierAgent)) ||
+    JSON.stringify(current.highTierAgentConfigs) !== JSON.stringify(committedHighTierConfigs) ||
     current.aiScenario !== (s.aiScenario ?? defaultSettings.aiScenario) ||
     current.aiCustomScenario !== (s.aiCustomScenario ?? defaultSettings.aiCustomScenario) ||
     current.aiPersonality !== (s.aiPersonality ?? defaultSettings.aiPersonality) ||
@@ -1883,6 +1890,7 @@ function saveSettings() {
 
   petState = latestDiskState;
   committedSettings = cloneSettingsObject(nextSettings);
+  committedHighTierConfigs = cloneSettingsObject(workingHighTierConfigs);
   draftSettings = cloneSettingsObject(committedSettings);
   petState.settings = draftSettings;
   ipcRenderer.send('settings-changed', committedSettings);
@@ -2505,7 +2513,6 @@ els.highTierAgent?.addEventListener('change', () => {
   renderHighTierDetectBadge();
   if (els.highTierTestStatus) els.highTierTestStatus.style.display = 'none';
   checkDirty();
-  previewBroadcast();
 });
 
 els.highTierBinaryPath?.addEventListener('input', () => {

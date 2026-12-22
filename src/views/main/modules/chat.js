@@ -892,21 +892,12 @@ function init({
   });
 
   const chatExpandBtn = document.getElementById('chat-expand-btn');
-  const chatHistoryBtn = document.getElementById('chat-history-btn');
 
   // 統一綁定對話泡泡內的程式碼「📋 複製」按鈕與 Markdown 安全外部連結
   if (chatContent) {
     bindMarkdownInteractions(chatContent, {
       clipboard: electronClipboard,
       shell: electronShell
-    });
-  }
-
-  if (chatHistoryBtn) {
-    chatHistoryBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      ipcRenderer.send('open-history');
     });
   }
 
