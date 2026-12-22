@@ -1169,3 +1169,40 @@ input[type="range"] {
   color: #94a3b8;
   margin-top: 2px;
 }
+
+/* 每個設定區塊標題支援點擊收合／展開 */
+.section.is-collapsible > .section-collapse-header {
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 8px;
+  transition: background 0.15s ease;
+}
+
+.section.is-collapsible > .section-collapse-header:hover {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.section-collapse-arrow {
+  font-size: 12px;
+  color: #64748b;
+  transition: transform 0.18s ease;
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 0 2px;
+}
+
+.section.is-collapsed > .section-collapse-header {
+  margin-bottom: 0 !important;
+}
+
+.section.is-collapsed .section-collapse-arrow {
+  transform: rotate(-90deg);
+}
+
+.section.is-collapsed > :not(.section-collapse-header) {
+  display: none !important;
+}

@@ -400,6 +400,14 @@ function init({
   }
 
   const chatModePopover = document.getElementById('chat-mode-popover');
+  const chatTopHistoryBtn = document.getElementById('chat-top-history-btn');
+  if (chatTopHistoryBtn) {
+    chatTopHistoryBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      ipcRenderer.send('open-history');
+    });
+  }
   const HIGH_TIER_AGENTS = [
     { id: 'codex', label: 'Codex', desc: 'OpenAI Codex CLI' },
     { id: 'antigravity', label: 'Antigravity', desc: 'Google Antigravity CLI' }
@@ -515,8 +523,11 @@ function init({
   }
 
   function syncChatModeBar() {
-    if (!chatModeBar || !chatProToggle) return;
     const inputOpen = chatInput && chatInput.style.display !== 'none';
+    if (chatTopHistoryBtn) {
+      chatTopHistoryBtn.style.display = inputOpen ? 'inline-flex' : 'none';
+    }
+    if (!chatModeBar || !chatProToggle) return;
     const enabled = isHighTierEnabled();
     if (!enabled) {
       useHighTierMode = false;

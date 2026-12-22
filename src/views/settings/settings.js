@@ -1735,13 +1735,7 @@ function checkDirty() {
     current.aiModel !== (s.aiModel ?? defaultSettings.aiModel) ||
     current.thinkingLevel !== (s.thinkingLevel ?? defaultSettings.thinkingLevel) ||
     current.enableHighTierAgent !== (s.enableHighTierAgent ?? defaultSettings.enableHighTierAgent) ||
-    current.highTierAgent !== (s.highTierAgent ?? defaultSettings.highTierAgent) ||
-    current.highTierEffort !== (s.highTierEffort ?? defaultSettings.highTierEffort) ||
-    current.highTierModel !== (s.highTierModel ?? defaultSettings.highTierModel) ||
-    current.highTierSandbox !== (s.highTierSandbox ?? defaultSettings.highTierSandbox) ||
-    current.highTierWorkdir !== (s.highTierWorkdir ?? defaultSettings.highTierWorkdir) ||
     JSON.stringify(current.highTierRecentWorkdirs) !== JSON.stringify(Array.isArray(s.highTierRecentWorkdirs) ? s.highTierRecentWorkdirs : defaultSettings.highTierRecentWorkdirs) ||
-    JSON.stringify(current.highTierBinaryPaths) !== JSON.stringify((s.highTierBinaryPaths && typeof s.highTierBinaryPaths === 'object') ? s.highTierBinaryPaths : defaultSettings.highTierBinaryPaths) ||
     JSON.stringify(current.highTierAgentConfigs) !== JSON.stringify(buildInitialHighTierConfigs(s, s.highTierAgent || defaultSettings.highTierAgent)) ||
     current.aiScenario !== (s.aiScenario ?? defaultSettings.aiScenario) ||
     current.aiCustomScenario !== (s.aiCustomScenario ?? defaultSettings.aiCustomScenario) ||
@@ -1784,7 +1778,8 @@ function getFormValues() {
   snapshotCurrentProviderInputs(providerId);
   const currentHighTierAgent = els.highTierAgent ? els.highTierAgent.value : activeHighTierAgentId;
   snapshotCurrentHighTierInputs(currentHighTierAgent);
-  const activeAgentCfg = workingHighTierConfigs[currentHighTierAgent] || createEmptyHighTierAgentConfig(currentHighTierAgent);
+  const persistedHighTierAgent = (committedSettings && committedSettings.highTierAgent) || currentHighTierAgent || defaultSettings.highTierAgent;
+  const activeAgentCfg = workingHighTierConfigs[persistedHighTierAgent] || createEmptyHighTierAgentConfig(persistedHighTierAgent);
   return {
     theme: els.theme ? resolveThemeId(els.theme.value) : defaultSettings.theme,
     petScale: els.petScale ? parseInt(els.petScale.value, 10) : defaultSettings.petScale,
@@ -1818,7 +1813,7 @@ function getFormValues() {
     providerConfigs: JSON.parse(JSON.stringify(workingProviderConfigs)),
     thinkingLevel: els.thinkingLevel ? els.thinkingLevel.value : 'medium',
     enableHighTierAgent: els.enableHighTierAgent ? Boolean(els.enableHighTierAgent.checked) : defaultSettings.enableHighTierAgent,
-    highTierAgent: currentHighTierAgent || defaultSettings.highTierAgent,
+    highTierAgent: persistedHighTierAgent,
     highTierEffort: activeAgentCfg.effort || defaultSettings.highTierEffort,
     highTierModel: activeAgentCfg.model || '',
     highTierSandbox: activeAgentCfg.sandbox || defaultSettings.highTierSandbox,
@@ -2933,10 +2928,53 @@ ipcRenderer.on('settings-focus-section', (_e, sectionId) => {
     document.querySelector('.tab-btn[data-tab="tab-general"]')?.click();
     document.querySelector('.sub-tab-btn[data-subtab="subtab-model"]')?.click();
     setTimeout(() => {
-      document.getElementById('section-agent-hub')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const targetSec = document.getElementById('section-agent-hub');
+      if (targetSec) {
+        targetSec.classList.remove('is-collapsed');
+        targetSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }, 80);
   }
 });
 
+// 每個設定區塊標題支援點擊收合／展開（搜尋時自動展開命中區塊）
+function initCollapsibleSections() {
+  const sections = document.querySelectorAll('.section');
+  sections.forEach((section) => {
+    if (section.dataset.collapsibleInit === '1') return;
+    const directTitle = Array.from(section.children).find((el) => el.classList && el.classList.contains('section-title'));
+    const headerRow = directTitle || (section.firstElementChild && section.firstElementChild.querySelector('.section-title') ? section.firstElementChild : null);
+    if (!headerRow) return;
+
+    section.dataset.collapsibleInit = '1';
+    section.classList.add('is-collapsible');
+    headerRow.classList.add('section-collapse-header');
+    headerRow.title = '點擊收合或展開此設定區塊';
+
+    const arrow = document.createElement('span');
+    arrow.className = 'section-collapse-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '▾';
+    headerRow.appendChild(arrow);
+
+    headerRow.addEventListener('click', (e) => {
+      if (e.target && e.target.closest('button, input, select, textarea, a, label')) return;
+      section.classList.toggle('is-collapsed');
+    });
+  });
+
+  const searchInputEl = document.getElementById('settings-search-input');
+  if (searchInputEl) {
+    searchInputEl.addEventListener('input', () => {
+      if (searchInputEl.value.trim()) {
+        document.querySelectorAll('.section.is-collapsed').forEach((sec) => {
+          sec.classList.remove('is-collapsed');
+        });
+      }
+    });
+  }
+}
+
+initCollapsibleSections();
 initUI();
 loadAgentHubInfo();

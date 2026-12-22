@@ -561,6 +561,8 @@ const INTERACTIVE_MOUSE_SELECTOR = [
   '#chat-attachments-bar',
   '.chat-attachment-remove',
   '#chat-mode-bar',
+  '#chat-top-history-btn',
+  '.chat-top-history-btn',
   '#chat-mode-wrap',
   '#chat-pro-toggle',
   '.chat-pro-toggle',
