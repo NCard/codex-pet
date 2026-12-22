@@ -2982,6 +2982,29 @@ function initCollapsibleSections() {
           if (sib !== section) sib.classList.add('is-collapsed');
         });
         section.classList.remove('is-collapsed');
+
+        // 展開後微調滾輪位置：避免上方區塊收合造成跳動過頭，或展開內容被下方懸浮列遮住
+        window.requestAnimationFrame(() => {
+          const rect = section.getBoundingClientRect();
+          const topMargin = 12;
+          const bottomSafe = window.innerHeight - 78; // 預留底部懸浮操作列高度
+          let targetTop = null;
+
+          if (rect.top < topMargin) {
+            targetTop = Math.max(0, window.scrollY + rect.top - topMargin);
+          } else if (rect.bottom > bottomSafe) {
+            const neededDown = rect.bottom - bottomSafe;
+            const maxDown = Math.max(0, rect.top - topMargin);
+            const delta = Math.min(neededDown, maxDown);
+            if (delta > 2) {
+              targetTop = Math.max(0, window.scrollY + delta);
+            }
+          }
+
+          if (targetTop !== null && typeof window.scrollTo === 'function') {
+            window.scrollTo({ top: targetTop, behavior: 'smooth' });
+          }
+        });
       } else {
         section.classList.add('is-collapsed');
       }

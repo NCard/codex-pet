@@ -1171,6 +1171,10 @@ input[type="range"] {
 }
 
 /* 每個設定區塊標題支援點擊收合／展開（填滿整張卡片外框） */
+.section.is-collapsible {
+  scroll-margin-top: 12px;
+}
+
 .section.is-collapsible > .section-collapse-header {
   cursor: pointer;
   user-select: none;
