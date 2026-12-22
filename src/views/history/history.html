@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <title>Wiki Wiki 歷史對話紀錄</title>
   <link rel="stylesheet" href="../common/theme.css">
+  <link rel="stylesheet" href="../common/markdown.css">
   <script src="../common/theme_loader.js"></script>
   <link rel="stylesheet" href="history.css">
 </head>
@@ -98,10 +99,19 @@
           <span id="thread-title" class="thread-title">對話內容</span>
           <span id="thread-meta" class="thread-meta"></span>
         </div>
-        <button type="button" id="btn-copy-thread" class="copy-thread-btn" title="複製目前檢視的整段對話">
-          <span data-ui-icon="copy" data-ui-size="13"></span>
-          <span>複製對話</span>
-        </button>
+        <div class="thread-header-actions" style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+          <button type="button" id="btn-resume-thread" class="copy-thread-btn" title="將此段話題載入主對話框繼續聊聊">
+            <span data-ui-icon="chat" data-ui-size="13"></span>
+            <span>接續對話</span>
+          </button>
+          <button type="button" id="btn-export-md" class="copy-thread-btn" title="將目前檢視的對話匯出為 Markdown (.md) 檔">
+            <span>📥 匯出 .md</span>
+          </button>
+          <button type="button" id="btn-copy-thread" class="copy-thread-btn" title="複製目前檢視的整段對話">
+            <span data-ui-icon="copy" data-ui-size="13"></span>
+            <span>複製對話</span>
+          </button>
+        </div>
       </div>
 
       <!-- 滾動浮動日期標籤 -->

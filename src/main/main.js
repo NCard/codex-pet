@@ -1002,6 +1002,53 @@ app.whenReady().then(() => {
     }
   });
 
+  // 檢閱板底部直接追問與開啟新話題轉送至主視窗
+  ipcMain.on('inspector-send-message', (_event, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('inspector-send-message', payload);
+    }
+  });
+
+  ipcMain.on('inspector-new-topic', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('inspector-new-topic');
+    }
+  });
+
+  // 歷史視窗點擊「接續此對話」：載入該話題上下文回主對話框並聚焦
+  ipcMain.on('history-resume-session', (_event, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.webContents.send('history-resume-session', payload);
+    }
+  });
+
+  // 歷史視窗匯出單段話題為 Markdown (.md) 檔
+  ipcMain.handle('history-export-markdown', async (event, { suggestedName, content } = {}) => {
+    const parentWin = BrowserWindow.fromWebContents(event.sender);
+    const safeName = String(suggestedName || 'wiki-wiki-chat.md')
+      .replace(/[<>:"/\\|?*]+/g, '_')
+      .slice(0, 80);
+    const res = await dialog.showSaveDialog(parentWin || undefined, {
+      title: '匯出對話紀錄為 Markdown',
+      defaultPath: safeName.endsWith('.md') ? safeName : `${safeName}.md`,
+      filters: [
+        { name: 'Markdown 文件 (*.md)', extensions: ['md'] },
+        { name: '所有檔案 (*.*)', extensions: ['*'] }
+      ]
+    });
+    if (res.canceled || !res.filePath) {
+      return { ok: false, canceled: true };
+    }
+    try {
+      fs.writeFileSync(res.filePath, String(content || ''), 'utf8');
+      return { ok: true, filePath: res.filePath };
+    } catch (err) {
+      return { ok: false, error: err.message || String(err) };
+    }
+  });
+
   ipcMain.on('open-alarm', () => {
     if (alarmWin) {
       alarmWin.focus();

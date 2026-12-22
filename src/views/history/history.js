@@ -1,11 +1,13 @@
 require('../../utils/logger');
-const { clipboard } = require('electron');
+const { clipboard, shell, ipcRenderer } = require('electron');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const historyContainer = document.getElementById('history-container');
 const { historyPath } = require('../../utils/paths');
 const cryptoUtils = require('../../utils/crypto_utils');
 const { resolveChatImagePath } = require('../../utils/chat_image_store');
+const { renderMarkdown } = require('../../utils/markdown');
+const { bindMarkdownInteractions } = require('../common/markdown_interactions');
 const {
   groupHistorySessions,
   filterSessions,
@@ -40,7 +42,13 @@ const threadBadge = document.getElementById('thread-badge');
 const threadTitle = document.getElementById('thread-title');
 const threadMeta = document.getElementById('thread-meta');
 const btnCopyThread = document.getElementById('btn-copy-thread');
+const btnResumeThread = document.getElementById('btn-resume-thread');
+const btnExportMd = document.getElementById('btn-export-md');
 const catTabBtns = Array.from(document.querySelectorAll('#category-tabs .cat-pill'));
+
+if (historyContainer) {
+  bindMarkdownInteractions(historyContainer, { clipboard, shell });
+}
 
 let allHistory = [];
 let allSessions = [];
@@ -123,21 +131,11 @@ function updateCategoryCounts() {
 function formatMessageContent(rawText, keyword) {
   if (!rawText) return '';
 
-  let formatted = String(rawText)
+  const cleaned = String(rawText)
     .replace(/^\[高階模型:[^\]]+\]\s*/i, '')
     .replace(/<br\s*\/?>/gi, '\n');
 
-  formatted = formatted
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-
-  formatted = formatted.replace(/```([\s\S]*?)```/g, (_match, code) => {
-    return `<pre><code>${code.trim()}</code></pre>`;
-  });
-  formatted = formatted.replace(/`([^`]+)`/g, '<code>$1</code>');
-  formatted = formatted.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  formatted = formatted.replace(/\n/g, '<br/>');
+  let formatted = renderMarkdown(cleaned);
 
   if (keyword && keyword.trim()) {
     const escapedKw = keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -500,6 +498,51 @@ if (btnAllTimeline) {
     viewMode = viewMode === 'timeline' ? 'session' : 'timeline';
     renderHistory();
     if (historyContainer) historyContainer.scrollTop = historyContainer.scrollHeight;
+  });
+}
+
+if (btnResumeThread) {
+  btnResumeThread.addEventListener('click', () => {
+    if (!currentVisibleMessages || currentVisibleMessages.length === 0) return;
+    const payloadMessages = currentVisibleMessages.map((m) => ({
+      role: m.role === 'user' ? 'user' : 'kiwi',
+      text: String(m.message || '').replace(/^\[高階模型:[^\]]+\]\s*/i, '').replace(/<br\s*\/?>/gi, '\n'),
+      timestamp: m.timestamp || '',
+      category: m.resolvedCategory || m.category || 'ai',
+      model: m.model || '',
+      agentName: m.agentName || '',
+      images: Array.isArray(m.images) ? m.images : []
+    }));
+    ipcRenderer.send('history-resume-session', {
+      sessionId: selectedSessionId || '',
+      messages: payloadMessages
+    });
+    const origHtml = btnResumeThread.innerHTML;
+    btnResumeThread.innerHTML = `${getUiIconSvg('check', { size: 13 })}<span>已載入</span>`;
+    setTimeout(() => { btnResumeThread.innerHTML = origHtml; }, 1400);
+  });
+}
+
+if (btnExportMd) {
+  btnExportMd.addEventListener('click', async () => {
+    if (!currentVisibleMessages || currentVisibleMessages.length === 0) return;
+    const title = (threadTitle && threadTitle.textContent) ? threadTitle.textContent.trim() : 'Wiki Wiki 對話紀錄';
+    const mdLines = [`# ${title}`, ''];
+    currentVisibleMessages.forEach((m) => {
+      const speaker = m.role === 'kiwi' ? '🐦 Wiki Wiki' : '👤 你';
+      const timeTag = m.timestamp ? ` (${m.timestamp})` : '';
+      const body = String(m.message || '').replace(/^\[高階模型:[^\]]+\]\s*/i, '').replace(/<br\s*\/?>/gi, '\n').trim();
+      mdLines.push(`### ${speaker}${timeTag}`, '', body, '');
+    });
+    const res = await ipcRenderer.invoke('history-export-markdown', {
+      suggestedName: `${title}.md`,
+      content: mdLines.join('\n')
+    });
+    if (res && res.ok) {
+      const origHtml = btnExportMd.innerHTML;
+      btnExportMd.innerHTML = '<span>✅ 已匯出</span>';
+      setTimeout(() => { btnExportMd.innerHTML = origHtml; }, 1600);
+    }
   });
 }
 

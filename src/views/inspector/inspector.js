@@ -1,7 +1,8 @@
-const { ipcRenderer, clipboard } = require('electron');
+const { ipcRenderer, clipboard, shell } = require('electron');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { renderMarkdown } = require('../../utils/markdown');
+const { bindMarkdownInteractions } = require('../common/markdown_interactions');
 const { resolveChatImagePath } = require('../../utils/chat_image_store');
 const { hydrateUiIcons, getUiIconSvg } = require('../../utils/ui_icons');
 const { renderApprovalCardHtml } = require('../../utils/approval_card');
@@ -16,6 +17,10 @@ const metaTimeEl = document.getElementById('meta-time');
 const metaCharsEl = document.getElementById('meta-chars');
 const copyAllBtn = document.getElementById('btn-copy-all');
 const copyLatestBtn = document.getElementById('btn-copy-latest');
+const openHistoryBtn = document.getElementById('btn-open-history');
+const newTopicBtn = document.getElementById('btn-new-topic');
+const inspectorInput = document.getElementById('inspector-input');
+const inspectorSendBtn = document.getElementById('btn-inspector-send');
 const bodyEl = document.querySelector('.inspector-body');
 
 const reasoningContainer = document.getElementById('inspector-reasoning');
@@ -457,20 +462,10 @@ if (contentEl) {
       openLightbox(thumb.getAttribute('data-full-src') || thumb.src);
       return;
     }
-    const btn = e.target.closest('.md-code-copy-btn');
-    if (!btn) return;
-    const rawCode = decodeURIComponent(btn.getAttribute('data-code') || '');
-    if (rawCode) {
-      clipboard.writeText(rawCode);
-      const originalText = btn.innerText;
-      btn.innerText = '✅ 已複製！';
-      btn.style.color = '#86efac';
-      setTimeout(() => {
-        btn.innerText = originalText;
-        btn.style.color = '#e2e8f0';
-      }, 1500);
-    }
   });
+
+  // 統一綁定程式碼區塊 📋 複製按鈕與 Markdown 安全外部連結
+  bindMarkdownInteractions(contentEl, { clipboard, shell });
 
   contentEl.addEventListener('keydown', (e) => {
     const input = e.target.closest('.agent-approval-other-input');
@@ -483,3 +478,44 @@ if (contentEl) {
   });
 }
 
+
+if (openHistoryBtn) {
+  openHistoryBtn.addEventListener('click', () => {
+    ipcRenderer.send('open-history');
+  });
+}
+
+if (newTopicBtn) {
+  newTopicBtn.addEventListener('click', () => {
+    ipcRenderer.send('inspector-new-topic');
+    currentRawText = '';
+    currentThreadCopyText = '';
+    if (contentEl) {
+      contentEl.innerHTML = '<div style="padding: 28px 16px; text-align: center; color: #64748b;">✨ 已開啟新話題，直接在下方輸入框開始聊聊吧！</div>';
+    }
+    if (reasoningContainer) reasoningContainer.style.display = 'none';
+    if (metaCharsEl) metaCharsEl.textContent = '0 字元';
+    if (inspectorInput) inspectorInput.focus();
+  });
+}
+
+function submitInspectorMessage() {
+  if (!inspectorInput) return;
+  const text = inspectorInput.value.trim();
+  if (!text) return;
+  inspectorInput.value = '';
+  ipcRenderer.send('inspector-send-message', { text });
+}
+
+if (inspectorSendBtn) {
+  inspectorSendBtn.addEventListener('click', submitInspectorMessage);
+}
+
+if (inspectorInput) {
+  inspectorInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      submitInspectorMessage();
+    }
+  });
+}

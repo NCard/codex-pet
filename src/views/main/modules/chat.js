@@ -1,5 +1,15 @@
 
 const { renderMarkdown, escapeHtml } = require('../../../utils/markdown');
+const { bindMarkdownInteractions, writeTextToClipboard } = require('../../common/markdown_interactions');
+let electronClipboard = null;
+let electronShell = null;
+try {
+  const electronMod = require('electron');
+  electronClipboard = electronMod && electronMod.clipboard ? electronMod.clipboard : null;
+  electronShell = electronMod && electronMod.shell ? electronMod.shell : null;
+} catch (_) {
+  // 測試環境略過 electron 模組
+}
 const { recordUsage, getUsageSummary } = require('../../../utils/usage_tracker');
 const { getDialogue } = require('../../../utils/dialogues');
 const { buildScenarioPrompt } = require('../../../utils/scenarios');
@@ -742,6 +752,44 @@ function init({
   });
 
   const chatExpandBtn = document.getElementById('chat-expand-btn');
+  const chatHistoryBtn = document.getElementById('chat-history-btn');
+  const chatCopyBtn = document.getElementById('chat-copy-btn');
+
+  // 統一綁定對話泡泡內的程式碼「📋 複製」按鈕與 Markdown 安全外部連結
+  if (chatContent) {
+    bindMarkdownInteractions(chatContent, {
+      clipboard: electronClipboard,
+      shell: electronShell
+    });
+  }
+
+  if (chatHistoryBtn) {
+    chatHistoryBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      ipcRenderer.send('open-history');
+    });
+  }
+
+  if (chatCopyBtn) {
+    chatCopyBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const textToCopy = (lastRealReplyRaw || (chatContent ? chatContent.innerText : '') || '').trim();
+      if (!textToCopy) return;
+      if (writeTextToClipboard(textToCopy, electronClipboard)) {
+        const origHtml = chatCopyBtn.dataset.origHtml || chatCopyBtn.innerHTML;
+        chatCopyBtn.dataset.origHtml = origHtml;
+        chatCopyBtn.innerHTML = `${getUiIconSvg('check', { size: 13 })}已複製`;
+        if (chatCopyBtn._resetTimer) clearTimeout(chatCopyBtn._resetTimer);
+        chatCopyBtn._resetTimer = setTimeout(() => {
+          chatCopyBtn.innerHTML = origHtml;
+          chatCopyBtn._resetTimer = null;
+        }, 1400);
+      }
+    });
+  }
+
   if (chatExpandBtn) {
     chatExpandBtn.addEventListener('click', () => {
       const textToInspect = lastRealReplyRaw || chatContent.innerText || '';
@@ -2390,6 +2438,90 @@ ${scenarioText}
   if (ipcRenderer && typeof ipcRenderer.on === 'function') {
     ipcRenderer.on('agent-approval-action', (_event, payload) => {
       handleApprovalAction(payload || {});
+    });
+
+    ipcRenderer.on('inspector-send-message', (_event, payload) => {
+      const msg = payload && typeof payload.text === 'string' ? payload.text.trim() : '';
+      if (!msg || isAIThinking || isAlarmActive) return;
+      hideMonologueIfPresent();
+      if (bubbleTimeout) {
+        clearTimeout(bubbleTimeout);
+        bubbleTimeout = null;
+      }
+      sendMessage(msg);
+    });
+
+    const syncInspectorWindow = (content = '') => {
+      if (!ipcRenderer || typeof ipcRenderer.send !== 'function') return;
+      try {
+        ipcRenderer.send('update-inspector-live', {
+          title: 'Wiki Wiki 對話展開檢閱',
+          content: content || lastRealReplyRaw || '',
+          sessionId: currentSessionId,
+          conversationTurns: currentSessionTurns.slice(),
+          reasoningTrajectory: lastReasoningTrajectory,
+          timestamp: Date.now()
+        });
+      } catch (_) {}
+    };
+
+    ipcRenderer.on('inspector-new-topic', () => {
+      if (isAIThinking || isAlarmActive) return;
+      resetActiveSession();
+      const notice = '✨ 已清除上下文並開啟新話題囉！';
+      chatContent.innerHTML = `${namePrefix}${notice}`;
+      chatBubble.style.display = 'block';
+      syncInspectorWindow('');
+    });
+
+    ipcRenderer.on('history-resume-session', (_event, payload) => {
+      if (isAIThinking || isAlarmActive) return;
+      const messages = Array.isArray(payload && payload.messages) ? payload.messages : [];
+      if (messages.length === 0) return;
+      resetActiveSession();
+      currentSessionId = (payload && typeof payload.sessionId === 'string' && payload.sessionId.trim())
+        ? payload.sessionId.trim()
+        : createSessionId('ctx');
+      const recent = messages.slice(-MAX_HISTORY_MESSAGES);
+      recent.forEach((m) => {
+        const cleanText = String(m.text || '').replace(/^\[高階模型:[^\]]+\]\s*/i, '').trim();
+        if (!cleanText) return;
+        const isUser = m.role === 'user';
+        sessionContext.push({
+          role: isUser ? 'user' : 'model',
+          parts: [{ text: cleanText }]
+        });
+        pushSessionTurn({
+          role: isUser ? 'user' : 'kiwi',
+          text: cleanText,
+          timestamp: m.timestamp ? Date.parse(m.timestamp) || Date.now() : Date.now(),
+          category: m.category || 'ai',
+          model: m.model || '',
+          agentName: m.agentName || '',
+          images: Array.isArray(m.images) ? m.images : []
+        });
+      });
+      trimSessionContext(sessionContext);
+      lastInteractionTime = Date.now();
+      bubbleKind = 'chat';
+
+      const lastTurn = currentSessionTurns[currentSessionTurns.length - 1];
+      const previewText = lastTurn ? lastTurn.text : '';
+      lastRealReplyRaw = previewText;
+      lastRealReply = `<div style="font-size: 11px; color: #0284c7; margin-bottom: 4px; font-weight: 600;">📜 已載入歷史上下文（${currentSessionTurns.length} 則），可直接繼續追問</div>`
+        + renderMarkdown(previewText);
+      chatContent.innerHTML = lastRealReply;
+      chatBubble.style.display = 'block';
+      chatInput.style.display = 'block';
+      if (typeof chatEscHint !== 'undefined' && chatEscHint) {
+        chatEscHint.style.display = 'block';
+      }
+      syncChatModeBar();
+      chatInput.disabled = false;
+      chatInput.placeholder = '已載入歷史上下文，繼續聊聊... (Shift+Enter 換行)';
+      chatInput.focus();
+      scheduleChatAutoHide();
+      syncInspectorWindow(previewText);
     });
   }
 

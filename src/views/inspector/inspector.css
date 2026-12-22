@@ -991,3 +991,42 @@ strong {
   flex-direction: column;
   gap: 8px;
 }
+
+/* 檢閱板底部直接追問輸入列 */
+.inspector-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  background: rgba(255, 255, 255, 0.94);
+  border-top: 1px solid rgba(148, 163, 184, 0.28);
+  flex-shrink: 0;
+}
+
+.inspector-input {
+  flex: 1;
+  resize: none;
+  min-height: 40px;
+  max-height: 120px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: #f8fafc;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.inspector-input:focus {
+  border-color: #22c55e;
+  background: #ffffff;
+}
+
+.inspector-send-btn {
+  height: 40px;
+  padding: 0 16px;
+  white-space: nowrap;
+}
