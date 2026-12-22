@@ -59,13 +59,13 @@
       <textarea id="inspector-input" class="inspector-input" rows="1" placeholder="問問 Wiki Wiki...（Enter 送出，Shift+Enter 換行）"></textarea>
       <div class="inspector-composer-footer">
         <button type="button" id="inspector-workdir-btn" class="inspector-workdir-btn" style="display: none;" title="點擊選擇深度思考工作目錄"><span data-ui-icon="folder" data-ui-size="12"></span><span>暫存</span></button>
-        <div class="inspector-ai-pill" id="inspector-ai-pill">
-          <span id="inspector-ai-icon" class="inspector-ai-icon" data-ui-icon="chat" data-ui-size="13"></span>
-          <select id="inspector-ai-select" class="inspector-ai-select" title="即時切換對話 AI（一般模式 / Codex / Antigravity）">
-            <option value="normal">一般模式</option>
-            <option value="pro:codex">深度思考 · Codex</option>
-            <option value="pro:antigravity">深度思考 · Antigravity</option>
-          </select>
+        <div class="inspector-ai-wrap" id="inspector-ai-wrap">
+          <button type="button" id="inspector-ai-btn" class="inspector-ai-pill" title="即時切換對話 AI（一般模式 / Codex / Antigravity）">
+            <span id="inspector-ai-icon" class="inspector-ai-icon" data-ui-icon="chat" data-ui-size="13"></span>
+            <span id="inspector-ai-label">一般模式</span>
+            <span class="inspector-ai-caret">▾</span>
+          </button>
+          <div id="inspector-ai-popover" class="inspector-ai-popover" style="display: none;"></div>
         </div>
       </div>
     </div>

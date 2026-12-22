@@ -20,11 +20,22 @@ const copyLatestBtn = document.getElementById('btn-copy-latest');
 const openHistoryBtn = document.getElementById('btn-open-history');
 const newTopicBtn = document.getElementById('btn-new-topic');
 const inspectorInput = document.getElementById('inspector-input');
-const inspectorAiSelect = document.getElementById('inspector-ai-select');
-const inspectorAiPill = document.getElementById('inspector-ai-pill');
+const inspectorAiWrap = document.getElementById('inspector-ai-wrap');
+const inspectorAiBtn = document.getElementById('inspector-ai-btn');
 const inspectorAiIcon = document.getElementById('inspector-ai-icon');
+const inspectorAiLabel = document.getElementById('inspector-ai-label');
+const inspectorAiPopover = document.getElementById('inspector-ai-popover');
 const inspectorWorkdirBtn = document.getElementById('inspector-workdir-btn');
 const bodyEl = document.querySelector('.inspector-body');
+
+let latestModeState = {
+  enableHighTierAgent: true,
+  hasApiKey: true,
+  useHighTierMode: false,
+  highTierAgent: 'codex',
+  workdir: '',
+  workdirLabel: '暫存'
+};
 
 const reasoningContainer = document.getElementById('inspector-reasoning');
 const reasoningLevelBadge = document.getElementById('reasoning-level-badge');
@@ -351,50 +362,103 @@ function updateInspector(data = {}) {
   }
 }
 
-function updateInspectorAiVisual(val) {
-  const isPro = typeof val === 'string' && val.startsWith('pro:');
-  const agentId = isPro ? val.slice(4) : 'chat';
-  if (inspectorAiPill) {
-    inspectorAiPill.classList.toggle('is-pro', isPro);
-  }
-  if (inspectorAiIcon) {
-    inspectorAiIcon.innerHTML = getUiIconSvg(isPro ? agentId : 'chat', { size: 13 });
-  }
+function closeInspectorAiPopover() {
+  if (inspectorAiPopover) inspectorAiPopover.style.display = 'none';
+}
+
+function renderInspectorAiPopover() {
+  if (!inspectorAiPopover) return;
+  const st = latestModeState || {};
+  const proEnabled = st.enableHighTierAgent !== false;
+  const hasApiKey = st.hasApiKey !== false;
+  const isPro = Boolean(st.useHighTierMode && proEnabled);
+  const activeAgent = st.highTierAgent === 'antigravity' ? 'antigravity' : 'codex';
+
+  inspectorAiPopover.innerHTML = '';
+  const titleEl = document.createElement('div');
+  titleEl.className = 'inspector-ai-popover-title';
+  titleEl.innerHTML = `${getUiIconSvg('ai', { size: 13 })}<span>選擇對話 AI</span>`;
+  inspectorAiPopover.appendChild(titleEl);
+
+  const items = [
+    {
+      key: 'normal',
+      icon: 'chat',
+      label: hasApiKey ? '一般模式（預設 AI）' : '一般模式（未設金鑰）',
+      active: !isPro,
+      disabled: !hasApiKey,
+      onSelect: () => ipcRenderer.send('inspector-set-mode', { useHighTierMode: false })
+    },
+    { divider: true },
+    {
+      key: 'codex',
+      icon: 'codex',
+      label: '深度思考 · Codex',
+      active: isPro && activeAgent === 'codex',
+      disabled: !proEnabled,
+      onSelect: () => ipcRenderer.send('inspector-set-mode', { useHighTierMode: true, highTierAgent: 'codex' })
+    },
+    {
+      key: 'antigravity',
+      icon: 'antigravity',
+      label: '深度思考 · Antigravity',
+      active: isPro && activeAgent === 'antigravity',
+      disabled: !proEnabled,
+      onSelect: () => ipcRenderer.send('inspector-set-mode', { useHighTierMode: true, highTierAgent: 'antigravity' })
+    }
+  ];
+
+  items.forEach((item) => {
+    if (item.divider) {
+      const div = document.createElement('div');
+      div.className = 'inspector-ai-popover-divider';
+      inspectorAiPopover.appendChild(div);
+      return;
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `inspector-ai-popover-item${item.active ? ' active' : ''}`;
+    btn.disabled = Boolean(item.disabled);
+    btn.innerHTML = `<span class="inspector-ai-item-left">${getUiIconSvg(item.icon, { size: 13 })}<span>${escapeHtml(item.label)}</span></span><span>${item.active ? '✓' : ''}</span>`;
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (item.disabled) return;
+      item.onSelect();
+      closeInspectorAiPopover();
+      if (inspectorInput) inspectorInput.focus();
+    });
+    inspectorAiPopover.appendChild(btn);
+  });
 }
 
 function syncInspectorModeUI(modeState = {}) {
   if (!modeState || typeof modeState !== 'object') return;
-  if (inspectorAiSelect) {
-    const normalOpt = inspectorAiSelect.querySelector('option[value="normal"]');
-    if (normalOpt) {
-      normalOpt.disabled = modeState.hasApiKey === false;
-      normalOpt.textContent = modeState.hasApiKey === false
-        ? '一般模式（未設金鑰）'
-        : '一般模式';
-    }
-    const proCodexOpt = inspectorAiSelect.querySelector('option[value="pro:codex"]');
-    const proAgyOpt = inspectorAiSelect.querySelector('option[value="pro:antigravity"]');
-    const proEnabled = modeState.enableHighTierAgent !== false;
-    if (proCodexOpt) proCodexOpt.disabled = !proEnabled;
-    if (proAgyOpt) proAgyOpt.disabled = !proEnabled;
+  latestModeState = { ...latestModeState, ...modeState };
+  const proEnabled = latestModeState.enableHighTierAgent !== false;
+  const isPro = Boolean(latestModeState.useHighTierMode && proEnabled);
+  const ag = latestModeState.highTierAgent === 'antigravity' ? 'antigravity' : 'codex';
+  const agLabel = ag === 'antigravity' ? 'Antigravity' : 'Codex';
 
-    if (modeState.useHighTierMode && proEnabled) {
-      const ag = modeState.highTierAgent === 'antigravity' ? 'antigravity' : 'codex';
-      inspectorAiSelect.value = `pro:${ag}`;
-      updateInspectorAiVisual(`pro:${ag}`);
-    } else {
-      inspectorAiSelect.value = 'normal';
-      updateInspectorAiVisual('normal');
-    }
+  if (inspectorAiBtn) {
+    inspectorAiBtn.classList.toggle('is-pro', isPro);
+  }
+  if (inspectorAiIcon) {
+    inspectorAiIcon.innerHTML = getUiIconSvg(isPro ? ag : 'chat', { size: 13 });
+  }
+  if (inspectorAiLabel) {
+    inspectorAiLabel.textContent = isPro ? `深度思考 · ${agLabel}` : '一般模式';
+  }
+  if (inspectorAiPopover && inspectorAiPopover.style.display !== 'none') {
+    renderInspectorAiPopover();
   }
 
   if (inspectorWorkdirBtn) {
-    const showDir = Boolean(modeState.useHighTierMode && modeState.enableHighTierAgent !== false);
-    inspectorWorkdirBtn.style.display = showDir ? 'inline-flex' : 'none';
-    if (showDir) {
-      inspectorWorkdirBtn.innerHTML = `${getUiIconSvg('folder', { size: 12 })}<span>${escapeHtml(modeState.workdirLabel || '暫存')}</span>`;
-      inspectorWorkdirBtn.title = modeState.workdir
-        ? `目前工作目錄：${modeState.workdir}\n（點擊更換資料夾，右鍵切回安全暫存）`
+    inspectorWorkdirBtn.style.display = isPro ? 'inline-flex' : 'none';
+    if (isPro) {
+      inspectorWorkdirBtn.innerHTML = `${getUiIconSvg('folder', { size: 12 })}<span>${escapeHtml(latestModeState.workdirLabel || '暫存')}</span>`;
+      inspectorWorkdirBtn.title = latestModeState.workdir
+        ? `目前工作目錄：${latestModeState.workdir}\n（點擊更換資料夾，右鍵切回安全暫存）`
         : '目前使用安全暫存目錄（點擊選擇專案資料夾）';
     }
   }
@@ -579,15 +643,26 @@ if (inspectorInput) {
   });
 }
 
-if (inspectorAiSelect) {
-  inspectorAiSelect.addEventListener('change', () => {
-    const val = inspectorAiSelect.value;
-    updateInspectorAiVisual(val);
-    if (val === 'normal') {
-      ipcRenderer.send('inspector-set-mode', { useHighTierMode: false });
-    } else if (val.startsWith('pro:')) {
-      const agentId = val.slice(4);
-      ipcRenderer.send('inspector-set-mode', { useHighTierMode: true, highTierAgent: agentId });
+if (inspectorAiBtn && inspectorAiPopover) {
+  inspectorAiBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const isOpen = inspectorAiPopover.style.display !== 'none';
+    if (isOpen) {
+      closeInspectorAiPopover();
+    } else {
+      renderInspectorAiPopover();
+      inspectorAiPopover.style.display = 'flex';
+    }
+  });
+  window.addEventListener('click', (e) => {
+    if (inspectorAiPopover.style.display !== 'none' && inspectorAiWrap && !inspectorAiWrap.contains(e.target)) {
+      closeInspectorAiPopover();
+    }
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && inspectorAiPopover.style.display !== 'none') {
+      closeInspectorAiPopover();
     }
   });
 }
