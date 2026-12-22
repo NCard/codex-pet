@@ -1615,6 +1615,20 @@ ${scenarioText}
           const targetAgentId = /^\/codex(\s|$)/i.test(text) ? 'codex' : (petState.settings?.highTierAgent || 'codex');
           const startWaitMs = Date.now();
           const activeWorkdirName = getWorkdirDisplayName(getActiveHighTierWorkdir());
+          const highTierEffortLevel = (petState.settings?.highTierAgentConfigs?.[targetAgentId]?.effort)
+            || petState.settings?.highTierEffort
+            || 'medium';
+          const proTrajectory = {
+            thinkingLevel: highTierEffortLevel,
+            status: 'running',
+            thoughts: [`⏳ 啟動 ${agentLabel}（工作目錄：${activeWorkdirName}）…`],
+            steps: [],
+            durationMs: 0
+          };
+          currentTrajectory = proTrajectory;
+          lastReasoningTrajectory = proTrajectory;
+          broadcastLiveInspector(`✨ 正在請 ${agentLabel} 深度思考中…`);
+
           chatContent.innerHTML = `${namePrefix}✨ 正在請 <b>${escapeHtml(agentLabel)}</b> 深度思考中... <span id="high-tier-elapsed" style="font-size: 11px; color: #64748b;">(0s)</span>`
             + `<div id="high-tier-progress-box" class="high-tier-progress-box">`
             + `<div id="high-tier-progress-current" class="high-tier-progress-current">⏳ 啟動代理（工作目錄：${escapeHtml(activeWorkdirName)}）…</div>`
@@ -1627,6 +1641,17 @@ ${scenarioText}
               ipcRenderer.send('cli-agent-cancel');
             });
           }
+          const syncProTrajectoryFromSteps = (stepsList = [], fallbackLine = '') => {
+            const lines = Array.isArray(stepsList) && stepsList.length > 0
+              ? stepsList.map((st) => {
+                const secTag = typeof st.elapsedMs === 'number' ? ` (${(st.elapsedMs / 1000).toFixed(1)}s)` : '';
+                return `${st.icon || '•'} ${st.label}${secTag}`;
+              })
+              : (fallbackLine ? [fallbackLine] : []);
+            if (lines.length > 0) {
+              proTrajectory.thoughts = lines;
+            }
+          };
           const handleHighTierProgress = (_ev, progress) => {
             if (!progress || !progress.label) return;
             const curEl = document.getElementById('high-tier-progress-current');
@@ -1643,6 +1668,10 @@ ${scenarioText}
                 })
                 .join('');
             }
+            proTrajectory.durationMs = typeof progress.elapsedMs === 'number' ? progress.elapsedMs : (Date.now() - startWaitMs);
+            syncProTrajectoryFromSteps(progress.steps, `${progress.icon || '✨'} ${progress.label}`);
+            lastReasoningTrajectory = proTrajectory;
+            broadcastLiveInspector(`${progress.icon || '✨'} ${progress.label}`);
           };
           if (ipcRenderer && typeof ipcRenderer.on === 'function') {
             ipcRenderer.on('cli-agent-progress', handleHighTierProgress);
@@ -1682,6 +1711,15 @@ ${scenarioText}
             const sec = ((delegateRes.elapsedMs || 0) / 1000).toFixed(1);
             const badgeHtml = `<div class="high-tier-badge">✨ ${escapeHtml(delegateRes.agentName || agentLabel)} 深度思考 (${escapeHtml(delegateRes.model || 'Flagship')} • ${sec}s)</div>`;
             const traceSteps = Array.isArray(delegateRes.progressSteps) ? delegateRes.progressSteps : [];
+            proTrajectory.status = 'completed';
+            proTrajectory.durationMs = delegateRes.elapsedMs || (Date.now() - startWaitMs);
+            syncProTrajectoryFromSteps(traceSteps, `✨ ${delegateRes.agentName || agentLabel} 深度思考完成（${sec}s）`);
+            const finalProTrajectory = {
+              ...proTrajectory,
+              thoughts: proTrajectory.thoughts.slice(),
+              steps: proTrajectory.steps.slice()
+            };
+            lastReasoningTrajectory = finalProTrajectory;
             const traceHtml = traceSteps.length > 0
               ? `<details class="high-tier-trace"><summary>📋 執行與推理過程（${traceSteps.length} 步）</summary><div class="high-tier-trace-list">${traceSteps.map((st) => {
                 const secTag = typeof st.elapsedMs === 'number' ? ` <span class="high-tier-trace-sec">${(st.elapsedMs / 1000).toFixed(1)}s</span>` : '';
@@ -1698,7 +1736,8 @@ ${scenarioText}
               timestamp: Date.now(),
               category: 'pro',
               model: delegateRes.model || '',
-              agentName: delegateRes.agentName || agentLabel
+              agentName: delegateRes.agentName || agentLabel,
+              reasoningTrajectory: finalProTrajectory
             });
             saveChatHistory('kiwi', delegateRes.text, {
               sessionId: turnSessionId,
@@ -1730,6 +1769,10 @@ ${scenarioText}
               personaError = '目前的 Codex 模型不支援 ChatGPT 帳號登入喔！請到「設定中心 › 深度思考代理」改選支援的模型，原本的文字與附圖已幫你保留，改完就能直接按 Enter 重送！⚙️';
             }
             chatContent.innerHTML = `${namePrefix}${escapeHtml(personaError)}`;
+            proTrajectory.status = 'error';
+            proTrajectory.durationMs = Date.now() - startWaitMs;
+            lastReasoningTrajectory = proTrajectory;
+            broadcastLiveInspector(personaError);
           }
 
           chatInput.style.display = 'block';

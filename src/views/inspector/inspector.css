@@ -1030,3 +1030,11 @@ strong {
   padding: 0 16px;
   white-space: nowrap;
 }
+
+.inspector-header .header-actions {
+  flex-shrink: 0;
+}
+
+.inspector-header .action-btn {
+  white-space: nowrap;
+}
