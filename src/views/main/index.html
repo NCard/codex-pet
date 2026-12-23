@@ -51,6 +51,13 @@
       <div id="pet-notice-toast" class="pet-notice-toast" style="display: none;" role="status" aria-live="polite" title="點擊關閉提示"></div>
       <div class="chat-top-hints">
         <span id="chat-esc-hint" class="chat-esc-hint" style="display: none;">按 ESC 退出對話</span>
+        <div id="chat-top-quota-wrap" class="chat-top-quota-wrap" style="display: none;">
+          <button id="chat-top-quota-btn" class="chat-top-quota-btn" type="button" title="滑鼠移入預覽即時 AI 用量">
+            <span data-ui-icon="quota" data-ui-size="12"></span>
+            <span id="chat-top-quota-dot" class="chat-top-quota-dot"></span>
+          </button>
+          <div id="chat-top-quota-popover" class="chat-top-quota-popover" style="display: none;"></div>
+        </div>
         <button id="chat-top-history-btn" class="chat-top-history-btn" type="button" style="display: none;" title="開啟歷史對話紀錄"><span data-ui-icon="history" data-ui-size="12"></span>歷史</button>
         <!-- 對話框展開時，多代理自動縮合為緊湊圖示膠囊，移入向下浮動展開不切邊 -->
         <div id="agent-hub-compact-wrap" class="agent-hub-compact-wrap" style="display: none;">

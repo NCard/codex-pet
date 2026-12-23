@@ -410,6 +410,97 @@ function init({
   const chatModePopover = document.getElementById('chat-mode-popover');
   const chatInputBox = document.getElementById('chat-input-box');
   const chatTopHistoryBtn = document.getElementById('chat-top-history-btn');
+  const chatTopQuotaWrap = document.getElementById('chat-top-quota-wrap');
+  const chatTopQuotaBtn = document.getElementById('chat-top-quota-btn');
+  const chatTopQuotaDot = document.getElementById('chat-top-quota-dot');
+  const chatTopQuotaPopover = document.getElementById('chat-top-quota-popover');
+  let quotaHoverCloseTimer = null;
+
+  function formatCompactTokens(n) {
+    const num = Number(n) || 0;
+    if (num >= 1000000) return `${(num / 1000000).toFixed(2)}M`;
+    if (num >= 1000) return `${(num / 1000).toFixed(1)}K`;
+    return String(num);
+  }
+
+  function renderTopQuotaPreview() {
+    const activeModel = petState.settings?.aiModel || 'gemini-3.5-flash-lite';
+    const activeProvider = petState.settings?.aiProvider || 'gemini';
+    const summary = getUsageSummary(activeModel, activeProvider);
+    const tierClass = summary.isUnlimited
+      ? ''
+      : (summary.percentUsed >= 90 || summary.isRateLimitClose ? 'danger' : (summary.percentUsed >= 70 ? 'warn' : ''));
+
+    if (chatTopQuotaDot) {
+      chatTopQuotaDot.className = `chat-top-quota-dot${tierClass ? ` ${tierClass}` : ''}`;
+    }
+    if (!chatTopQuotaPopover) return;
+    const pct = summary.isUnlimited ? 0 : summary.percentUsed;
+    const reqText = summary.isUnlimited
+      ? `${summary.todayRequests} 次（本機無限）`
+      : `${summary.todayRequests} / ${summary.limitRPD}（剩 ${summary.remainingRequests}）`;
+    const rpmText = summary.isUnlimited
+      ? `${summary.minuteRequests} RPM`
+      : `${summary.minuteRequests} / ${summary.limitRPM} RPM`;
+    const resetText = summary.resetInfo
+      ? `${summary.resetInfo.resetTimeStr}（${summary.resetInfo.remainingHours}h ${summary.resetInfo.remainingMinutes}m）`
+      : '-';
+
+    chatTopQuotaPopover.innerHTML = `
+      <div class="quota-pop-header">
+        <span class="quota-pop-title">${getUiIconSvg('quota', { size: 12 })}<span>即時用量預覽</span></span>
+        <span class="quota-pop-model" title="${escapeHtml(summary.model || activeModel)}">${escapeHtml(summary.model || activeModel)}</span>
+      </div>
+      <div class="quota-pop-bar-track"><div class="quota-pop-bar-fill${tierClass ? ` ${tierClass}` : ''}" style="width: ${pct}%;"></div></div>
+      <div class="quota-pop-rows">
+        <div class="quota-pop-row"><span class="quota-pop-label">今日請求</span><span class="quota-pop-val">${escapeHtml(reqText)}</span></div>
+        <div class="quota-pop-row"><span class="quota-pop-label">今日 Token</span><span class="quota-pop-val">${escapeHtml(formatCompactTokens(summary.todayTokens))}</span></div>
+        <div class="quota-pop-row"><span class="quota-pop-label">近 1 分鐘</span><span class="quota-pop-val">${escapeHtml(rpmText)}</span></div>
+        <div class="quota-pop-row"><span class="quota-pop-label">配額重置</span><span class="quota-pop-val">${escapeHtml(resetText)}</span></div>
+      </div>
+    `;
+  }
+
+  function openTopQuotaPopover() {
+    if (quotaHoverCloseTimer) {
+      clearTimeout(quotaHoverCloseTimer);
+      quotaHoverCloseTimer = null;
+    }
+    renderTopQuotaPreview();
+    if (chatTopQuotaPopover) chatTopQuotaPopover.style.display = 'block';
+  }
+
+  function closeTopQuotaPopover(delayMs = 0) {
+    if (quotaHoverCloseTimer) {
+      clearTimeout(quotaHoverCloseTimer);
+      quotaHoverCloseTimer = null;
+    }
+    if (delayMs > 0) {
+      quotaHoverCloseTimer = setTimeout(() => {
+        quotaHoverCloseTimer = null;
+        if (chatTopQuotaPopover) chatTopQuotaPopover.style.display = 'none';
+      }, delayMs);
+    } else if (chatTopQuotaPopover) {
+      chatTopQuotaPopover.style.display = 'none';
+    }
+  }
+
+  if (chatTopQuotaWrap && chatTopQuotaBtn && chatTopQuotaPopover) {
+    chatTopQuotaWrap.addEventListener('mouseenter', () => openTopQuotaPopover());
+    chatTopQuotaWrap.addEventListener('mouseleave', () => closeTopQuotaPopover(120));
+    chatTopQuotaBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (chatTopQuotaPopover.style.display === 'none') {
+        openTopQuotaPopover();
+      } else {
+        closeTopQuotaPopover(0);
+      }
+    });
+    window.addEventListener('blur', () => closeTopQuotaPopover(0));
+    document.addEventListener('mouseleave', () => closeTopQuotaPopover(0));
+  }
+
   if (chatTopHistoryBtn) {
     chatTopHistoryBtn.addEventListener('click', (e) => {
       e.preventDefault();
@@ -438,7 +529,9 @@ function init({
       highTierAgent: agentId,
       workdir,
       workdirLabel: getWorkdirDisplayName(workdir),
-      recentWorkdirs
+      recentWorkdirs,
+      aiModel: petState.settings?.aiModel || 'gemini-3.5-flash-lite',
+      aiProvider: petState.settings?.aiProvider || 'gemini'
     };
   }
 
@@ -542,6 +635,14 @@ function init({
       chatInputBox.style.display = inputOpen ? 'flex' : 'none';
       const bubbleOpen = chatBubble && chatBubble.style.display !== 'none';
       chatInputBox.classList.toggle('is-standalone', inputOpen && !bubbleOpen);
+    }
+    if (chatTopQuotaWrap) {
+      chatTopQuotaWrap.style.display = inputOpen ? 'inline-flex' : 'none';
+      if (inputOpen) {
+        renderTopQuotaPreview();
+      } else {
+        closeTopQuotaPopover(0);
+      }
     }
     if (chatTopHistoryBtn) {
       chatTopHistoryBtn.style.display = inputOpen ? 'inline-flex' : 'none';

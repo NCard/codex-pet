@@ -8,6 +8,7 @@ const { hydrateUiIcons, getUiIconSvg } = require('../../utils/ui_icons');
 const { renderApprovalCardHtml } = require('../../utils/approval_card');
 const { filterSlashSkills } = require('../../utils/slash_skills');
 const { createChatInputHistory } = require('../../utils/chat_input_history');
+const { getUsageSummary } = require('../../utils/usage_tracker');
 
 hydrateUiIcons(document);
 
@@ -21,6 +22,11 @@ const copyAllBtn = document.getElementById('btn-copy-all');
 const copyLatestBtn = document.getElementById('btn-copy-latest');
 const openHistoryBtn = document.getElementById('btn-open-history');
 const newTopicBtn = document.getElementById('btn-new-topic');
+const inspectorQuotaWrap = document.getElementById('inspector-quota-wrap');
+const inspectorQuotaBtn = document.getElementById('btn-inspector-quota');
+const inspectorQuotaDot = document.getElementById('inspector-quota-dot');
+const inspectorQuotaPopover = document.getElementById('inspector-quota-popover');
+let inspectorQuotaCloseTimer = null;
 const inspectorInput = document.getElementById('inspector-input');
 const inspectorSlashPopover = document.getElementById('inspector-slash-popover');
 const inspectorAiWrap = document.getElementById('inspector-ai-wrap');
@@ -705,6 +711,89 @@ if (openHistoryBtn) {
   openHistoryBtn.addEventListener('click', () => {
     ipcRenderer.send('open-history');
   });
+}
+
+function formatCompactTokens(n) {
+  const num = Number(n) || 0;
+  if (num >= 1000000) return `${(num / 1000000).toFixed(2)}M`;
+  if (num >= 1000) return `${(num / 1000).toFixed(1)}K`;
+  return String(num);
+}
+
+function renderInspectorQuotaPreview() {
+  const activeModel = (latestModeState && latestModeState.aiModel) || 'gemini-3.5-flash-lite';
+  const activeProvider = (latestModeState && latestModeState.aiProvider) || 'gemini';
+  const summary = getUsageSummary(activeModel, activeProvider);
+  const tierClass = summary.isUnlimited
+    ? ''
+    : (summary.percentUsed >= 90 || summary.isRateLimitClose ? 'danger' : (summary.percentUsed >= 70 ? 'warn' : ''));
+
+  if (inspectorQuotaDot) {
+    inspectorQuotaDot.className = `inspector-quota-dot${tierClass ? ` ${tierClass}` : ''}`;
+  }
+  if (!inspectorQuotaPopover) return;
+  const pct = summary.isUnlimited ? 0 : summary.percentUsed;
+  const reqText = summary.isUnlimited
+    ? `${summary.todayRequests} 次（本機無限）`
+    : `${summary.todayRequests} / ${summary.limitRPD}（剩 ${summary.remainingRequests}）`;
+  const rpmText = summary.isUnlimited
+    ? `${summary.minuteRequests} RPM`
+    : `${summary.minuteRequests} / ${summary.limitRPM} RPM`;
+  const resetText = summary.resetInfo
+    ? `${summary.resetInfo.resetTimeStr}（${summary.resetInfo.remainingHours}h ${summary.resetInfo.remainingMinutes}m）`
+    : '-';
+
+  inspectorQuotaPopover.innerHTML = `
+    <div class="quota-pop-header">
+      <span class="quota-pop-title">${getUiIconSvg('quota', { size: 12 })}<span>即時用量預覽</span></span>
+      <span class="quota-pop-model" title="${escapeHtml(summary.model || activeModel)}">${escapeHtml(summary.model || activeModel)}</span>
+    </div>
+    <div class="quota-pop-bar-track"><div class="quota-pop-bar-fill${tierClass ? ` ${tierClass}` : ''}" style="width: ${pct}%;"></div></div>
+    <div class="quota-pop-rows">
+      <div class="quota-pop-row"><span class="quota-pop-label">今日請求</span><span class="quota-pop-val">${escapeHtml(reqText)}</span></div>
+      <div class="quota-pop-row"><span class="quota-pop-label">今日 Token</span><span class="quota-pop-val">${escapeHtml(formatCompactTokens(summary.todayTokens))}</span></div>
+      <div class="quota-pop-row"><span class="quota-pop-label">近 1 分鐘</span><span class="quota-pop-val">${escapeHtml(rpmText)}</span></div>
+      <div class="quota-pop-row"><span class="quota-pop-label">配額重置</span><span class="quota-pop-val">${escapeHtml(resetText)}</span></div>
+    </div>
+  `;
+}
+
+if (inspectorQuotaWrap && inspectorQuotaBtn && inspectorQuotaPopover) {
+  const openQuota = () => {
+    if (inspectorQuotaCloseTimer) {
+      clearTimeout(inspectorQuotaCloseTimer);
+      inspectorQuotaCloseTimer = null;
+    }
+    renderInspectorQuotaPreview();
+    inspectorQuotaPopover.style.display = 'block';
+  };
+  const closeQuota = (delayMs = 0) => {
+    if (inspectorQuotaCloseTimer) {
+      clearTimeout(inspectorQuotaCloseTimer);
+      inspectorQuotaCloseTimer = null;
+    }
+    if (delayMs > 0) {
+      inspectorQuotaCloseTimer = setTimeout(() => {
+        inspectorQuotaCloseTimer = null;
+        inspectorQuotaPopover.style.display = 'none';
+      }, delayMs);
+    } else {
+      inspectorQuotaPopover.style.display = 'none';
+    }
+  };
+  inspectorQuotaWrap.addEventListener('mouseenter', () => openQuota());
+  inspectorQuotaWrap.addEventListener('mouseleave', () => closeQuota(120));
+  inspectorQuotaBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (inspectorQuotaPopover.style.display === 'none') {
+      openQuota();
+    } else {
+      closeQuota(0);
+    }
+  });
+  window.addEventListener('blur', () => closeQuota(0));
+  renderInspectorQuotaPreview();
 }
 
 if (newTopicBtn) {
