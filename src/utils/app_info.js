@@ -146,6 +146,8 @@ function formatCommandsSection() {
     '- /base64 encode|decode [字串]：Base64 編碼或解碼',
     '- /uuid：產生隨機 UUID',
     '- /calc [算式]：快速計算數學算式',
+    '- /sys：純本機查看 CPU、記憶體、磁碟剩餘空間與內網 IP（不上傳雲端）',
+    '- /port [埠號]：純本機查詢指定埠號佔用程序與 PID（留空列出監聽埠號）',
     '- /quota（或 /usage）：查看今日 AI 用量、Token 消耗與每日重置倒數',
     '- /laser：開啟／關閉雷射筆追逐小遊戲',
     '- /clear：結束並關閉當下對話（保留於歷史紀錄，可隨時從歷史接續）'

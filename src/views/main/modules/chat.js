@@ -15,6 +15,7 @@ const { getDialogue } = require('../../../utils/dialogues');
 const { buildScenarioPrompt } = require('../../../utils/scenarios');
 const { createChatInputHistory } = require('../../../utils/chat_input_history');
 const { filterSlashSkills, buildHelpMarkdown } = require('../../../utils/slash_skills');
+const { getLocalSystemSummary, inspectLocalPort } = require('../../../utils/local_sys_tools');
 const { getUiIconSvg } = require('../../../utils/ui_icons');
 const { parseProposalPreview } = require('../../../utils/settings_patch');
 const { renderApprovalCardHtml } = require('../../../utils/approval_card');
@@ -1557,7 +1558,7 @@ function init({
       const text = chatInput.value;
       if (text.startsWith('/')) {
         e.preventDefault(); // 防止失去焦點
-        const commands = ['/help', '/pro', '/cd', '/laser', '/md5', '/base64', '/uuid', '/calc', '/pomodoro', '/stopwatch', '/sw', '/water', '/todo', '/clear'];
+        const commands = ['/help', '/pro', '/cd', '/laser', '/md5', '/base64', '/uuid', '/calc', '/sys', '/port', '/pomodoro', '/stopwatch', '/sw', '/water', '/todo', '/clear'];
         const match = commands.find(c => c.startsWith(text));
         if (match) {
           chatInput.value = match + ' ';
@@ -1773,6 +1774,14 @@ function init({
           } catch (e) {
             reply = '數學太難了，Wiki Wiki 腦袋打結惹 😵‍💫';
           }
+        } else if (cmd === '/sys') {
+          const sysInfo = getLocalSystemSummary();
+          reply = sysInfo.markdown;
+          replyIsMarkdown = true;
+        } else if (cmd === '/port') {
+          const portInfo = inspectLocalPort(argStr);
+          reply = portInfo.markdown;
+          replyIsMarkdown = true;
         } else if (cmd === '/focus') {
           const mins = parseInt(argStr, 10) || 0;
           const ctrl = typeof window !== 'undefined' ? window.__companionModeController : null;
@@ -1889,9 +1898,13 @@ function init({
           chatContent.innerHTML = `${namePrefix}${reply}`;
         }
         if (cmd !== '/clear') {
-          sessionContext.push({ role: 'user', parts: [{ text }] });
-          sessionContext.push({ role: 'model', parts: [{ text: lastRealReplyRaw }] });
-          trimSessionContext(sessionContext);
+          // /sys 與 /port 屬於純本機環境快查，不寫入送往雲端 AI 的 sessionContext，確保本機 IP / PID 不外洩
+          const isLocalOnlyPrivacyCmd = cmd === '/sys' || cmd === '/port';
+          if (!isLocalOnlyPrivacyCmd) {
+            sessionContext.push({ role: 'user', parts: [{ text }] });
+            sessionContext.push({ role: 'model', parts: [{ text: lastRealReplyRaw }] });
+            trimSessionContext(sessionContext);
+          }
           pushSessionTurn({
             role: 'kiwi',
             text: lastRealReplyRaw,

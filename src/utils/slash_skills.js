@@ -136,6 +136,26 @@ const SLASH_SKILLS = Object.freeze([
     keywords: ['計算', '算式', '數學', 'math']
   },
   {
+    cmd: '/sys',
+    icon: '🖥️',
+    iconName: 'monitor',
+    name: '本機環境摘要',
+    usage: '/sys',
+    desc: '純本機查看 CPU、記憶體、磁碟與內網 IP（不上傳雲端）',
+    insertText: '/sys',
+    keywords: ['系統', '電腦', '記憶體', '硬碟', '磁碟', 'ip', 'cpu', 'ram', 'sys']
+  },
+  {
+    cmd: '/port',
+    icon: '🔌',
+    iconName: 'network',
+    name: '埠號佔用查詢',
+    usage: '/port [埠號]',
+    desc: '純本機查詢指定 Port 被哪個程序佔用（留空列監聽埠）',
+    insertText: '/port ',
+    keywords: ['port', '埠', '端口', '佔用', 'netstat', 'pid']
+  },
+  {
     cmd: '/quota',
     aliases: ['/usage'],
     icon: '📊',

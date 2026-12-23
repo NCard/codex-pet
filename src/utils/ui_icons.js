@@ -382,6 +382,19 @@ const ICON_PATHS = {
     '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="rgba(99, 102, 241, 0.14)" stroke="#4f46e5" stroke-width="1.7"/>',
     '<circle cx="8.5" cy="9.5" r="1.5" fill="#6366f1"/>',
     '<path d="M4.8 17L9.6 12.4L12.8 15.4L15.6 12.8L19.2 17" stroke="#4f46e5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  monitor: [
+    '<rect x="3.2" y="4.2" width="17.6" height="12.2" rx="2.2" fill="rgba(14, 165, 233, 0.15)" stroke="#0284c7" stroke-width="1.7"/>',
+    '<path d="M9.2 19.6H14.8M12 16.4V19.6" stroke="#0284c7" stroke-width="1.7" stroke-linecap="round"/>',
+    '<path d="M7.2 11.4L9.6 9.2L11.8 11.2L14.4 8.4L16.8 10.6" stroke="#0ea5e9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  network: [
+    '<circle cx="6.2" cy="12" r="2.2" fill="rgba(16, 185, 129, 0.2)" stroke="#059669" stroke-width="1.7"/>',
+    '<circle cx="17.8" cy="7.2" r="2.2" fill="rgba(16, 185, 129, 0.2)" stroke="#059669" stroke-width="1.7"/>',
+    '<circle cx="17.8" cy="16.8" r="2.2" fill="rgba(16, 185, 129, 0.2)" stroke="#059669" stroke-width="1.7"/>',
+    '<path d="M8.3 11.1L15.7 8.1M8.3 12.9L15.7 15.9" stroke="#10b981" stroke-width="1.7" stroke-linecap="round"/>'
   ].join('')
 };
 
