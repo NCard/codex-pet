@@ -2865,6 +2865,10 @@ body, html {
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
 }
 
+.chat-top-quota-wrap[style*="display: none"] + .chat-top-history-btn {
+  margin-left: auto;
+}
+
 .chat-top-history-btn:hover {
   background: rgba(30, 41, 59, 0.92);
   border-color: rgba(255, 255, 255, 0.34);

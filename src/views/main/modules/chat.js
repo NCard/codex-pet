@@ -636,9 +636,13 @@ function init({
       const bubbleOpen = chatBubble && chatBubble.style.display !== 'none';
       chatInputBox.classList.toggle('is-standalone', inputOpen && !bubbleOpen);
     }
+    const enabled = isHighTierEnabled();
+    const forcedByNoApiKey = !resolveAI();
+    const activeHighTier = enabled && (useHighTierMode || forcedByNoApiKey);
+    const showTopQuota = Boolean(inputOpen && !activeHighTier && !forcedByNoApiKey);
     if (chatTopQuotaWrap) {
-      chatTopQuotaWrap.style.display = inputOpen ? 'inline-flex' : 'none';
-      if (inputOpen) {
+      chatTopQuotaWrap.style.display = showTopQuota ? 'inline-flex' : 'none';
+      if (showTopQuota) {
         renderTopQuotaPreview();
       } else {
         closeTopQuotaPopover(0);
@@ -648,7 +652,6 @@ function init({
       chatTopHistoryBtn.style.display = inputOpen ? 'inline-flex' : 'none';
     }
     if (!chatModeBar || !chatProToggle) return;
-    const enabled = isHighTierEnabled();
     if (!enabled) {
       useHighTierMode = false;
       chatModeBar.style.display = 'none';
@@ -670,8 +673,7 @@ function init({
     }
     const agentId = getActiveHighTierAgentId();
     const agentLabel = getHighTierAgentLabel();
-    const forcedByNoApiKey = !resolveAI();
-    const active = useHighTierMode || forcedByNoApiKey;
+    const active = activeHighTier;
     chatProToggle.classList.toggle('active', active);
     chatProToggle.innerHTML = active
       ? `${getUiIconSvg(agentId, { size: 13 })}<span class="mode-caret">▾</span>`

@@ -556,6 +556,16 @@ function syncInspectorModeUI(modeState = {}) {
     renderInspectorAiPopover();
   }
 
+  if (inspectorQuotaWrap) {
+    const showInspectorQuota = !isPro && latestModeState.hasApiKey !== false;
+    inspectorQuotaWrap.style.display = showInspectorQuota ? 'inline-flex' : 'none';
+    if (showInspectorQuota) {
+      renderInspectorQuotaPreview();
+    } else if (inspectorQuotaPopover) {
+      inspectorQuotaPopover.style.display = 'none';
+    }
+  }
+
   if (inspectorWorkdirWrap && inspectorWorkdirBtn) {
     inspectorWorkdirWrap.style.display = isPro ? 'inline-flex' : 'none';
     if (isPro) {
