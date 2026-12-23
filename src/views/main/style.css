@@ -2690,7 +2690,7 @@ body, html {
 }
 
 .chat-top-quota-wrap {
-  position: relative;
+  position: static;
   display: inline-flex;
   align-items: center;
   margin-left: auto;
@@ -2746,7 +2746,9 @@ body, html {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  width: 236px;
+  left: auto;
+  width: min(244px, calc(var(--chat-width, 320px) - 8px));
+  box-sizing: border-box;
   padding: 10px 12px;
   border-radius: 14px;
   background: rgba(15, 23, 42, 0.94);
