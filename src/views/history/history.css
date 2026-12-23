@@ -1009,3 +1009,60 @@ body {
   background: rgba(2, 6, 23, 0.55);
   border-color: rgba(148, 163, 184, 0.2);
 }
+
+/* ── 對話底部大型「接續這段對話」操作列 ── */
+.thread-resume-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 20px;
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  z-index: 12;
+}
+
+.resume-thread-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 240px;
+  padding: 10px 26px;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #22c55e, #16a34a);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(22, 163, 74, 0.26);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.resume-thread-cta svg {
+  filter: brightness(0) invert(1);
+}
+
+.resume-thread-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(22, 163, 74, 0.34);
+  filter: brightness(1.04);
+}
+
+.resume-thread-cta:active {
+  transform: translateY(0);
+}
+
+[data-theme="midnight"] .thread-resume-footer {
+  background: rgba(15, 23, 42, 0.88);
+  border-top-color: rgba(148, 163, 184, 0.2);
+}
+
+#scroll-bottom-btn {
+  bottom: 76px;
+}

@@ -38,6 +38,7 @@ const scrollBottomBtn = document.getElementById('scroll-bottom-btn');
 const sessionListEl = document.getElementById('session-list');
 const btnAllTimeline = document.getElementById('btn-all-timeline');
 const threadHeader = document.getElementById('thread-header');
+const threadResumeFooter = document.getElementById('thread-resume-footer');
 const threadBadge = document.getElementById('thread-badge');
 const threadTitle = document.getElementById('thread-title');
 const threadMeta = document.getElementById('thread-meta');
@@ -293,6 +294,7 @@ function renderHistory() {
       sessionListEl.innerHTML = '<div style="text-align: center; color: #94a3b8; font-size: 12px; padding: 24px 8px;">尚無對話話題</div>';
     }
     if (threadHeader) threadHeader.style.display = 'none';
+    if (threadResumeFooter) threadResumeFooter.style.display = 'none';
     historyContainer.innerHTML = '<div style="text-align: center; color: #888; padding: 40px 0;">目前還沒有任何對話喔！快去跟 Wiki Wiki 聊天吧！</div>';
     if (filterStatus) filterStatus.innerText = '';
     if (searchActiveDot) searchActiveDot.style.display = 'none';
@@ -337,6 +339,7 @@ function renderHistory() {
 
   if (filteredSessions.length === 0) {
     if (threadHeader) threadHeader.style.display = 'none';
+    if (threadResumeFooter) threadResumeFooter.style.display = 'none';
     renderMessageList([], keyword);
     return;
   }
@@ -355,6 +358,7 @@ function renderHistory() {
       threadTitle.textContent = '依時間順序檢視全部對話';
       threadMeta.textContent = `${timelineMsgs.length} 則訊息`;
     }
+    if (threadResumeFooter) threadResumeFooter.style.display = 'none';
     renderMessageList(timelineMsgs, keyword);
   } else {
     const activeSession = filteredSessions.find((s) => s.id === selectedSessionId) || filteredSessions[0];
@@ -365,6 +369,7 @@ function renderHistory() {
       threadTitle.textContent = activeSession.title;
       threadMeta.textContent = `${activeSession.messageCount} 則連續對話`;
     }
+    if (threadResumeFooter) threadResumeFooter.style.display = activeSession.messages.length > 0 ? 'flex' : 'none';
     renderMessageList(activeSession.messages, keyword);
   }
 }
@@ -518,7 +523,7 @@ if (btnResumeThread) {
       messages: payloadMessages
     });
     const origHtml = btnResumeThread.innerHTML;
-    btnResumeThread.innerHTML = `${getUiIconSvg('check', { size: 13 })}<span>已載入</span>`;
+    btnResumeThread.innerHTML = `${getUiIconSvg('check', { size: 16 })}<span>已載入至對話框！</span>`;
     setTimeout(() => { btnResumeThread.innerHTML = origHtml; }, 1400);
   });
 }
@@ -582,23 +587,6 @@ if (resetFilterBtn) {
     renderHistory();
   });
 }
-
-document.getElementById('clear-history-btn').addEventListener('click', () => {
-  if (confirm('確定要清空所有與 Wiki Wiki 的歷史對話紀錄嗎？清空後無法復原喔！')) {
-    try {
-      const encryptedStr = cryptoUtils.encryptData('[]');
-      fs.writeFileSync(historyPath, encryptedStr, 'utf8');
-      lastHistoryData = null;
-      allHistory = [];
-      allSessions = [];
-      selectedSessionId = null;
-      updateDateSelectOptions();
-      renderHistory();
-    } catch (e) {
-      alert('清空失敗: ' + e.message);
-    }
-  }
-});
 
 if (lightboxEl) {
   lightboxEl.addEventListener('click', (e) => {
