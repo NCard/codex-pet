@@ -405,6 +405,7 @@ function convertGeminiContentsToOpenAIMessages(contents, systemInstruction = '')
     if (role === 'user') {
       const fnResponses = parts.filter(p => p && p.functionResponse);
       const textParts = parts.filter(p => p && typeof p.text === 'string' && !p.thought).map(p => p.text);
+      const imageParts = parts.filter(p => p && p.inlineData && p.inlineData.data);
 
       for (const p of fnResponses) {
         const fr = p.functionResponse;
@@ -419,7 +420,20 @@ function convertGeminiContentsToOpenAIMessages(contents, systemInstruction = '')
         });
       }
 
-      if (textParts.length > 0) {
+      if (imageParts.length > 0) {
+        const contentBlocks = [];
+        if (textParts.length > 0) {
+          contentBlocks.push({ type: 'text', text: textParts.join('\n') });
+        }
+        for (const imgPart of imageParts) {
+          const mimeType = imgPart.inlineData.mimeType || 'image/png';
+          contentBlocks.push({
+            type: 'image_url',
+            image_url: { url: `data:${mimeType};base64,${imgPart.inlineData.data}` }
+          });
+        }
+        messages.push({ role: 'user', content: contentBlocks });
+      } else if (textParts.length > 0) {
         messages.push({ role: 'user', content: textParts.join('\n') });
       }
     } else if (role === 'assistant') {
@@ -496,6 +510,15 @@ function convertGeminiContentsToAnthropicMessages(contents) {
       if (!p || p.thought) continue;
       if (typeof p.text === 'string' && p.text.length > 0) {
         blocks.push({ type: 'text', text: p.text });
+      } else if (p.inlineData && p.inlineData.data) {
+        blocks.push({
+          type: 'image',
+          source: {
+            type: 'base64',
+            media_type: p.inlineData.mimeType || 'image/png',
+            data: p.inlineData.data
+          }
+        });
       } else if (p.functionCall) {
         fallbackCallCounter += 1;
         blocks.push({

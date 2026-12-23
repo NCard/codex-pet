@@ -236,17 +236,14 @@ function init({
 
   function addPendingImageDataUrl(dataUrl) {
     if (!dataUrl || typeof dataUrl !== 'string') return;
-    if (!isHighTierEnabled()) {
-      showTempBubble('想讓我幫你看截圖的話，可以先到「設定中心 › ✨ 深度思考代理」開啟喔～ 🖼️', 4500);
+    if (!resolveAI() && !isHighTierEnabled()) {
+      showTempBubble('請先至「設定中心」設定一般模式 API Key 或開啟「深度思考代理」，就能傳送截圖分析喔！', 4500);
       return;
     }
     if (pendingImages.length >= 3) {
       pendingImages.shift();
     }
     pendingImages.push(dataUrl);
-    if (!useHighTierMode) {
-      useHighTierMode = true;
-    }
     syncChatModeBar();
     renderPendingImages();
     cancelChatAutoHide();
@@ -1513,7 +1510,7 @@ function init({
       /(鬧鐘|提醒我|待辦|todo|換裝|戴上|穿上|脫下|摘掉|全部脫掉|喝水|飲水|補水|番茄鐘|碼表|計時|專注模式|勿擾|餵食|奇異果|摸摸|睡覺|起床|成就|陪伴統計|額度|歷史對話|回憶錄|uuid)/i.test(text)
     );
     const canRouteHighTier = Boolean(ipcRenderer && typeof ipcRenderer.invoke === 'function') && !isLocalPetToolIntent && (
-      attachedImages.length > 0 || isExplicitProCmd || (isHighTierEnabled() && (useHighTierMode || !currentAI))
+      isExplicitProCmd || (isHighTierEnabled() && (useHighTierMode || !currentAI))
     );
 
     // 防呆：如果沒有設定 API Key 且未啟用高階代理模式（且非斜線指令）
@@ -2087,7 +2084,21 @@ ${scenarioText}
 9. 當主人要求開番茄鐘／碼表／計時（control_timer）、切換專注或勿擾模式（set_companion_mode）、餵食／摸摸／睡覺／叫醒（interact_pet）、查陪伴成就（get_companion_stats）、查 API 額度（get_api_usage_summary）、找過去歷史對話（search_chat_history）、產生 UUID（generate_uuid）或做精準數學計算（evaluate_math）時，請優先呼叫對應工具，不要自行心算或編造 UUID。
 10. 完成所有步驟後，請完全依你的性格自然且清晰地回覆執行結果。`;
         
-        sessionContext.push({ role: 'user', parts: [{ text: text }] });
+        const userParts = [{ text: text }];
+        if (attachedImages.length > 0) {
+          for (const dataUrl of attachedImages) {
+            const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(String(dataUrl || ''));
+            if (match) {
+              userParts.push({
+                inlineData: {
+                  mimeType: match[1],
+                  data: match[2]
+                }
+              });
+            }
+          }
+        }
+        sessionContext.push({ role: 'user', parts: userParts });
         
         const activeAI = resolveAI();
         const activeTools = resolveGeminiTools();
@@ -2531,6 +2542,8 @@ ${scenarioText}
           }
         } else if (err.status === 503 || err.status === 'UNAVAILABLE' || (err.message && err.message.includes('503'))) {
           chatContent.innerHTML = `${namePrefix}Google 伺服器現在大塞車，請等一下再跟我說話喔！ 😵‍💫`;
+        } else if (attachedImages.length > 0 && err.message && /image|vision|multimodal|inline_data|media/i.test(err.message)) {
+          chatContent.innerHTML = `${namePrefix}目前一般模式選擇的模型不支援圖片輸入，建議改用支援視覺的模型（如 Gemini）或切換到深度思考再試試喔！`;
         } else {
           chatContent.innerHTML = `${namePrefix}咕啾？我的小腦袋打結了，網路連線好像怪怪的 😵‍💫`;
         }

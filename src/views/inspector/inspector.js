@@ -794,17 +794,10 @@ function renderInspectorPendingImages() {
 
 function addInspectorPendingImageDataUrl(dataUrl) {
   if (!dataUrl || typeof dataUrl !== 'string') return;
-  if (!latestModeState.enableHighTierAgent) {
-    showInspectorAttachNotice('請先至「設定中心 › 深度思考代理」開啟高階代理，才能傳送截圖分析喔！');
-    return;
-  }
   if (inspectorPendingImages.length >= 3) {
     inspectorPendingImages.shift();
   }
   inspectorPendingImages.push(dataUrl);
-  if (!latestModeState.useHighTierMode) {
-    ipcRenderer.send('inspector-set-mode', { useHighTierMode: true });
-  }
   renderInspectorPendingImages();
 }
 
