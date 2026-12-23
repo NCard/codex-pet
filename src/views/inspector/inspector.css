@@ -1489,3 +1489,93 @@ strong {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ── 仿 Antigravity 每則對話底部微操作列（複製 / 撤回）與中斷按鈕 ── */
+.inspector-turn-col {
+  display: flex;
+  flex-direction: column;
+  max-width: 82%;
+  min-width: 0;
+}
+
+.inspector-turn.user .inspector-turn-col {
+  align-items: flex-end;
+}
+
+.inspector-turn.kiwi .inspector-turn-col {
+  align-items: flex-start;
+}
+
+.inspector-turn-col .inspector-turn-bubble {
+  max-width: 100%;
+}
+
+.inspector-turn-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  padding: 0 2px;
+  opacity: 0.58;
+  transition: opacity 0.15s ease;
+}
+
+.inspector-turn:hover .inspector-turn-actions {
+  opacity: 1;
+}
+
+.turn-action-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 6px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.turn-action-icon-btn:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #0f172a;
+}
+
+.turn-action-icon-btn.revert:hover:not(:disabled) {
+  background: rgba(254, 243, 199, 0.85);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #b45309;
+}
+
+.turn-action-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.inspector-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  background: rgba(254, 226, 226, 0.96);
+  color: #b91c1c;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+
+.inspector-stop-btn:hover {
+  background: #fecaca;
+  transform: translateY(-1px);
+}

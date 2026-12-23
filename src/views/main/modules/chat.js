@@ -177,6 +177,11 @@ function init({
   // 對話窗自動消失狀態機（與鬧鐘、番茄鐘提醒、系統更新進度嚴格隔離）
   let bubbleKind = 'none'; // 'none' | 'chat' | 'temp' | 'alarm' | 'reminder' | 'system'
   let isAIThinking = false;
+  let activeRequestSeq = 0;
+  let activeRequestKind = 'none'; // 'none' | 'ai' | 'pro'
+  let activeRollbackContextLen = 0;
+  let activeRequestFromInspector = false;
+  let activeTurnSessionId = '';
   let isHoveringChat = false;
 
   // 快慢腦混合模式：高階 CLI 代理切換狀態與工作目錄快選
@@ -1638,6 +1643,9 @@ function init({
     }
     
     // 停用並隱藏輸入框，顯示思考中
+    const myRequestSeq = ++activeRequestSeq;
+    activeRequestKind = canRouteHighTier ? 'pro' : 'ai';
+    activeRequestFromInspector = fromInspector;
     isAIThinking = true;
     if (typeof onThinkingChange === 'function') onThinkingChange(true);
     bubbleKind = 'chat';
@@ -1652,8 +1660,14 @@ function init({
     chatInput.disabled = true;
     chatInput.value = '';
     chatBubble.style.display = 'block';
-    lastThinkingHtml = `${namePrefix}${getDialogue('system', 'thinking')}`;
+    lastThinkingHtml = `${namePrefix}${getDialogue('system', 'thinking')}<div class="high-tier-cancel-row"><button id="btn-cancel-general-ai" type="button" class="high-tier-cancel-btn">✕ 停止</button></div>`;
     chatContent.innerHTML = lastThinkingHtml;
+    const generalCancelBtn = document.getElementById('btn-cancel-general-ai');
+    if (generalCancelBtn) {
+      generalCancelBtn.addEventListener('click', () => {
+        cancelCurrentGeneration();
+      });
+    }
     
     // 指令模式與上下文逾時檢查（先決定本次的 sessionId 與分類，再寫入對話紀錄）
     const nowBeforeSend = Date.now();
@@ -1667,6 +1681,7 @@ function init({
     const turnCategory = isOtherSlashCmd ? 'command' : (canRouteHighTier ? 'pro' : 'ai');
     // 除 /clear 之外，其餘技能指令（如 /calc、/uuid、/md5、/help 等）皆歸入目前對話上下文
     const turnSessionId = isClearCmd ? createSessionId('cmd') : ensureActiveSessionId();
+    activeTurnSessionId = turnSessionId;
 
     // 若有附加截圖，壓縮暫存至 chat_images 供展開檢閱板、歷史對話與 Codex 共用
     let savedImageFiles = [];
@@ -1941,6 +1956,7 @@ function init({
       // 更新最後互動時間
       lastInteractionTime = Date.now();
       const contextLengthBeforeTurn = sessionContext.length;
+      activeRollbackContextLen = contextLengthBeforeTurn;
 
       let currentTrajectory = null;
       function broadcastLiveInspector(content = '') {
@@ -2303,6 +2319,7 @@ ${scenarioText}
             contents: sessionContext,
             config: reqConfig
           });
+          if (myRequestSeq !== activeRequestSeq) return;
 
           if (response && response.usageMetadata) {
             recordUsage({
@@ -2608,6 +2625,8 @@ ${scenarioText}
           }
         }
 
+        if (myRequestSeq !== activeRequestSeq) return;
+        activeRequestKind = 'none';
         // 確保不超過 MAX_HISTORY_MESSAGES 並維持 context 合法性
         trimSessionContext(sessionContext, MAX_HISTORY_MESSAGES);
   
@@ -2663,6 +2682,8 @@ ${scenarioText}
         kiwi.classList.add('jumping');
         setTimeout(() => { kiwi.classList.remove('jumping'); }, 500);
       } catch (err) {
+        if (myRequestSeq !== activeRequestSeq) return;
+        activeRequestKind = 'none';
         isAIThinking = false;
         if (typeof onThinkingChange === 'function') onThinkingChange(false);
         // 如果 API 呼叫失敗，安全回滾未完成的對話狀態，避免留存不完整的 user / function 訊息
@@ -2921,6 +2942,122 @@ ${scenarioText}
     });
   }
 
+  function cancelCurrentGeneration() {
+    if (!isAIThinking) return;
+    if (activeRequestKind === 'pro') {
+      if (ipcRenderer && typeof ipcRenderer.send === 'function') {
+        ipcRenderer.send('cli-agent-cancel');
+      }
+      return;
+    }
+    // 一般模式即時中斷：遞增請求序號忽略進行中回應，回滾未完成上下文並同步泡泡與檢閱板
+    activeRequestSeq += 1;
+    activeRequestKind = 'none';
+    isAIThinking = false;
+    if (typeof onThinkingChange === 'function') onThinkingChange(false);
+    while (sessionContext.length > activeRollbackContextLen) {
+      sessionContext.pop();
+    }
+    const cancelText = '已停止本次回應。(•ө•)';
+    lastRealReplyRaw = cancelText;
+    lastRealReply = `${namePrefix}${escapeHtml(cancelText)}`;
+    chatContent.innerHTML = lastRealReply;
+    if (lastReasoningTrajectory && lastReasoningTrajectory.status === 'running') {
+      lastReasoningTrajectory = {
+        ...lastReasoningTrajectory,
+        status: 'error',
+        error: '使用者手動中斷',
+        endTime: Date.now()
+      };
+    }
+    pushSessionTurn({
+      role: 'kiwi',
+      text: cancelText,
+      timestamp: Date.now(),
+      category: 'ai',
+      model: petState.settings?.aiModel || 'gemini-3.5-flash-lite',
+      reasoningTrajectory: lastReasoningTrajectory ? JSON.parse(JSON.stringify(lastReasoningTrajectory)) : null
+    });
+    saveChatHistory('kiwi', cancelText, {
+      sessionId: activeTurnSessionId || currentSessionId,
+      category: 'ai',
+      model: petState.settings?.aiModel || 'gemini-3.5-flash-lite'
+    });
+    if (!activeRequestFromInspector) {
+      chatInput.style.display = 'block';
+      if (typeof chatEscHint !== 'undefined' && chatEscHint) chatEscHint.style.display = 'block';
+      syncChatModeBar();
+      chatInput.disabled = false;
+      chatInput.placeholder = '對話... (Shift+Enter 換行)';
+      chatInput.focus();
+    } else {
+      chatInput.disabled = false;
+      chatInput.placeholder = '對話... (Shift+Enter 換行)';
+    }
+    bubbleKind = 'chat';
+    scheduleChatAutoHide();
+    pushModeStateToInspector();
+  }
+
+  function revertToTurn(turnIndex) {
+    if (isAIThinking || isAlarmActive) return;
+    const idx = parseInt(turnIndex, 10);
+    if (!Number.isFinite(idx) || idx < 0 || idx >= currentSessionTurns.length) return;
+
+    // 找出該輪對應的 user 提問起點（點在 AI 回覆上也一併撤回該問答）
+    let targetUserIdx = idx;
+    while (targetUserIdx > 0 && currentSessionTurns[targetUserIdx].role !== 'user') {
+      targetUserIdx -= 1;
+    }
+    const revertedTurn = currentSessionTurns[targetUserIdx];
+    const revertedText = revertedTurn && revertedTurn.role === 'user' ? String(revertedTurn.text || '') : '';
+
+    currentSessionTurns = currentSessionTurns.slice(0, targetUserIdx);
+    sessionContext = [];
+    currentSessionTurns.forEach((t) => {
+      const clean = String(t.text || '').trim();
+      if (!clean) return;
+      sessionContext.push({
+        role: t.role === 'user' ? 'user' : 'model',
+        parts: [{ text: clean }]
+      });
+    });
+    trimSessionContext(sessionContext, MAX_HISTORY_MESSAGES);
+
+    const lastKiwi = [...currentSessionTurns].reverse().find((t) => t.role === 'kiwi');
+    if (lastKiwi) {
+      lastRealReplyRaw = lastKiwi.text || '';
+      lastRealReply = renderMarkdown(lastRealReplyRaw);
+      lastReasoningTrajectory = lastKiwi.reasoningTrajectory || null;
+      if (chatBubble && chatBubble.style.display !== 'none') {
+        chatContent.innerHTML = lastRealReply;
+      }
+    } else {
+      lastRealReplyRaw = '';
+      lastRealReply = '';
+      lastReasoningTrajectory = null;
+      if (chatBubble) chatBubble.style.display = 'none';
+      if (chatContent) chatContent.innerHTML = '';
+      bubbleKind = 'none';
+    }
+    syncChatModeBar();
+
+    if (ipcRenderer && typeof ipcRenderer.send === 'function') {
+      try {
+        ipcRenderer.send('update-inspector-live', {
+          title: 'Wiki Wiki 對話展開檢閱',
+          content: lastRealReplyRaw || '',
+          sessionId: currentSessionId,
+          conversationTurns: currentSessionTurns.slice(),
+          reasoningTrajectory: lastReasoningTrajectory,
+          chatModeState: getChatModeState(),
+          prefillInput: revertedText,
+          timestamp: Date.now()
+        });
+      } catch (_) {}
+    }
+  }
+
   // 監聽來自檢閱板的代理核准卡片操作
   if (ipcRenderer && typeof ipcRenderer.on === 'function') {
     ipcRenderer.on('agent-approval-action', (_event, payload) => {
@@ -2968,6 +3105,14 @@ ${scenarioText}
     ipcRenderer.on('inspector-new-topic', () => {
       if (isAIThinking || isAlarmActive) return;
       closeActiveConversation({ keepInputOpen: false });
+    });
+
+    ipcRenderer.on('inspector-cancel-generation', () => {
+      cancelCurrentGeneration();
+    });
+
+    ipcRenderer.on('inspector-revert-turn', (_event, payload) => {
+      revertToTurn(payload && payload.turnIndex);
     });
 
     ipcRenderer.on('history-resume-session', (_event, payload) => {

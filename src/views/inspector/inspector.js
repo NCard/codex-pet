@@ -22,6 +22,7 @@ const copyLatestBtn = document.getElementById('btn-copy-latest');
 const openHistoryBtn = document.getElementById('btn-open-history');
 const newTopicBtn = document.getElementById('btn-new-topic');
 const inspectorInput = document.getElementById('inspector-input');
+const inspectorStopBtn = document.getElementById('btn-inspector-stop');
 const inspectorSlashPopover = document.getElementById('inspector-slash-popover');
 const inspectorAiWrap = document.getElementById('inspector-ai-wrap');
 const inspectorAiBtn = document.getElementById('inspector-ai-btn');
@@ -51,6 +52,7 @@ const reasoningBody = document.getElementById('reasoning-body');
 
 let currentRawText = '';
 let currentThreadCopyText = '';
+let latestRenderedTurns = [];
 
 function escapeHtml(str) {
   if (typeof str !== 'string') str = String(str || '');
@@ -246,7 +248,7 @@ function renderTurnImagesHtml(images) {
 
 function renderConversationTurns(turns, isRunning, runningTrajectory = null) {
   const parts = ['<div class="inspector-thread">'];
-  turns.forEach((turn) => {
+  turns.forEach((turn, idx) => {
     const isKiwi = turn.role === 'kiwi';
     const avatarHtml = isKiwi
       ? '<div class="inspector-turn-avatar"><img src="../../../assets/images/kiwi.png" alt="Wiki Wiki" /></div>'
@@ -265,17 +267,32 @@ function renderConversationTurns(turns, isRunning, runningTrajectory = null) {
       ? renderApprovalCardHtml(turn.pendingApproval)
       : '';
 
+    const disabledAttr = isRunning ? ' disabled' : '';
+    const actionsHtml = `
+      <div class="inspector-turn-actions">
+        <button type="button" class="turn-action-icon-btn copy" data-turn-action="copy" data-turn-idx="${idx}" title="複製此則內容">
+          ${getUiIconSvg('copy', { size: 13 })}
+        </button>
+        <button type="button" class="turn-action-icon-btn revert" data-turn-action="revert" data-turn-idx="${idx}" title="撤回此輪對話（並將提問帶回輸入框）"${disabledAttr}>
+          ${getUiIconSvg('undo', { size: 13 })}
+        </button>
+      </div>
+    `;
+
     parts.push(`
       <div class="inspector-turn ${isKiwi ? 'kiwi' : 'user'}">
         ${avatarHtml}
-        <div class="inspector-turn-bubble">
-          <div class="inspector-turn-header">
-            <span class="inspector-turn-sender">${sender}</span>
-            ${badgeHtml}
-            ${timeStr ? `<span class="inspector-turn-time">${escapeHtml(timeStr)}</span>` : ''}
+        <div class="inspector-turn-col">
+          <div class="inspector-turn-bubble">
+            <div class="inspector-turn-header">
+              <span class="inspector-turn-sender">${sender}</span>
+              ${badgeHtml}
+              ${timeStr ? `<span class="inspector-turn-time">${escapeHtml(timeStr)}</span>` : ''}
+            </div>
+            ${reasoningHtml}
+            <div class="inspector-turn-body">${bodyHtml}${imagesHtml}${approvalHtml}</div>
           </div>
-          ${reasoningHtml}
-          <div class="inspector-turn-body">${bodyHtml}${imagesHtml}${approvalHtml}</div>
+          ${actionsHtml}
         </div>
       </div>
     `);
@@ -307,8 +324,18 @@ function renderConversationTurns(turns, isRunning, runningTrajectory = null) {
 function updateInspector(data = {}) {
   currentRawText = data.content || '';
   const turns = Array.isArray(data.conversationTurns) ? data.conversationTurns : [];
+  latestRenderedTurns = turns.slice();
   const trajectory = data.reasoningTrajectory;
   const isRunning = Boolean(trajectory && trajectory.status === 'running');
+
+  if (inspectorStopBtn) {
+    inspectorStopBtn.style.display = isRunning ? 'inline-flex' : 'none';
+  }
+  if (typeof data.prefillInput === 'string' && inspectorInput) {
+    inspectorInput.value = data.prefillInput;
+    autoResizeInspectorInput();
+    inspectorInput.focus();
+  }
 
   if (turns.length > 0) {
     currentThreadCopyText = turns
@@ -652,6 +679,24 @@ if (contentEl) {
   }
 
   contentEl.addEventListener('click', (e) => {
+    const turnActionBtn = e.target.closest('[data-turn-action]');
+    if (turnActionBtn) {
+      const action = turnActionBtn.getAttribute('data-turn-action');
+      const idx = parseInt(turnActionBtn.getAttribute('data-turn-idx'), 10);
+      if (action === 'copy' && Number.isFinite(idx) && latestRenderedTurns[idx]) {
+        const rawText = String(latestRenderedTurns[idx].text || '');
+        clipboard.writeText(rawText);
+        const origHtml = turnActionBtn.innerHTML;
+        turnActionBtn.innerHTML = getUiIconSvg('check', { size: 13 });
+        setTimeout(() => { turnActionBtn.innerHTML = origHtml; }, 1200);
+        return;
+      }
+      if (action === 'revert' && Number.isFinite(idx) && !turnActionBtn.disabled) {
+        ipcRenderer.send('inspector-revert-turn', { turnIndex: idx });
+        return;
+      }
+    }
+
     const approvalBtn = e.target.closest('[data-approval-action]');
     if (approvalBtn) {
       const action = approvalBtn.getAttribute('data-approval-action');
@@ -704,6 +749,14 @@ if (contentEl) {
 if (openHistoryBtn) {
   openHistoryBtn.addEventListener('click', () => {
     ipcRenderer.send('open-history');
+  });
+}
+
+if (inspectorStopBtn) {
+  inspectorStopBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    ipcRenderer.send('inspector-cancel-generation');
   });
 }
 

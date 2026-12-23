@@ -1021,6 +1021,18 @@ app.whenReady().then(() => {
     }
   });
 
+  ipcMain.on('inspector-cancel-generation', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('inspector-cancel-generation');
+    }
+  });
+
+  ipcMain.on('inspector-revert-turn', (_event, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('inspector-revert-turn', payload);
+    }
+  });
+
   // 歷史視窗點擊「接續此對話」：載入該話題上下文回主對話框並聚焦
   ipcMain.on('history-resume-session', (_event, payload) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
