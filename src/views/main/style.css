@@ -1052,9 +1052,12 @@ body, html {
   overflow-wrap: break-word;
 }
 
-/* 當剪貼簿泡泡與對話框同時顯示時，動態縮減對話內容上限，確保上方剪貼簿泡泡與光暈完整呈現不裁切 */
+/* 當剪貼簿泡泡或截圖預覽列與對話框同時顯示時，動態縮減對話內容上限，確保上方標題與泡泡完整呈現不裁切 */
 #chat-container:has(#clipboard-badge:not([style*="display: none"])) #chat-content {
   max-height: max(96px, min(var(--chat-height, 240px), calc(100vh - 512px)));
+}
+#chat-container:has(#chat-attachments-bar:not([style*="display: none"])) #chat-content {
+  max-height: max(96px, min(var(--chat-height, 240px), calc(100vh - 486px)));
 }
 
 /* 對話氣泡左上角手動拖曳調整大小手柄 */
@@ -1216,29 +1219,37 @@ body, html {
   box-sizing: border-box;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
-  padding: 5px 8px;
-  margin-bottom: 4px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid rgba(99, 102, 241, 0.35);
-  border-radius: 10px;
-  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.1);
+  padding: 6px 10px 6px 12px;
+  background: rgba(248, 250, 252, 0.72);
+  border-bottom: 1px dashed rgba(148, 163, 184, 0.38);
   z-index: 25;
   -webkit-app-region: no-drag;
 }
 
+.chat-input-box.is-standalone .chat-attachments-bar {
+  padding-left: 24px;
+  border-radius: 14px 14px 0 0;
+}
+
+.chat-input-box.is-dragover {
+  border-color: #6366f1 !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16), 0 4px 12px rgba(0, 0, 0, 0.12) !important;
+}
+
 .chat-attachment-thumb {
   position: relative;
-  width: 42px;
-  height: 42px;
+  width: 34px;
+  height: 34px;
   border-radius: 6px;
   overflow: visible;
   flex-shrink: 0;
 }
 
 .chat-attachment-thumb img {
-  width: 42px;
-  height: 42px;
+  width: 34px;
+  height: 34px;
   object-fit: cover;
   border-radius: 6px;
   border: 1px solid #cbd5e1;
@@ -1249,14 +1260,14 @@ body, html {
   position: absolute;
   top: -5px;
   right: -5px;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
   border: none;
   background: #ef4444;
   color: #ffffff;
-  font-size: 10px;
-  line-height: 16px;
+  font-size: 9px;
+  line-height: 15px;
   text-align: center;
   padding: 0;
   cursor: pointer;
@@ -1264,6 +1275,9 @@ body, html {
 }
 
 .chat-attachment-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
   color: #4338ca;
   font-weight: 600;

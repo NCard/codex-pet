@@ -227,7 +227,7 @@ function init({
     });
     const label = document.createElement('span');
     label.className = 'chat-attachment-label';
-    label.textContent = `🖼️ 已附 ${pendingImages.length} 張截圖`;
+    label.innerHTML = `${getUiIconSvg('image', { size: 13 })}<span>已附 ${pendingImages.length} 張截圖</span>`;
     chatAttachmentsBar.appendChild(label);
   }
 
@@ -1182,6 +1182,40 @@ function init({
     }
   });
 
+  if (chatInputBox) {
+    chatInputBox.addEventListener('dragover', (e) => {
+      const types = e.dataTransfer && e.dataTransfer.types ? Array.from(e.dataTransfer.types) : [];
+      if (types.includes('Files')) {
+        e.preventDefault();
+        chatInputBox.classList.add('is-dragover');
+      }
+    });
+    chatInputBox.addEventListener('dragleave', () => {
+      chatInputBox.classList.remove('is-dragover');
+    });
+    chatInputBox.addEventListener('drop', (e) => {
+      chatInputBox.classList.remove('is-dragover');
+      const files = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+      let handled = false;
+      files.forEach((file) => {
+        if (file && file.type && file.type.startsWith('image/')) {
+          handled = true;
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (typeof reader.result === 'string') {
+              addPendingImageDataUrl(reader.result);
+            }
+          };
+          reader.readAsDataURL(file);
+        }
+      });
+      if (handled) {
+        e.preventDefault();
+        if (chatInput) chatInput.focus();
+      }
+    });
+  }
+
   function applyInputSnapshot(snap, { suppressSlashMenu = false } = {}) {
     if (!snap) return;
     chatInput.value = snap.value;
@@ -1400,7 +1434,10 @@ function init({
 
   async function sendMessage(text, sendOptions = {}) {
     const originalDraftText = typeof text === 'string' ? text : '';
-    const attachedImages = pendingImages.slice();
+    const externalImages = Array.isArray(sendOptions && sendOptions.attachedImages)
+      ? sendOptions.attachedImages.filter((s) => typeof s === 'string' && s.startsWith('data:image/')).slice(0, 3)
+      : [];
+    const attachedImages = externalImages.length > 0 ? externalImages : pendingImages.slice();
     if (!text && attachedImages.length === 0) return;
 
     function restoreDraftOnFailure() {
@@ -1408,13 +1445,15 @@ function init({
         chatInput.value = originalDraftText;
         inputHistory.pushEdit(chatInput.value, chatInput.value.length, chatInput.value.length);
       }
-      if (attachedImages.length > 0 && pendingImages.length === 0) {
+      if (externalImages.length === 0 && attachedImages.length > 0 && pendingImages.length === 0) {
         pendingImages = attachedImages.slice();
       }
       renderPendingImages();
     }
 
-    clearPendingImages();
+    if (externalImages.length === 0) {
+      clearPendingImages();
+    }
 
     if (isAlarmActive) {
       dismissAlarm('message');
@@ -2659,13 +2698,16 @@ ${scenarioText}
 
     ipcRenderer.on('inspector-send-message', (_event, payload) => {
       const msg = payload && typeof payload.text === 'string' ? payload.text.trim() : '';
-      if (!msg || isAIThinking || isAlarmActive) return;
+      const images = Array.isArray(payload && payload.images)
+        ? payload.images.filter((s) => typeof s === 'string' && s.startsWith('data:image/')).slice(0, 3)
+        : [];
+      if ((!msg && images.length === 0) || isAIThinking || isAlarmActive) return;
       hideMonologueIfPresent();
       if (bubbleTimeout) {
         clearTimeout(bubbleTimeout);
         bubbleTimeout = null;
       }
-      sendMessage(msg, { fromInspector: true });
+      sendMessage(msg || '請幫我看看這張截圖並說明重點！', { fromInspector: true, attachedImages: images });
     });
 
     const syncInspectorWindow = (content = '') => {

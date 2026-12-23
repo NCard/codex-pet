@@ -712,16 +712,117 @@ if (newTopicBtn) {
     ipcRenderer.send('inspector-new-topic');
     inspectorInputHistory.clearContext();
     seededHistorySessionId = '';
+    clearInspectorPendingImages();
     closeInspectorSlashMenu();
     currentRawText = '';
     currentThreadCopyText = '';
     if (contentEl) {
-      contentEl.innerHTML = '<div style="padding: 28px 16px; text-align: center; color: #64748b;">✨ 已開啟新話題，直接在下方輸入框開始聊聊吧！</div>';
+      contentEl.innerHTML = '<div style="padding: 28px 16px; text-align: center; color: #64748b;">目前沒有進行中的對話，可直接輸入開啟新話題，或點擊上方「歷史」接續先前的對話</div>';
     }
     if (reasoningContainer) reasoningContainer.style.display = 'none';
     if (metaCharsEl) metaCharsEl.textContent = '0 字元';
     if (inspectorInput) inspectorInput.focus();
   });
+}
+
+const inspectorFloatingCard = document.getElementById('inspector-floating-card');
+const inspectorAttachmentsBar = document.getElementById('inspector-attachments-bar');
+let inspectorPendingImages = [];
+let inspectorAttachNoticeTimer = null;
+
+function clearInspectorPendingImages() {
+  inspectorPendingImages = [];
+  renderInspectorPendingImages();
+}
+
+function showInspectorAttachNotice(msg) {
+  if (!inspectorAttachmentsBar) return;
+  if (inspectorAttachNoticeTimer) clearTimeout(inspectorAttachNoticeTimer);
+  inspectorAttachmentsBar.style.display = 'flex';
+  inspectorAttachmentsBar.innerHTML = `<span class="inspector-attachment-notice">${escapeHtml(msg)}</span>`;
+  inspectorAttachNoticeTimer = setTimeout(() => {
+    inspectorAttachNoticeTimer = null;
+    renderInspectorPendingImages();
+  }, 4200);
+}
+
+function renderInspectorPendingImages() {
+  if (!inspectorAttachmentsBar) return;
+  if (inspectorPendingImages.length === 0) {
+    inspectorAttachmentsBar.style.display = 'none';
+    inspectorAttachmentsBar.innerHTML = '';
+    return;
+  }
+  inspectorAttachmentsBar.style.display = 'flex';
+  inspectorAttachmentsBar.innerHTML = '';
+  inspectorPendingImages.forEach((dataUrl, idx) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'inspector-attachment-thumb';
+    const img = document.createElement('img');
+    img.src = dataUrl;
+    img.alt = `截圖 ${idx + 1}`;
+    img.title = '點擊放大預覽';
+    img.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (lightboxEl && lightboxImg) {
+        lightboxImg.src = dataUrl;
+        lightboxEl.style.display = 'flex';
+      }
+    });
+    const rmBtn = document.createElement('button');
+    rmBtn.type = 'button';
+    rmBtn.className = 'inspector-attachment-remove';
+    rmBtn.textContent = '✕';
+    rmBtn.title = '移除這張截圖';
+    rmBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      inspectorPendingImages.splice(idx, 1);
+      renderInspectorPendingImages();
+      if (inspectorInput) inspectorInput.focus();
+    });
+    wrap.appendChild(img);
+    wrap.appendChild(rmBtn);
+    inspectorAttachmentsBar.appendChild(wrap);
+  });
+  const label = document.createElement('span');
+  label.className = 'inspector-attachment-label';
+  label.innerHTML = `${getUiIconSvg('image', { size: 13 })}<span>已附 ${inspectorPendingImages.length} 張截圖</span>`;
+  inspectorAttachmentsBar.appendChild(label);
+}
+
+function addInspectorPendingImageDataUrl(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string') return;
+  if (!latestModeState.enableHighTierAgent) {
+    showInspectorAttachNotice('請先至「設定中心 › 深度思考代理」開啟高階代理，才能傳送截圖分析喔！');
+    return;
+  }
+  if (inspectorPendingImages.length >= 3) {
+    inspectorPendingImages.shift();
+  }
+  inspectorPendingImages.push(dataUrl);
+  if (!latestModeState.useHighTierMode) {
+    ipcRenderer.send('inspector-set-mode', { useHighTierMode: true });
+  }
+  renderInspectorPendingImages();
+}
+
+function handleInspectorImageFiles(files) {
+  let handled = false;
+  Array.from(files || []).forEach((file) => {
+    if (file && file.type && file.type.startsWith('image/')) {
+      handled = true;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          addInspectorPendingImageDataUrl(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  });
+  return handled;
 }
 
 const inspectorInputHistory = createChatInputHistory();
@@ -833,15 +934,77 @@ autoResizeInspectorInput();
 function submitInspectorMessage() {
   if (!inspectorInput) return;
   const text = inspectorInput.value.trim();
-  if (!text) return;
-  inspectorInputHistory.recordSent(text);
+  const images = inspectorPendingImages.slice();
+  if (!text && images.length === 0) return;
+  const finalText = text || '請幫我看看這張截圖並說明重點！';
+  if (text) inspectorInputHistory.recordSent(text);
   closeInspectorSlashMenu();
   inspectorInput.value = '';
+  clearInspectorPendingImages();
   autoResizeInspectorInput();
-  ipcRenderer.send('inspector-send-message', { text });
+  ipcRenderer.send('inspector-send-message', { text: finalText, images });
 }
 
 if (inspectorInput) {
+  inspectorInput.addEventListener('paste', (e) => {
+    let handledImage = false;
+    const items = e.clipboardData && e.clipboardData.items ? Array.from(e.clipboardData.items) : [];
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          handledImage = true;
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (typeof reader.result === 'string') {
+              addInspectorPendingImageDataUrl(reader.result);
+            }
+          };
+          reader.readAsDataURL(file);
+        }
+      }
+    }
+    if (!handledImage) {
+      try {
+        const { clipboard } = require('electron');
+        if (clipboard && typeof clipboard.readImage === 'function') {
+          const nativeImg = clipboard.readImage();
+          if (nativeImg && !nativeImg.isEmpty()) {
+            const hasText = Boolean((e.clipboardData && e.clipboardData.getData('text')) || '');
+            if (!hasText) {
+              handledImage = true;
+              addInspectorPendingImageDataUrl(nativeImg.toDataURL());
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    if (handledImage) {
+      e.preventDefault();
+    }
+  });
+
+  if (inspectorFloatingCard) {
+    inspectorFloatingCard.addEventListener('dragover', (e) => {
+      const types = e.dataTransfer && e.dataTransfer.types ? Array.from(e.dataTransfer.types) : [];
+      if (types.includes('Files')) {
+        e.preventDefault();
+        inspectorFloatingCard.classList.add('is-dragover');
+      }
+    });
+    inspectorFloatingCard.addEventListener('dragleave', () => {
+      inspectorFloatingCard.classList.remove('is-dragover');
+    });
+    inspectorFloatingCard.addEventListener('drop', (e) => {
+      inspectorFloatingCard.classList.remove('is-dragover');
+      const files = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files : [];
+      if (handleInspectorImageFiles(files)) {
+        e.preventDefault();
+        if (inspectorInput) inspectorInput.focus();
+      }
+    });
+  }
+
   inspectorInput.addEventListener('input', () => {
     inspectorInputHistory.pushEdit(inspectorInput.value, inspectorInput.selectionStart, inspectorInput.selectionEnd);
     autoResizeInspectorInput();

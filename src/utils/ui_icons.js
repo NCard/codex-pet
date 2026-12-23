@@ -376,6 +376,12 @@ const ICON_PATHS = {
     '<path d="M5.5 5.5L18.5 18.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     '<path d="M5.5 11.2V5.5H11.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
     '<path d="M18.5 12.8V18.5H12.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+  ].join(''),
+
+  image: [
+    '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="rgba(99, 102, 241, 0.14)" stroke="#4f46e5" stroke-width="1.7"/>',
+    '<circle cx="8.5" cy="9.5" r="1.5" fill="#6366f1"/>',
+    '<path d="M4.8 17L9.6 12.4L12.8 15.4L15.6 12.8L19.2 17" stroke="#4f46e5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
   ].join('')
 };
 
