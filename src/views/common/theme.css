@@ -100,10 +100,10 @@ button:disabled {
   --theme-menu-hover-text: #2e7d32;
   --theme-menu-sep: rgba(197, 225, 165, 0.5);
 
-  --theme-bubble-bg: rgba(255, 255, 255, 0.96);
-  --theme-bubble-border: rgba(41, 182, 246, 0.45);
+  --theme-bubble-bg: rgba(255, 254, 251, 0.97);
+  --theme-bubble-border: rgba(148, 163, 184, 0.34);
   --theme-bubble-text: #1e293b;
-  --theme-bubble-title: #0284c7;
+  --theme-bubble-title: #1e293b;
 
   --theme-scrollbar-thumb: #c5e1a5;
   --theme-scrollbar-thumb-hover: #9cc069;

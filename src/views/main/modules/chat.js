@@ -1984,7 +1984,8 @@ ${scenarioText}
             trimSessionContext(sessionContext);
 
             const sec = ((delegateRes.elapsedMs || 0) / 1000).toFixed(1);
-            const badgeHtml = `<div class="high-tier-badge">✨ ${escapeHtml(delegateRes.agentName || agentLabel)} 深度思考 (${escapeHtml(delegateRes.model || 'Flagship')} • ${sec}s)</div>`;
+            const agentBadgeIcon = getActiveHighTierAgentId() === 'antigravity' ? 'antigravity' : 'codex';
+            const badgeHtml = `<div class="high-tier-badge">${getUiIconSvg(agentBadgeIcon, { size: 12 })}<span>${escapeHtml(delegateRes.agentName || agentLabel)} 深度思考 (${escapeHtml(delegateRes.model || 'Flagship')} • ${sec}s)</span></div>`;
             const traceSteps = Array.isArray(delegateRes.progressSteps) ? delegateRes.progressSteps : [];
             proTrajectory.status = 'completed';
             proTrajectory.durationMs = delegateRes.elapsedMs || (Date.now() - startWaitMs);
@@ -1996,7 +1997,7 @@ ${scenarioText}
             };
             lastReasoningTrajectory = finalProTrajectory;
             const traceHtml = traceSteps.length > 0
-              ? `<details class="high-tier-trace"><summary>📋 執行與推理過程（${traceSteps.length} 步）</summary><div class="high-tier-trace-list">${traceSteps.map((st) => {
+              ? `<details class="high-tier-trace"><summary>${getUiIconSvg('note', { size: 12 })}<span>執行與推理過程（${traceSteps.length} 步）</span></summary><div class="high-tier-trace-list">${traceSteps.map((st) => {
                 const secTag = typeof st.elapsedMs === 'number' ? ` <span class="high-tier-trace-sec">${(st.elapsedMs / 1000).toFixed(1)}s</span>` : '';
                 return `<div class="high-tier-trace-item">${escapeHtml(`${st.icon || '•'} ${st.label}`)}${secTag}</div>`;
               }).join('')}</div></details>`
