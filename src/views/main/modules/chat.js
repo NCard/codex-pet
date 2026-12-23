@@ -1578,6 +1578,7 @@ function init({
   });
 
   async function sendMessage(text, sendOptions = {}) {
+    const fromInspector = Boolean(sendOptions && sendOptions.fromInspector);
     const originalDraftText = typeof text === 'string' ? text : '';
     const externalImages = Array.isArray(sendOptions && sendOptions.attachedImages)
       ? sendOptions.attachedImages.filter((s) => typeof s === 'string' && s.startsWith('data:image/')).slice(0, 3)
@@ -1915,12 +1916,17 @@ function init({
         }
         pushModeStateToInspector();
         
-        chatInput.style.display = 'block';
-        if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
-        syncChatModeBar();
-        chatInput.disabled = false;
-        chatInput.placeholder = '對話... (Shift+Enter 換行)';
-        chatInput.focus();
+        if (!fromInspector) {
+          chatInput.style.display = 'block';
+          if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+          syncChatModeBar();
+          chatInput.disabled = false;
+          chatInput.placeholder = '對話... (Shift+Enter 換行)';
+          chatInput.focus();
+        } else {
+          chatInput.disabled = false;
+          chatInput.placeholder = '對話... (Shift+Enter 換行)';
+        }
         isAIThinking = false;
         if (typeof onThinkingChange === 'function') onThinkingChange(false);
         if (typeof onSpeakBurst === 'function') onSpeakBurst(1500);
@@ -2162,20 +2168,41 @@ ${scenarioText}
             }
             chatContent.innerHTML = `${namePrefix}${escapeHtml(personaError)}`;
             proTrajectory.status = 'error';
+            proTrajectory.error = rawErr || personaError;
             proTrajectory.durationMs = Date.now() - startWaitMs;
             lastReasoningTrajectory = proTrajectory;
+            pushSessionTurn({
+              role: 'kiwi',
+              text: personaError,
+              timestamp: Date.now(),
+              category: 'pro',
+              model: (delegateRes && delegateRes.model) || '',
+              agentName: (delegateRes && delegateRes.agentName) || agentLabel,
+              reasoningTrajectory: JSON.parse(JSON.stringify(proTrajectory))
+            });
+            saveChatHistory('kiwi', personaError, {
+              sessionId: turnSessionId,
+              category: 'pro',
+              model: (delegateRes && delegateRes.model) || '',
+              agentName: (delegateRes && delegateRes.agentName) || agentLabel
+            });
             broadcastLiveInspector(personaError);
           }
 
-          chatInput.style.display = 'block';
-          if (typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
-          syncChatModeBar();
-          if (!delegateRes || !delegateRes.ok) {
-            restoreDraftOnFailure();
+          if (!fromInspector) {
+            chatInput.style.display = 'block';
+            if (typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+            syncChatModeBar();
+            if (!delegateRes || !delegateRes.ok) {
+              restoreDraftOnFailure();
+            }
+            chatInput.disabled = false;
+            chatInput.placeholder = '對話... (Shift+Enter 換行)';
+            chatInput.focus();
+          } else {
+            chatInput.disabled = false;
+            chatInput.placeholder = '對話... (Shift+Enter 換行)';
           }
-          chatInput.disabled = false;
-          chatInput.placeholder = '對話... (Shift+Enter 換行)';
-          chatInput.focus();
           isAIThinking = false;
           if (typeof onThinkingChange === 'function') onThinkingChange(false);
           bubbleKind = 'chat';
@@ -2609,13 +2636,18 @@ ${scenarioText}
         });
         broadcastLiveInspector(finalResponseText || '');
         
-        // 重新啟用輸入框
-        chatInput.style.display = 'block';
-        if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
-        syncChatModeBar();
-        chatInput.disabled = false;
-        chatInput.placeholder = '對話... (Shift+Enter 換行)';
-        chatInput.focus();
+        // 重新啟用輸入框（若由檢閱板發送則不搶焦點彈出泡泡輸入框）
+        if (!fromInspector) {
+          chatInput.style.display = 'block';
+          if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+          syncChatModeBar();
+          chatInput.disabled = false;
+          chatInput.placeholder = '對話... (Shift+Enter 換行)';
+          chatInput.focus();
+        } else {
+          chatInput.disabled = false;
+          chatInput.placeholder = '對話... (Shift+Enter 換行)';
+        }
         isAIThinking = false;
         if (typeof onThinkingChange === 'function') onThinkingChange(false);
         if (typeof onSpeakBurst === 'function') onSpeakBurst(1800);
@@ -2638,39 +2670,63 @@ ${scenarioText}
           sessionContext.pop();
         }
 
+        console.error(err);
+        try { require('fs').writeFileSync('chat_error.log', err.stack || err.message || JSON.stringify(err)); } catch(e){}
+        // 判斷是否為額度用盡的錯誤 (429 / RESOURCE_EXHAUSTED) 或 伺服器忙碌 (503)
+        let friendlyErrorText = '咕啾？我的小腦袋打結了，網路連線好像怪怪的 😵‍💫';
+        if (err.status === 429 || err.status === 'RESOURCE_EXHAUSTED' || (err.message && (err.message.includes('429') || err.message.includes('quota')))) {
+          const quotaSummary = getUsageSummary(petState.settings?.aiModel);
+          const r = quotaSummary.resetInfo;
+          if (quotaSummary.isRateLimitClose || (err.message && err.message.includes('minute'))) {
+            friendlyErrorText = '咕啾！主人您問得太快啦 (•ө•) 每分鐘有 15 次頻率限制，請稍候 30 秒再跟我聊喔！';
+          } else {
+            friendlyErrorText = `嗚嗚，今天的免費額度好像用完了 😭 預計將於今日 ${r.resetTimeStr}（倒數約 ${r.remainingHours} 小時 ${r.remainingMinutes} 分）自動重設！也可以至設定中心更換 API Key 喔！`;
+          }
+        } else if (err.status === 503 || err.status === 'UNAVAILABLE' || (err.message && err.message.includes('503'))) {
+          friendlyErrorText = 'Google 伺服器現在大塞車，請等一下再跟我說話喔！ 😵‍💫';
+        } else if (attachedImages.length > 0 && err.message && /image|vision|multimodal|inline_data|media/i.test(err.message)) {
+          friendlyErrorText = '目前一般模式選擇的模型不支援圖片輸入，建議改用支援視覺的模型（如 Gemini）或切換到深度思考再試試喔！';
+        }
+
+        const activeModelForErr = petState.settings?.aiModel || 'gemini-3.5-flash-lite';
+        lastRealReplyRaw = friendlyErrorText;
+        lastRealReply = `${namePrefix}${escapeHtml(friendlyErrorText)}`;
+        chatContent.innerHTML = lastRealReply;
+
         if (currentTrajectory) {
           currentTrajectory.status = 'error';
           currentTrajectory.error = err.message || '發生錯誤';
           currentTrajectory.endTime = Date.now();
           currentTrajectory.durationMs = currentTrajectory.endTime - currentTrajectory.startTime;
-          broadcastLiveInspector();
+          lastReasoningTrajectory = currentTrajectory;
         }
-        
-        console.error(err);
-        try { require('fs').writeFileSync('chat_error.log', err.stack || err.message || JSON.stringify(err)); } catch(e){}
-        // 判斷是否為額度用盡的錯誤 (429 / RESOURCE_EXHAUSTED) 或 伺服器忙碌 (503)
-        if (err.status === 429 || err.status === 'RESOURCE_EXHAUSTED' || (err.message && (err.message.includes('429') || err.message.includes('quota')))) {
-          const quotaSummary = getUsageSummary(petState.settings?.aiModel);
-          const r = quotaSummary.resetInfo;
-          if (quotaSummary.isRateLimitClose || (err.message && err.message.includes('minute'))) {
-            chatContent.innerHTML = `${namePrefix}咕啾！主人您問得太快啦 (•ө•) 每分鐘有 15 次頻率限制，請稍候 30 秒再跟我聊喔！`;
-          } else {
-            chatContent.innerHTML = `${namePrefix}嗚嗚，今天的免費額度好像用完了 😭 預計將於今日 ${r.resetTimeStr}（倒數約 ${r.remainingHours} 小時 ${r.remainingMinutes} 分）自動重設！也可以至設定中心更換 API Key 喔！`;
-          }
-        } else if (err.status === 503 || err.status === 'UNAVAILABLE' || (err.message && err.message.includes('503'))) {
-          chatContent.innerHTML = `${namePrefix}Google 伺服器現在大塞車，請等一下再跟我說話喔！ 😵‍💫`;
-        } else if (attachedImages.length > 0 && err.message && /image|vision|multimodal|inline_data|media/i.test(err.message)) {
-          chatContent.innerHTML = `${namePrefix}目前一般模式選擇的模型不支援圖片輸入，建議改用支援視覺的模型（如 Gemini）或切換到深度思考再試試喔！`;
+        pushSessionTurn({
+          role: 'kiwi',
+          text: friendlyErrorText,
+          timestamp: Date.now(),
+          category: 'ai',
+          model: activeModelForErr,
+          reasoningTrajectory: currentTrajectory ? JSON.parse(JSON.stringify(currentTrajectory)) : null
+        });
+        saveChatHistory('kiwi', friendlyErrorText, {
+          sessionId: turnSessionId,
+          category: 'ai',
+          model: activeModelForErr
+        });
+        broadcastLiveInspector(friendlyErrorText);
+
+        if (!fromInspector) {
+          chatInput.style.display = 'block';
+          if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
+          syncChatModeBar();
+          restoreDraftOnFailure();
+          chatInput.disabled = false;
+          chatInput.placeholder = '對話... (Shift+Enter 換行)';
+          chatInput.focus();
         } else {
-          chatContent.innerHTML = `${namePrefix}咕啾？我的小腦袋打結了，網路連線好像怪怪的 😵‍💫`;
+          chatInput.disabled = false;
+          chatInput.placeholder = '對話... (Shift+Enter 換行)';
         }
-        chatInput.style.display = 'block';
-        if(typeof chatEscHint !== 'undefined') chatEscHint.style.display = 'block';
-        syncChatModeBar();
-        restoreDraftOnFailure();
-        chatInput.disabled = false;
-        chatInput.placeholder = '對話... (Shift+Enter 換行)';
-        chatInput.focus();
         bubbleKind = 'chat';
         scheduleChatAutoHide();
       }
