@@ -185,6 +185,9 @@ function init({
   const chatWorkdirBtn = typeof document !== 'undefined' ? document.getElementById('chat-workdir-btn') : null;
   const chatWorkdirPopover = typeof document !== 'undefined' ? document.getElementById('chat-workdir-popover') : null;
   const chatAttachmentsBar = typeof document !== 'undefined' ? document.getElementById('chat-attachments-bar') : null;
+  const petNoticeToast = typeof document !== 'undefined' ? document.getElementById('pet-notice-toast') : null;
+  let noticeToastTimeout = null;
+  let lastThinkingHtml = '';
   let useHighTierMode = false;
   let pendingImages = []; // array of base64 dataURLs (max 3)
 
@@ -1016,8 +1019,49 @@ function init({
   // 設定名稱前綴的 HTML
   
 
+  function hideNoticeToast() {
+    if (noticeToastTimeout) {
+      clearTimeout(noticeToastTimeout);
+      noticeToastTimeout = null;
+    }
+    if (petNoticeToast) {
+      petNoticeToast.style.display = 'none';
+      petNoticeToast.innerHTML = '';
+    }
+  }
+
+  function showNoticeToast(htmlOrText, duration = 5000) {
+    if (!petNoticeToast) return;
+    if (noticeToastTimeout) clearTimeout(noticeToastTimeout);
+    petNoticeToast.innerHTML = String(htmlOrText || '');
+    petNoticeToast.style.display = 'block';
+    if (duration > 0) {
+      noticeToastTimeout = setTimeout(() => {
+        hideNoticeToast();
+      }, duration);
+    }
+  }
+
+  if (petNoticeToast) {
+    petNoticeToast.addEventListener('click', (e) => {
+      e.stopPropagation();
+      hideNoticeToast();
+    });
+  }
+
+  function isMainChatProtected() {
+    const inputVisible = Boolean(chatInput && chatInput.style.display !== 'none');
+    const activeChatVisible = Boolean(chatBubble && chatBubble.style.display !== 'none' && bubbleKind === 'chat');
+    return Boolean(isAIThinking || inputVisible || activeChatVisible);
+  }
+
   function showTempBubble(text, duration = 5000) {
     if (isAlarmActive || bubbleKind === 'reminder' || bubbleKind === 'system') return; // 不要覆蓋提醒、鬧鐘或系統進度氣泡
+    // 思考中或對話／輸入框開啟期間：徹底分流到獨立輕量 Toast，絕不覆蓋或關閉主氣泡
+    if (isMainChatProtected()) {
+      showNoticeToast(text, duration);
+      return;
+    }
     cancelChatAutoHide();
     bubbleKind = 'temp';
     chatBubble.style.display = 'block';
@@ -1026,7 +1070,7 @@ function init({
     
     if (bubbleTimeout) clearTimeout(bubbleTimeout);
     bubbleTimeout = setTimeout(() => {
-      if (isAlarmActive || bubbleKind !== 'temp') return;
+      if (isAlarmActive || isAIThinking || bubbleKind !== 'temp') return;
       chatBubble.style.display = 'none';
       bubbleKind = 'none';
       syncChatModeBar();
@@ -1057,16 +1101,16 @@ function init({
   
   ipcRenderer.on('show-update-progress', (event, { percent, speed, text }) => {
     if (isAlarmActive) return;
+    const html = text || `📥 正在下載更新... <b>${percent}%</b> <span style="font-size:11px; opacity:0.85;">(${speed})</span>`;
+    if (isMainChatProtected()) {
+      showNoticeToast(html, 4500);
+      return;
+    }
     cancelChatAutoHide();
     bubbleKind = 'system';
     chatBubble.style.display = 'block';
     if (bubbleTimeout) clearTimeout(bubbleTimeout);
-    
-    if (text) {
-      chatContent.innerHTML = text;
-    } else {
-      chatContent.innerHTML = `📥 正在下載更新... <b>${percent}%</b><br><span style="font-size:11px; color:#555;">(${speed})</span>`;
-    }
+    chatContent.innerHTML = html;
   });
   
 
@@ -1506,7 +1550,8 @@ function init({
     chatInput.disabled = true;
     chatInput.value = '';
     chatBubble.style.display = 'block';
-    chatContent.innerHTML = `${namePrefix}${getDialogue('system', 'thinking')}`;
+    lastThinkingHtml = `${namePrefix}${getDialogue('system', 'thinking')}`;
+    chatContent.innerHTML = lastThinkingHtml;
     
     // 指令模式與上下文逾時檢查（先決定本次的 sessionId 與分類，再寫入對話紀錄）
     const nowBeforeSend = Date.now();
@@ -2800,8 +2845,12 @@ ${scenarioText}
       return;
     }
 
-    // AI / 深度思考執行中：保留思考進度泡泡（若被隱藏則重新顯示），不覆寫成上一次紀錄
+    // AI / 深度思考執行中：保留思考進度泡泡（若被隱藏則重新顯示），絕不顯示過期通知
     if (isAIThinking) {
+      bubbleKind = 'chat';
+      if (chatContent && !chatContent.innerHTML.trim() && lastThinkingHtml) {
+        chatContent.innerHTML = lastThinkingHtml;
+      }
       chatBubble.style.display = 'block';
       return;
     }

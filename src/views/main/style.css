@@ -2840,3 +2840,50 @@ body, html {
   top: auto !important;
   bottom: calc(100% + 6px) !important;
 }
+
+/* 🔔 對話／思考中自動通知輕量 Toast 膠囊（與主氣泡徹底分流，不覆蓋思考與對話內容） */
+.pet-notice-toast {
+  width: fit-content;
+  max-width: min(var(--chat-width, 320px), 340px);
+  box-sizing: border-box;
+  margin: 0 auto 6px auto;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.24);
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  z-index: 45;
+  animation: petNoticeToastIn 0.2s ease-out;
+}
+
+.pet-notice-toast b,
+.pet-notice-toast strong {
+  color: #fde68a;
+}
+
+.pet-notice-toast code {
+  background: rgba(255, 255, 255, 0.14);
+  color: #bae6fd;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+@keyframes petNoticeToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

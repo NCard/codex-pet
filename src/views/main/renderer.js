@@ -552,6 +552,8 @@ let lastIgnoreState = null;
 let ignoreMouseTimer = null;
 
 const INTERACTIVE_MOUSE_SELECTOR = [
+  '#pet-notice-toast',
+  '.pet-notice-toast',
   '.chat-bubble',
   '#chat-resize-handle',
   '#chat-input-resize-handle',

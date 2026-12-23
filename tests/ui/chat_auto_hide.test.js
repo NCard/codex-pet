@@ -151,4 +151,47 @@ describe('Chat Auto-Hide on Blur / Idle with Draft Preservation Tests', () => {
     expect(chatInput.style.display).toBe('none');
     expect(chatInput.value).toBe('正在思考中...繼續打字');
   });
+
+  test('routes hourly chime / auto temp bubbles to #pet-notice-toast while chat is open or AI is thinking', () => {
+    const toast = document.createElement('div');
+    toast.id = 'pet-notice-toast';
+    toast.style.display = 'none';
+    document.body.appendChild(toast);
+
+    // Re-init with toast element present in DOM
+    const chat2 = require('../../src/views/main/modules/chat');
+    const api2 = chat2.init({
+      chatBubble, chatContent, chatClose: document.getElementById('chat-close'),
+      chatClear: document.getElementById('chat-clear'), chatInput,
+      chatEscHint: document.getElementById('chat-esc-hint'),
+      customMenu: document.getElementById('custom-menu'),
+      kiwi: document.getElementById('kiwi'),
+      kiwiAccessory: document.getElementById('kiwi-accessory'),
+      namePrefix: '<b>Wiki Wiki：</b>',
+      petState: { settings: { chatAutoHideEnabled: true, chatAutoHideBlurSec: 60, chatAutoHideIdleSec: 180 } },
+      savePetState: jest.fn(), loadPetState: jest.fn(), applyOutfitPos: jest.fn(),
+      getIsWorking: () => false, setIsWorking: jest.fn(),
+      laser: { getIsLaserGameActive: () => false, toggleLaserGame: jest.fn() },
+      ai: null, mcpClient: null, geminiTools: null, crypto: {},
+      saveChatHistory: jest.fn(), resetIdle: jest.fn(),
+      ipcRenderer: { on: jest.fn(), send: jest.fn(), invoke: jest.fn() },
+      onThinkingChange: jest.fn(), onSpeakBurst: jest.fn()
+    });
+
+    // While chat is open, showTempBubble should NOT overwrite chatContent or close chatBubble
+    api2.openChat();
+    chatContent.innerHTML = '<b>Wiki Wiki：</b>深度思考中...';
+    chatBubble.style.display = 'block';
+
+    api2.showTempBubble('🔔 整點報時 10:00！記得喝口水喔～', 5000);
+    expect(chatContent.innerHTML).toBe('<b>Wiki Wiki：</b>深度思考中...');
+    expect(toast.style.display).toBe('block');
+    expect(toast.innerHTML).toContain('整點報時 10:00');
+
+    // After toast expires, chatBubble must STILL be open and intact
+    jest.advanceTimersByTime(6000);
+    expect(toast.style.display).toBe('none');
+    expect(chatBubble.style.display).toBe('block');
+    expect(chatContent.innerHTML).toBe('<b>Wiki Wiki：</b>深度思考中...');
+  });
 });
