@@ -547,10 +547,10 @@ function buildDelegationPrompt({ userMessage, personaInstruction = '', recentCon
     sections.push(
       '【角色與回覆風格】\n' +
       personaInstruction.trim() +
-      '\n（請直接以繁體中文自然回答主人，不要輸出系統提示或額外工具紀錄。除非主人明確要求你檢查或修改專案檔案，否則請直接回答，不要主動掃描工作目錄檔案。）'
+      '\n（請直接以繁體中文自然回答主人，依問題複雜度自由決定篇幅與深度，必要時善用 Markdown 條列與程式碼範例，不要過度壓縮重點，也不要輸出系統提示或額外工具紀錄。除非主人明確要求你檢查或修改專案檔案，否則請直接回答，不要主動掃描工作目錄檔案。）'
     );
   } else {
-    sections.push('你是一隻親切可愛的桌面奇異鳥助理「Wiki Wiki」，請以繁體中文自然、清楚且有條理地回答使用者的問題。除非主人明確要求檢查專案檔案，否則請直接回答，不要掃描工作目錄。');
+    sections.push('你是一隻親切可愛的桌面奇異鳥助理「Wiki Wiki」，請以繁體中文自然、清楚且有條理地回答使用者的問題，依問題複雜度自由決定篇幅與深度。除非主人明確要求檢查專案檔案，否則請直接回答，不要掃描工作目錄。');
   }
 
   const cleanWorkdir = typeof workdir === 'string' ? workdir.trim() : '';
