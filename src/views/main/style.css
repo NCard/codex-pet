@@ -1956,6 +1956,18 @@ body, html {
   border-bottom-color: rgba(147, 197, 253, 0.78);
 }
 
+.monologue-bubble.ai-spark-mode {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(245, 243, 255, 0.94));
+  border-color: rgba(139, 92, 246, 0.62);
+  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.18), 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.monologue-bubble.ai-spark-mode::after {
+  background: rgba(245, 243, 255, 0.94);
+  border-right-color: rgba(139, 92, 246, 0.62);
+  border-bottom-color: rgba(139, 92, 246, 0.62);
+}
+
 .monologue-icon {
   font-size: 14px;
   flex-shrink: 0;

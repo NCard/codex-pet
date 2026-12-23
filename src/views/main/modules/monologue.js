@@ -4,6 +4,7 @@ const {
   buildAIMonologuePrompt
 } = require('../../../utils/monologue');
 const { recordUsage, getUsageSummary } = require('../../../utils/usage_tracker');
+const { getUiIconSvg } = require('../../../utils/ui_icons');
 
 /**
  * Wiki Wiki 自言自語互動模組 (modules/monologue.js)
@@ -124,17 +125,19 @@ function init({
     };
   }
 
-  async function tryGenerateAISpark(context) {
+  async function tryGenerateAISpark(context, { force = false } = {}) {
     const settings = getSettings();
     if (!settings.monologueUseAI || context.isSleeping) return null;
 
     const activeAI = typeof getAI === 'function' ? getAI() : null;
     if (!activeAI || typeof activeAI.generateContent !== 'function') return null;
 
-    // 頻率保護：預設每 4 次才用 AI 靈感 1 次（自訂個性時每 2 次 1 次），避免消耗免費額度
-    const isCustomPersonality = context.personality === 'custom' && Boolean(context.customPrompt);
-    const interval = isCustomPersonality ? 2 : 4;
-    if ((spokenCount + 1) % interval !== 0) return null;
+    // 頻率保護：手動點「試說一句」時優先立即嘗試 AI；自動排程則每 3 次 1 次（自訂個性每 2 次 1 次）避免過度消耗額度
+    if (!force) {
+      const isCustomPersonality = context.personality === 'custom' && Boolean(context.customPrompt);
+      const interval = isCustomPersonality ? 2 : 3;
+      if ((spokenCount + 1) % interval !== 0) return null;
+    }
 
     const activeModel = settings.aiModel || 'gemini-3.5-flash-lite';
     const providerId = (settings.aiProvider || 'gemini').toLowerCase();
@@ -149,12 +152,13 @@ function init({
 
     const prompt = buildAIMonologuePrompt(context);
     try {
-      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000));
+      // 保留足夠 maxOutputTokens（256）避免 Gemini 思考模型把額度吃光回傳空字串，並放寬超時至 12 秒
+      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 12000));
       const resp = await Promise.race([
         activeAI.generateContent({
           model: activeModel,
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          config: { maxOutputTokens: 80 }
+          config: { maxOutputTokens: 256 }
         }),
         timeoutPromise
       ]);
@@ -166,6 +170,8 @@ function init({
           candidateTokens: resp.usageMetadata.candidatesTokenCount || 0,
           totalTokens: resp.usageMetadata.totalTokenCount || 0
         });
+      } else if (resp) {
+        recordUsage({ model: activeModel });
       }
 
       const rawText = (resp && resp.text ? String(resp.text) : '')
@@ -173,21 +179,32 @@ function init({
         .replace(/\s+/g, ' ')
         .trim();
 
-      if (rawText && rawText.length >= 4 && rawText.length <= 60) {
+      if (rawText && rawText.length >= 2 && rawText.length <= 80) {
         picker.recordSpoken(rawText, 'ai-spark');
         return { text: rawText, category: 'ai-spark', isDream: false };
       }
-    } catch {
-      // AI 失敗或超時時靜默回退至豐富本機語料庫
+    } catch (err) {
+      console.warn('[Monologue AI Spark] fallback to local corpus:', err && err.message ? err.message : err);
     }
     return null;
   }
 
-  function renderBubble(text, isDream = false) {
+  function renderBubble(text, isDream = false, isAiSpark = false) {
     if (!bubbleEl || !textEl) return;
     currentMonologueText = text;
     textEl.innerText = text;
     bubbleEl.classList.toggle('dream-mode', Boolean(isDream));
+    bubbleEl.classList.toggle('ai-spark-mode', Boolean(isAiSpark && !isDream));
+    const iconEl = bubbleEl.querySelector('.monologue-icon');
+    if (iconEl) {
+      if (isDream) {
+        iconEl.innerHTML = getUiIconSvg('sleep', { size: 14 });
+      } else if (isAiSpark) {
+        iconEl.innerHTML = getUiIconSvg('ai', { size: 14 });
+      } else {
+        iconEl.innerHTML = getUiIconSvg('chat', { size: 14 });
+      }
+    }
     bubbleEl.style.display = 'flex';
     bubbleEl.classList.add('visible');
     if (!isDream && typeof onSpeakBurst === 'function') {
@@ -202,7 +219,7 @@ function init({
     }
 
     const context = buildContext();
-    let result = await tryGenerateAISpark(context);
+    let result = await tryGenerateAISpark(context, { force });
     if (!result) {
       result = picker.pick(context);
     }
@@ -213,7 +230,7 @@ function init({
     }
 
     spokenCount += 1;
-    renderBubble(result.text, result.isDream);
+    renderBubble(result.text, result.isDream, result.category === 'ai-spark');
     return result;
   }
 
