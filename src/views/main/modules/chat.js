@@ -166,7 +166,7 @@ function init({
   petState, savePetState, loadPetState, applyOutfitPos,
   getIsWorking, setIsWorking,
   laser, ai, getAI, mcpClient, getMcpClient, geminiTools, getGeminiTools, crypto,
-  saveChatHistory, resetIdle, ipcRenderer,
+  saveChatHistory, trimSessionHistory, resetIdle, ipcRenderer,
   onThinkingChange, onSpeakBurst,
   getTimerWidget, getWaterReminder, getCompanionMode, onPetInteract, onStatIncrement
 }) {
@@ -3013,6 +3013,9 @@ ${scenarioText}
     const revertedText = revertedTurn && revertedTurn.role === 'user' ? String(revertedTurn.text || '') : '';
 
     currentSessionTurns = currentSessionTurns.slice(0, targetUserIdx);
+    if (typeof trimSessionHistory === 'function' && currentSessionId) {
+      trimSessionHistory(currentSessionId, currentSessionTurns.length);
+    }
     sessionContext = [];
     currentSessionTurns.forEach((t) => {
       const clean = String(t.text || '').trim();

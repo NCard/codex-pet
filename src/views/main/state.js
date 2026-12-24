@@ -179,6 +179,46 @@ class StateManager {
       console.error('Failed to clear history:', e);
     }
   }
+
+  trimSessionHistory(sessionId, keepCount = 0) {
+    if (!sessionId || typeof sessionId !== 'string') return;
+    const limit = Math.max(0, parseInt(keepCount, 10) || 0);
+    let history = [];
+    try {
+      if (fs.existsSync(historyPath)) {
+        const data = fs.readFileSync(historyPath, 'utf8');
+        if (data && data.trim() !== '') {
+          try {
+            history = JSON.parse(cryptoUtils.decryptData(data));
+          } catch (_) {
+            history = JSON.parse(data);
+          }
+        }
+      }
+    } catch (e) {
+      console.error('Failed to read history for trim:', e);
+      return;
+    }
+    if (!Array.isArray(history) || history.length === 0) return;
+
+    let seenForSession = 0;
+    const nextHistory = history.filter((entry) => {
+      if (entry && entry.sessionId === sessionId) {
+        seenForSession += 1;
+        return seenForSession <= limit;
+      }
+      return true;
+    });
+
+    if (nextHistory.length === history.length) return;
+    try {
+      const jsonStr = JSON.stringify(nextHistory, null, 2);
+      const encryptedStr = cryptoUtils.encryptData(jsonStr);
+      fs.writeFileSync(historyPath, encryptedStr, 'utf8');
+    } catch (e) {
+      console.error('Failed to write trimmed history:', e);
+    }
+  }
 }
 
 const defaultInstance = new StateManager();

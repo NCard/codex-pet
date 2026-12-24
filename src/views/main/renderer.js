@@ -703,6 +703,7 @@ const { showTempBubble, showAlarmBubble, updateAlarmDialogue, openChat, openChat
   getGeminiTools: () => geminiTools,
   crypto,
   saveChatHistory: (role, message, meta) => stateManager.saveChatHistory(role, message, meta),
+  trimSessionHistory: (sessionId, keepCount) => stateManager.trimSessionHistory(sessionId, keepCount),
   clearChatHistory: () => stateManager.clearChatHistory(),
   resetIdle, ipcRenderer,
   onThinkingChange: (val) => { if (spriteAnimatorRef) spriteAnimatorRef.setThinking(val); },
