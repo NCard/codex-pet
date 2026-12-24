@@ -2937,7 +2937,23 @@ body, html {
 
 .chat-input-box.is-standalone:focus-within {
   border-color: rgba(99, 102, 241, 0.45);
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16), 0 0 0 3px rgba(99, 102, 241, 0.1);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16), 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+/* 有對話記憶（合併泡泡窗＋輸入框）聚焦時，同樣保留一致的淡紫微光外框 */
+#chat-container.unified-chat:has(.chat-input-box:focus-within) .chat-bubble {
+  border-color: rgba(99, 102, 241, 0.45);
+  border-bottom-color: rgba(99, 102, 241, 0.16);
+  box-shadow: 0 -2px 24px rgba(15, 23, 42, 0.08), 0 0 0 3px rgba(99, 102, 241, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+#chat-container.unified-chat:has(.chat-input-box:focus-within) .chat-input-box:not(.is-standalone) {
+  border-color: rgba(99, 102, 241, 0.45);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), 0 3px 0 2px rgba(99, 102, 241, 0.11), -3px 0 0 0 rgba(99, 102, 241, 0.11), 3px 0 0 0 rgba(99, 102, 241, 0.11);
+}
+
+#chat-container.show-arrow:has(.chat-input-box:focus-within)::after {
+  border-color: rgba(99, 102, 241, 0.5) transparent transparent transparent;
 }
 
 .chat-input-box.has-open-popover {
