@@ -66,9 +66,6 @@ const inspectorSmoothStream = createSmoothStream({
     const liveBody = contentEl ? contentEl.querySelector('#inspector-live-stream-body') : null;
     if (!liveBody) return;
     liveBody.innerHTML = `${renderMarkdown(shownText)}<span class="streaming-cursor"></span>`;
-    if (bodyEl) {
-      bodyEl.scrollTop = bodyEl.scrollHeight;
-    }
   }
 });
 
@@ -391,8 +388,14 @@ function updateInspector(data = {}) {
         if (isRunning && streamingText) {
           inspectorSmoothStream.push(streamingText);
         }
-        if (bodyEl) {
-          bodyEl.scrollTop = bodyEl.scrollHeight;
+        // 只在開始新對話輪次時將新泡泡頂部捲入視野；串流或完成時不強制把滾輪拉到最底打斷閱讀
+        if (bodyEl && prevRenderedCount !== turns.length) {
+          const lastTurnEl = contentEl.querySelector('.inspector-turn:last-child');
+          if (lastTurnEl && typeof lastTurnEl.scrollIntoView === 'function') {
+            lastTurnEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          } else {
+            bodyEl.scrollTop = bodyEl.scrollHeight;
+          }
         }
       }
     } else if (currentRawText) {

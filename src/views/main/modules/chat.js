@@ -2301,11 +2301,12 @@ ${scenarioText}
 
         const paintStreamFrame = (shownText) => {
           if (myRequestSeq !== activeRequestSeq || !shownText) return;
+          const prevScrollTop = chatContent.scrollTop;
           const html = `${renderMarkdown(shownText)}<span class="streaming-cursor"></span>`
             + '<div class="high-tier-cancel-row"><button id="btn-cancel-general-ai" type="button" class="high-tier-cancel-btn">✕ 停止</button></div>';
           lastThinkingHtml = html;
           chatContent.innerHTML = html;
-          chatContent.scrollTop = chatContent.scrollHeight;
+          chatContent.scrollTop = prevScrollTop;
           const cancelBtn = document.getElementById('btn-cancel-general-ai');
           if (cancelBtn) {
             cancelBtn.addEventListener('click', () => cancelCurrentGeneration());
