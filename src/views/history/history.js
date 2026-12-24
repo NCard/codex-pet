@@ -665,7 +665,27 @@ if (btnCopyThread) {
   });
 }
 
-if (keywordInput) keywordInput.addEventListener('input', renderHistory);
+if (keywordInput) {
+  keywordInput.addEventListener('input', renderHistory);
+  keywordInput.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const cards = sessionListEl ? Array.from(sessionListEl.querySelectorAll('.session-card')) : [];
+      if (cards.length === 0) return;
+      e.preventDefault();
+      const activeIdx = cards.findIndex((c) => c.classList.contains('active'));
+      const delta = e.key === 'ArrowDown' ? 1 : -1;
+      const nextIdx = activeIdx < 0
+        ? (delta > 0 ? 0 : cards.length - 1)
+        : (activeIdx + delta + cards.length) % cards.length;
+      const nextCard = cards[nextIdx];
+      if (nextCard) {
+        nextCard.click();
+        nextCard.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  });
+}
 
 const syncGlobalSearchFlagUI = () => {
   if (flagCaseBtn) flagCaseBtn.classList.toggle('active', globalSearchOptions.caseSensitive);

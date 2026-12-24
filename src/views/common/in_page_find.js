@@ -41,8 +41,8 @@ function createInPageFind({
         <button type="button" class="in-page-find-flag" data-find-flag="regex" title="使用正規表示式 (Regex)">.*</button>
       </div>
       <span class="in-page-find-count"></span>
-      <button type="button" class="in-page-find-btn" data-find-action="prev" title="上一筆 (Shift+Enter)">▲</button>
-      <button type="button" class="in-page-find-btn" data-find-action="next" title="下一筆 (Enter)">▼</button>
+      <button type="button" class="in-page-find-btn" data-find-action="prev" title="上一筆 (↑ / Shift+Enter)">▲</button>
+      <button type="button" class="in-page-find-btn" data-find-action="next" title="下一筆 (↓ / Enter)">▼</button>
       <button type="button" class="in-page-find-btn close" data-find-action="close" title="關閉 (ESC)">✕</button>
     `;
     (hostEl || document.body).appendChild(barEl);
@@ -91,6 +91,18 @@ function createInPageFind({
         e.preventDefault();
         e.stopPropagation();
         close();
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        step(-1);
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        step(1);
         return;
       }
       if (e.key === 'Enter') {
