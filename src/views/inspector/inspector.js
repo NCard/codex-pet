@@ -8,6 +8,7 @@ const { hydrateUiIcons, getUiIconSvg } = require('../../utils/ui_icons');
 const { renderApprovalCardHtml } = require('../../utils/approval_card');
 const { filterSlashSkills } = require('../../utils/slash_skills');
 const { createChatInputHistory } = require('../../utils/chat_input_history');
+const { createInPageFind } = require('../common/in_page_find');
 
 hydrateUiIcons(document);
 
@@ -33,6 +34,11 @@ const inspectorWorkdirWrap = document.getElementById('inspector-workdir-wrap');
 const inspectorWorkdirBtn = document.getElementById('inspector-workdir-btn');
 const inspectorWorkdirPopover = document.getElementById('inspector-workdir-popover');
 const bodyEl = document.querySelector('.inspector-body');
+const inspectorFind = createInPageFind({
+  containerEl: contentEl,
+  hostEl: document.body,
+  placeholder: '在檢閱板中搜尋... (Enter 下一筆)'
+});
 
 let latestModeState = {
   enableHighTierAgent: true,
@@ -362,6 +368,7 @@ function updateInspector(data = {}) {
     } else {
       contentEl.innerHTML = '<div style="color: #94a3b8; font-style: italic; text-align: center; padding: 36px 16px;">目前沒有進行中的對話，可直接輸入開啟新話題，或點擊上方「歷史」接續先前的對話</div>';
     }
+    inspectorFind.refresh();
   }
 
   if (metaCharsEl) {
@@ -650,9 +657,19 @@ if (lightboxEl) {
   });
 }
 
-// ESC 鍵優先關閉放大圖，再關閉視窗
+// Ctrl+F 搜尋目前檢閱內容；ESC 依序關閉搜尋列、放大圖，再關閉視窗
 window.addEventListener('keydown', (e) => {
+  const isMod = Boolean(e.ctrlKey || e.metaKey);
+  if (isMod && !e.shiftKey && !e.altKey && String(e.key || '').toLowerCase() === 'f') {
+    e.preventDefault();
+    inspectorFind.open();
+    return;
+  }
   if (e.key === 'Escape') {
+    if (inspectorFind.isOpen()) {
+      inspectorFind.close();
+      return;
+    }
     if (lightboxEl && lightboxEl.style.display !== 'none') {
       closeLightbox();
       return;

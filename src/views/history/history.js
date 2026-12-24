@@ -15,6 +15,7 @@ const {
   CATEGORY_META
 } = require('../../utils/history_grouping');
 const { getUiIconSvg, hydrateUiIcons } = require('../../utils/ui_icons');
+const { createInPageFind } = require('../common/in_page_find');
 
 hydrateUiIcons(document);
 
@@ -27,7 +28,10 @@ const searchBox = document.getElementById('search-box');
 const searchActiveDot = document.getElementById('search-active-dot');
 
 const keywordInput = document.getElementById('keyword-input');
-const dateSelect = document.getElementById('date-select');
+const datePickerWrap = document.getElementById('date-picker-wrap');
+const datePickerBtn = document.getElementById('date-picker-btn');
+const datePickerLabel = document.getElementById('date-picker-label');
+const dateCalendarPopover = document.getElementById('date-calendar-popover');
 const clearKeywordBtn = document.getElementById('clear-keyword-btn');
 const resetFilterBtn = document.getElementById('reset-filter-btn');
 const filterStatus = document.getElementById('filter-status');
@@ -51,11 +55,22 @@ if (historyContainer) {
   bindMarkdownInteractions(historyContainer, { clipboard, shell });
 }
 
+const historyMainEl = document.querySelector('.history-main');
+const inPageFind = createInPageFind({
+  containerEl: historyContainer,
+  hostEl: historyMainEl || document.body,
+  placeholder: '在目前對話中搜尋... (Enter 下一筆)'
+});
+
 let allHistory = [];
 let allSessions = [];
 let activeCategory = 'all'; // 'all' | 'ai' | 'pro' | 'non_ai'
 let viewMode = 'session'; // 'session' | 'timeline'
 let selectedSessionId = null;
+let selectedDateValue = '';
+let availableDateCounts = {};
+let calendarViewYear = new Date().getFullYear();
+let calendarViewMonth = new Date().getMonth(); // 0-11
 let currentVisibleMessages = [];
 let scrollTimer = null;
 
@@ -91,11 +106,79 @@ function formatDateHeader(timestamp) {
   return timestamp;
 }
 
-function updateDateSelectOptions() {
-  if (!dateSelect) return;
-  const selectedVal = dateSelect.value;
-  dateSelect.innerHTML = '<option value="">📅 所有日期</option>';
+function updateDatePickerButtonUI() {
+  if (!datePickerBtn || !datePickerLabel) return;
+  if (selectedDateValue) {
+    const cnt = availableDateCounts[selectedDateValue] || 0;
+    datePickerLabel.textContent = cnt > 0
+      ? `${selectedDateValue.replace(/-/g, '/')} (${cnt}則)`
+      : selectedDateValue.replace(/-/g, '/');
+    datePickerBtn.classList.add('has-value');
+  } else {
+    datePickerLabel.textContent = '所有日期';
+    datePickerBtn.classList.remove('has-value');
+  }
+}
 
+function renderDateCalendar() {
+  if (!dateCalendarPopover) return;
+  const year = calendarViewYear;
+  const month = calendarViewMonth;
+  const firstDayOfWeek = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  let daysHtml = '';
+  for (let i = 0; i < firstDayOfWeek; i += 1) {
+    daysHtml += '<span class="cal-day-cell empty"></span>';
+  }
+  for (let d = 1; d <= daysInMonth; d += 1) {
+    const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const cnt = availableDateCounts[key] || 0;
+    const isSelected = selectedDateValue === key;
+    if (cnt > 0) {
+      daysHtml += `<button type="button" class="cal-day-cell has-data${isSelected ? ' selected' : ''}" data-cal-date="${key}" title="${key.replace(/-/g, '/')}（${cnt} 則對話）">${d}</button>`;
+    } else {
+      daysHtml += `<button type="button" class="cal-day-cell no-data" disabled>${d}</button>`;
+    }
+  }
+
+  const totalDatesWithData = Object.keys(availableDateCounts).length;
+  dateCalendarPopover.innerHTML = `
+    <div class="cal-header">
+      <button type="button" class="cal-nav-btn" data-cal-nav="-1" title="上個月">‹</button>
+      <span class="cal-month-label">${year} 年 ${month + 1} 月</span>
+      <button type="button" class="cal-nav-btn" data-cal-nav="1" title="下個月">›</button>
+    </div>
+    <div class="cal-weekdays"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+    <div class="cal-days">${daysHtml}</div>
+    <div class="cal-footer">
+      <span>共 ${totalDatesWithData} 天有紀錄</span>
+      <button type="button" class="cal-clear-btn" data-cal-clear="1">所有日期</button>
+    </div>
+  `;
+}
+
+function closeDateCalendar() {
+  if (dateCalendarPopover) dateCalendarPopover.style.display = 'none';
+}
+
+function openDateCalendar() {
+  if (!dateCalendarPopover) return;
+  const baseDateStr = selectedDateValue || Object.keys(availableDateCounts).sort().pop();
+  if (baseDateStr) {
+    const parts = baseDateStr.split('-');
+    const y = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10) - 1;
+    if (Number.isFinite(y) && Number.isFinite(m)) {
+      calendarViewYear = y;
+      calendarViewMonth = m;
+    }
+  }
+  renderDateCalendar();
+  dateCalendarPopover.style.display = 'block';
+}
+
+function updateDateSelectOptions() {
   const dateCounts = {};
   allHistory.forEach((item) => {
     const dStr = getDateStrFromItem(item);
@@ -103,17 +186,14 @@ function updateDateSelectOptions() {
       dateCounts[dStr] = (dateCounts[dStr] || 0) + 1;
     }
   });
-
-  Object.keys(dateCounts)
-    .sort()
-    .reverse()
-    .forEach((dStr) => {
-      const option = document.createElement('option');
-      option.value = dStr;
-      option.innerText = `${dStr.replace(/-/g, '/')} (${dateCounts[dStr]}則)`;
-      if (dStr === selectedVal) option.selected = true;
-      dateSelect.appendChild(option);
-    });
+  availableDateCounts = dateCounts;
+  if (selectedDateValue && !availableDateCounts[selectedDateValue]) {
+    selectedDateValue = '';
+  }
+  updateDatePickerButtonUI();
+  if (dateCalendarPopover && dateCalendarPopover.style.display !== 'none') {
+    renderDateCalendar();
+  }
 }
 
 function updateCategoryCounts() {
@@ -233,14 +313,18 @@ function renderMessageList(messages, keyword) {
 
     chatRow.innerHTML = `
       ${avatarHtml}
-      <div class="msg ${item.role}">
-        <div class="msg-header">
-          <span class="msg-sender ${item.role}-sender">${isKiwi ? 'Wiki Wiki' : '你'}</span>
-          ${badgeHtml}
-          <button type="button" class="msg-copy-btn" data-msg-idx="${msgIdx}" title="複製這則訊息">${getUiIconSvg('copy', { size: 12 })}</button>
+      <div class="msg-col">
+        <div class="msg ${item.role}">
+          <div class="msg-header">
+            <span class="msg-sender ${item.role}-sender">${isKiwi ? 'Wiki Wiki' : '你'}</span>
+            ${badgeHtml}
+          </div>
+          <div class="msg-content">${formattedContent}${imagesHtml}</div>
+          <div class="timestamp">${escapeHtml(fullTimeStr)}</div>
         </div>
-        <div class="msg-content">${formattedContent}${imagesHtml}</div>
-        <div class="timestamp">${escapeHtml(fullTimeStr)}</div>
+        <div class="msg-actions-row">
+          <button type="button" class="msg-copy-btn" data-msg-idx="${msgIdx}" title="複製這則訊息">${getUiIconSvg('copy', { size: 13 })}</button>
+        </div>
       </div>
     `;
     historyContainer.appendChild(chatRow);
@@ -248,6 +332,7 @@ function renderMessageList(messages, keyword) {
 
   updateScrollBottomBtnVisibility();
   updateFloatingDatePill();
+  inPageFind.refresh();
 }
 
 function renderSessionSidebar(filteredSessions) {
@@ -304,7 +389,7 @@ function renderHistory() {
   }
 
   const keyword = keywordInput ? keywordInput.value.trim() : '';
-  const selectedDate = dateSelect ? dateSelect.value : '';
+  const selectedDate = selectedDateValue;
   const isFiltering = Boolean(keyword || selectedDate || activeCategory !== 'all');
 
   if (searchActiveDot) {
@@ -568,7 +653,56 @@ if (btnCopyThread) {
 }
 
 if (keywordInput) keywordInput.addEventListener('input', renderHistory);
-if (dateSelect) dateSelect.addEventListener('change', renderHistory);
+
+if (datePickerBtn && dateCalendarPopover) {
+  datePickerBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (dateCalendarPopover.style.display === 'none') {
+      openDateCalendar();
+    } else {
+      closeDateCalendar();
+    }
+  });
+
+  dateCalendarPopover.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const navBtn = e.target.closest('[data-cal-nav]');
+    if (navBtn) {
+      const delta = parseInt(navBtn.getAttribute('data-cal-nav'), 10);
+      calendarViewMonth += delta;
+      if (calendarViewMonth < 0) {
+        calendarViewMonth = 11;
+        calendarViewYear -= 1;
+      } else if (calendarViewMonth > 11) {
+        calendarViewMonth = 0;
+        calendarViewYear += 1;
+      }
+      renderDateCalendar();
+      return;
+    }
+    const dayBtn = e.target.closest('[data-cal-date]');
+    if (dayBtn) {
+      selectedDateValue = dayBtn.getAttribute('data-cal-date') || '';
+      updateDatePickerButtonUI();
+      closeDateCalendar();
+      renderHistory();
+      return;
+    }
+    if (e.target.closest('[data-cal-clear]')) {
+      selectedDateValue = '';
+      updateDatePickerButtonUI();
+      closeDateCalendar();
+      renderHistory();
+    }
+  });
+
+  window.addEventListener('click', (e) => {
+    if (dateCalendarPopover.style.display !== 'none' && datePickerWrap && !datePickerWrap.contains(e.target)) {
+      closeDateCalendar();
+    }
+  });
+}
 
 if (clearKeywordBtn) {
   clearKeywordBtn.addEventListener('click', () => {
@@ -581,7 +715,9 @@ if (clearKeywordBtn) {
 if (resetFilterBtn) {
   resetFilterBtn.addEventListener('click', () => {
     keywordInput.value = '';
-    dateSelect.value = '';
+    selectedDateValue = '';
+    updateDatePickerButtonUI();
+    closeDateCalendar();
     activeCategory = 'all';
     catTabBtns.forEach((b) => b.classList.toggle('active', b.getAttribute('data-cat') === 'all'));
     renderHistory();
@@ -598,9 +734,40 @@ if (lightboxEl) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && lightboxEl && lightboxEl.style.display !== 'none') {
-    lightboxEl.style.display = 'none';
-    if (lightboxImg) lightboxImg.src = '';
+  const isMod = Boolean(e.ctrlKey || e.metaKey);
+  const keyLower = String(e.key || '').toLowerCase();
+
+  // Ctrl+Shift+F：開啟全域搜尋話題列
+  if (isMod && e.shiftKey && !e.altKey && keyLower === 'f') {
+    e.preventDefault();
+    if (searchBox) searchBox.classList.remove('collapsed');
+    if (keywordInput) {
+      keywordInput.focus();
+      keywordInput.select();
+    }
+    return;
+  }
+
+  // Ctrl+F：在目前對話內容中即時搜尋並高亮跳轉
+  if (isMod && !e.shiftKey && !e.altKey && keyLower === 'f') {
+    e.preventDefault();
+    inPageFind.open();
+    return;
+  }
+
+  if (e.key === 'Escape') {
+    if (dateCalendarPopover && dateCalendarPopover.style.display !== 'none') {
+      closeDateCalendar();
+      return;
+    }
+    if (inPageFind.isOpen()) {
+      inPageFind.close();
+      return;
+    }
+    if (lightboxEl && lightboxEl.style.display !== 'none') {
+      lightboxEl.style.display = 'none';
+      if (lightboxImg) lightboxImg.src = '';
+    }
   }
 });
 

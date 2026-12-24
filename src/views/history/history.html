@@ -5,6 +5,7 @@
   <title>Wiki Wiki 歷史對話紀錄</title>
   <link rel="stylesheet" href="../common/theme.css">
   <link rel="stylesheet" href="../common/markdown.css">
+  <link rel="stylesheet" href="../common/in_page_find.css">
   <script src="../common/theme_loader.js"></script>
   <link rel="stylesheet" href="history.css">
 </head>
@@ -57,10 +58,13 @@
           <input type="text" id="keyword-input" placeholder="搜尋話題或對話關鍵字 (模糊查詢)..." autocomplete="off">
           <button id="clear-keyword-btn" class="clear-btn" type="button" style="display: none;" title="清除關鍵字">✕</button>
         </div>
-        <div class="input-wrapper date-wrapper">
-          <select id="date-select" class="date-select" title="選擇有紀錄的日期">
-            <option value="">所有日期</option>
-          </select>
+        <div class="input-wrapper date-wrapper" id="date-picker-wrap">
+          <button type="button" id="date-picker-btn" class="date-picker-btn" title="點擊展開月曆篩選日期">
+            <span data-ui-icon="calendar" data-ui-size="14"></span>
+            <span id="date-picker-label">所有日期</span>
+            <span class="date-picker-caret">▾</span>
+          </button>
+          <div id="date-calendar-popover" class="date-calendar-popover" style="display: none;"></div>
         </div>
         <button id="reset-filter-btn" type="button" title="重設篩選條件">
           <span data-ui-icon="refresh" data-ui-size="13"></span>

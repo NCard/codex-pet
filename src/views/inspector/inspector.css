@@ -1579,3 +1579,9 @@ strong {
   background: #fecaca;
   transform: translateY(-1px);
 }
+
+.in-page-find-bar {
+  position: fixed;
+  top: 60px;
+  right: 16px;
+}
