@@ -508,10 +508,17 @@ function shouldAutoOpenOnboarding() {
   return true;
 }
 
+function bringWindowToFront(win) {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) win.show();
+  win.focus();
+}
+
 function openGuideWindow(mode = 'features') {
   const safeMode = ['onboarding', 'features', 'bridges'].includes(mode) ? mode : 'features';
   if (guideWindow && !guideWindow.isDestroyed()) {
-    guideWindow.focus();
+    bringWindowToFront(guideWindow);
     guideWindow.webContents.send('switch-guide-mode', safeMode);
     return;
   }
@@ -653,8 +660,7 @@ app.whenReady().then(() => {
 
   function openAgentHubWindow() {
     if (agentHubWindow && !agentHubWindow.isDestroyed()) {
-      agentHubWindow.show();
-      agentHubWindow.focus();
+      bringWindowToFront(agentHubWindow);
       return;
     }
     agentHubWindow = new BrowserWindow({
@@ -936,8 +942,8 @@ app.whenReady().then(() => {
 
 
   ipcMain.on('open-history', () => {
-    if (historyWin) {
-      historyWin.focus();
+    if (historyWin && !historyWin.isDestroyed()) {
+      bringWindowToFront(historyWin);
       return;
     }
     historyWin = new BrowserWindow({
@@ -962,7 +968,7 @@ app.whenReady().then(() => {
   let inspectorWin = null;
   ipcMain.on('open-inspector', (event, data) => {
     if (inspectorWin && !inspectorWin.isDestroyed()) {
-      inspectorWin.focus();
+      bringWindowToFront(inspectorWin);
       inspectorWin.webContents.send('set-inspector-data', data);
       return;
     }
@@ -1068,8 +1074,8 @@ app.whenReady().then(() => {
   });
 
   ipcMain.on('open-alarm', () => {
-    if (alarmWin) {
-      alarmWin.focus();
+    if (alarmWin && !alarmWin.isDestroyed()) {
+      bringWindowToFront(alarmWin);
       return;
     }
     alarmWin = new BrowserWindow({
@@ -1122,8 +1128,8 @@ app.whenReady().then(() => {
   });
 
   ipcMain.on('open-outfit', () => {
-    if (outfitWin) {
-      outfitWin.focus();
+    if (outfitWin && !outfitWin.isDestroyed()) {
+      bringWindowToFront(outfitWin);
       return;
     }
     outfitWin = new BrowserWindow({
@@ -1361,7 +1367,7 @@ app.whenReady().then(() => {
     if (settingsWindow && !settingsWindow.isDestroyed()) {
       if (showWhenReady) {
         if (settingsWindow.isVisible()) {
-          settingsWindow.focus();
+          bringWindowToFront(settingsWindow);
         } else if (settingsWindowReady) {
           // 預熱完成且從未 hide() 過的新視窗：先同步最新磁碟狀態到暫存草稿，再秒開
           settingsWindow.webContents.send('reload-data');
