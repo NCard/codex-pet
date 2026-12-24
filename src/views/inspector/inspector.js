@@ -9,6 +9,7 @@ const { renderApprovalCardHtml } = require('../../utils/approval_card');
 const { filterSlashSkills } = require('../../utils/slash_skills');
 const { createChatInputHistory } = require('../../utils/chat_input_history');
 const { createInPageFind } = require('../common/in_page_find');
+const { createSmoothStream } = require('../common/smooth_stream');
 
 hydrateUiIcons(document);
 
@@ -59,6 +60,17 @@ const reasoningBody = document.getElementById('reasoning-body');
 let currentRawText = '';
 let currentThreadCopyText = '';
 let latestRenderedTurns = [];
+
+const inspectorSmoothStream = createSmoothStream({
+  onRender: (shownText) => {
+    const liveBody = contentEl ? contentEl.querySelector('#inspector-live-stream-body') : null;
+    if (!liveBody) return;
+    liveBody.innerHTML = `${renderMarkdown(shownText)}<span class="streaming-cursor"></span>`;
+    if (bodyEl) {
+      bodyEl.scrollTop = bodyEl.scrollHeight;
+    }
+  }
+});
 
 function escapeHtml(str) {
   if (typeof str !== 'string') str = String(str || '');
@@ -312,8 +324,8 @@ function renderConversationTurns(turns, isRunning, runningTrajectory = null, str
       ? buildTurnReasoningHtml(runningTrajectory, { open: true })
       : '';
     const liveBodyHtml = streamingText
-      ? `<div class="inspector-turn-body">${renderMarkdown(streamingText)}<span class="streaming-cursor"></span></div>`
-      : '<div class="live-streaming-placeholder" style="padding: 4px 0;"><span class="pulse-dot"></span> 正在思考與整理回覆，完成後將即時顯示於此...</div>';
+      ? `<div id="inspector-live-stream-body" class="inspector-turn-body">${renderMarkdown(streamingText)}<span class="streaming-cursor"></span></div>`
+      : '<div id="inspector-live-stream-body" class="live-streaming-placeholder" style="padding: 4px 0;"><span class="pulse-dot"></span> 正在思考與整理回覆，完成後將即時顯示於此...</div>';
     parts.push(`
       <div class="inspector-turn kiwi">
         <div class="inspector-turn-avatar"><img src="../../../assets/images/kiwi_thinking.png" alt="Thinking" /></div>
@@ -336,6 +348,7 @@ function renderConversationTurns(turns, isRunning, runningTrajectory = null, str
 function updateInspector(data = {}) {
   currentRawText = data.content || '';
   const turns = Array.isArray(data.conversationTurns) ? data.conversationTurns : [];
+  const prevRenderedCount = latestRenderedTurns.length;
   latestRenderedTurns = turns.slice();
   const trajectory = data.reasoningTrajectory;
   const isRunning = Boolean(trajectory && trajectory.status === 'running');
@@ -365,18 +378,34 @@ function updateInspector(data = {}) {
 
   if (contentEl) {
     if (turns.length > 0) {
-      contentEl.innerHTML = renderConversationTurns(turns, isRunning, isRunning ? trajectory : null, streamingText);
-      if (bodyEl) {
-        bodyEl.scrollTop = bodyEl.scrollHeight;
+      const existingLiveEl = isRunning ? contentEl.querySelector('#inspector-live-stream-body') : null;
+      if (isRunning && streamingText && existingLiveEl && prevRenderedCount === turns.length) {
+        const badgeEl = contentEl.querySelector('.inspector-turn.kiwi:last-child .inspector-turn-badge');
+        if (badgeEl) badgeEl.textContent = '回覆中';
+        existingLiveEl.className = 'inspector-turn-body';
+        inspectorSmoothStream.push(streamingText);
+      } else {
+        inspectorSmoothStream.cancel();
+        const initialShown = isRunning && streamingText ? streamingText.slice(0, Math.min(4, streamingText.length)) : '';
+        contentEl.innerHTML = renderConversationTurns(turns, isRunning, isRunning ? trajectory : null, initialShown);
+        if (isRunning && streamingText) {
+          inspectorSmoothStream.push(streamingText);
+        }
+        if (bodyEl) {
+          bodyEl.scrollTop = bodyEl.scrollHeight;
+        }
       }
     } else if (currentRawText) {
+      inspectorSmoothStream.cancel();
       contentEl.innerHTML = renderMarkdown(currentRawText);
     } else if (isRunning) {
+      inspectorSmoothStream.cancel();
       contentEl.innerHTML = '<div class="live-streaming-placeholder"><span class="pulse-dot"></span> 奇異鳥正在思考與執行工具中，結果將即時呈現在此...</div>';
     } else {
+      inspectorSmoothStream.cancel();
       contentEl.innerHTML = '<div style="color: #94a3b8; font-style: italic; text-align: center; padding: 36px 16px;">目前沒有進行中的對話，可直接輸入開啟新話題，或點擊上方「歷史」接續先前的對話</div>';
     }
-    inspectorFind.refresh();
+    if (!isRunning) inspectorFind.refresh();
   }
 
   if (metaCharsEl) {

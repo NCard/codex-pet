@@ -16,6 +16,7 @@ const { buildScenarioPrompt } = require('../../../utils/scenarios');
 const { createChatInputHistory } = require('../../../utils/chat_input_history');
 const { filterSlashSkills, buildHelpMarkdown } = require('../../../utils/slash_skills');
 const { getLocalSystemSummary, inspectLocalPort } = require('../../../utils/local_sys_tools');
+const { createSmoothStream } = require('../../common/smooth_stream');
 const { getUiIconSvg } = require('../../../utils/ui_icons');
 const { parseProposalPreview } = require('../../../utils/settings_patch');
 const { renderApprovalCardHtml } = require('../../../utils/approval_card');
@@ -180,6 +181,7 @@ function init({
   let activeRequestSeq = 0;
   let activeRequestKind = 'none'; // 'none' | 'ai' | 'pro'
   let activeStreamAbortController = null;
+  let activeSmoothStream = null;
   let activeRollbackContextLen = 0;
   let activeRequestFromInspector = false;
   let activeTurnSessionId = '';
@@ -2295,40 +2297,31 @@ ${scenarioText}
 
         const streamAbortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
         activeStreamAbortController = streamAbortController;
-        let lastStreamRenderAt = 0;
         let lastStreamInspectorAt = 0;
-        let streamRenderTimer = null;
+
+        const paintStreamFrame = (shownText) => {
+          if (myRequestSeq !== activeRequestSeq || !shownText) return;
+          const html = `${renderMarkdown(shownText)}<span class="streaming-cursor"></span>`
+            + '<div class="high-tier-cancel-row"><button id="btn-cancel-general-ai" type="button" class="high-tier-cancel-btn">✕ 停止</button></div>';
+          lastThinkingHtml = html;
+          chatContent.innerHTML = html;
+          chatContent.scrollTop = chatContent.scrollHeight;
+          const cancelBtn = document.getElementById('btn-cancel-general-ai');
+          if (cancelBtn) {
+            cancelBtn.addEventListener('click', () => cancelCurrentGeneration());
+          }
+        };
+
+        const smoothStream = createSmoothStream({
+          onRender: (shownText) => paintStreamFrame(shownText)
+        });
+        activeSmoothStream = smoothStream;
 
         const renderLiveStreamText = (fullText, force = false) => {
           if (myRequestSeq !== activeRequestSeq || !fullText) return;
+          smoothStream.push(fullText);
           const nowTs = Date.now();
-          const doPaint = () => {
-            if (myRequestSeq !== activeRequestSeq) return;
-            lastStreamRenderAt = Date.now();
-            const html = `${renderMarkdown(fullText)}<span class="streaming-cursor"></span>`
-              + '<div class="high-tier-cancel-row"><button id="btn-cancel-general-ai" type="button" class="high-tier-cancel-btn">✕ 停止</button></div>';
-            lastThinkingHtml = html;
-            chatContent.innerHTML = html;
-            chatContent.scrollTop = chatContent.scrollHeight;
-            const cancelBtn = document.getElementById('btn-cancel-general-ai');
-            if (cancelBtn) {
-              cancelBtn.addEventListener('click', () => cancelCurrentGeneration());
-            }
-          };
-          if (force || nowTs - lastStreamRenderAt >= 55) {
-            if (streamRenderTimer) {
-              clearTimeout(streamRenderTimer);
-              streamRenderTimer = null;
-            }
-            doPaint();
-          } else if (!streamRenderTimer) {
-            streamRenderTimer = setTimeout(() => {
-              streamRenderTimer = null;
-              doPaint();
-            }, 55);
-          }
-
-          if (force || nowTs - lastStreamInspectorAt >= 90) {
+          if (force || nowTs - lastStreamInspectorAt >= 75) {
             lastStreamInspectorAt = nowTs;
             broadcastLiveInspector(fullText);
           }
@@ -2375,11 +2368,10 @@ ${scenarioText}
               onText: (fullText) => renderLiveStreamText(fullText, false)
             }
           );
-          if (streamRenderTimer) {
-            clearTimeout(streamRenderTimer);
-            streamRenderTimer = null;
+          if (myRequestSeq !== activeRequestSeq) {
+            smoothStream.cancel();
+            return;
           }
-          if (myRequestSeq !== activeRequestSeq) return;
 
           if (response && response.usageMetadata) {
             recordUsage({
@@ -2686,6 +2678,12 @@ ${scenarioText}
         }
 
         if (myRequestSeq !== activeRequestSeq) return;
+        if (finalResponseText && smoothStream.getShownText().length < finalResponseText.length) {
+          await smoothStream.finish(finalResponseText, 450);
+          if (myRequestSeq !== activeRequestSeq) return;
+        }
+        smoothStream.cancel();
+        activeSmoothStream = null;
         activeStreamAbortController = null;
         activeRequestKind = 'none';
         // 確保不超過 MAX_HISTORY_MESSAGES 並維持 context 合法性
@@ -2744,6 +2742,10 @@ ${scenarioText}
         setTimeout(() => { kiwi.classList.remove('jumping'); }, 500);
       } catch (err) {
         if (myRequestSeq !== activeRequestSeq) return;
+        if (activeSmoothStream) {
+          activeSmoothStream.cancel();
+          activeSmoothStream = null;
+        }
         activeStreamAbortController = null;
         activeRequestKind = 'none';
         isAIThinking = false;
@@ -3013,6 +3015,10 @@ ${scenarioText}
       return;
     }
     // 一般模式即時中斷：中止串流連線、遞增請求序號忽略進行中回應，回滾未完成上下文並同步泡泡與檢閱板
+    if (activeSmoothStream) {
+      activeSmoothStream.cancel();
+      activeSmoothStream = null;
+    }
     if (activeStreamAbortController) {
       try { activeStreamAbortController.abort(); } catch (_) {}
       activeStreamAbortController = null;
