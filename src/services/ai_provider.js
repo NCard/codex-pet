@@ -621,6 +621,18 @@ class AIProvider {
   }
 
   /**
+   * generateContentStream
+   * 預設回退至 generateContent；子類別可覆寫提供真正的逐字串流輸出。
+   */
+  async generateContentStream(options, callbacks = {}) {
+    const res = await this.generateContent(options);
+    if (res && typeof res.text === 'string' && res.text && typeof callbacks.onText === 'function') {
+      callbacks.onText(res.text, res.text);
+    }
+    return res;
+  }
+
+  /**
    * getAvailableModels
    * Returns an array of available model objects with metadata.
    */
@@ -649,6 +661,67 @@ class GeminiProvider extends AIProvider {
       options.model = this.modelName;
     }
     return await this.client.models.generateContent(options);
+  }
+
+  async generateContentStream(options, { onText, onThought, signal } = {}) {
+    if (this.modelName) {
+      options.model = this.modelName;
+    }
+    if (!this.client?.models || typeof this.client.models.generateContentStream !== 'function') {
+      return await super.generateContentStream(options, { onText, onThought, signal });
+    }
+
+    const stream = await this.client.models.generateContentStream(options);
+    let fullText = '';
+    let fullThought = '';
+    const functionCalls = [];
+    const nonTextParts = [];
+    let usageMetadata = null;
+
+    for await (const chunk of stream) {
+      if (signal && signal.aborted) break;
+      if (chunk && chunk.usageMetadata) {
+        usageMetadata = chunk.usageMetadata;
+      }
+      const candParts = chunk?.candidates?.[0]?.content?.parts;
+      if (Array.isArray(candParts) && candParts.length > 0) {
+        for (const part of candParts) {
+          if (!part) continue;
+          if (part.thought && typeof part.text === 'string' && part.text.length > 0) {
+            fullThought += part.text;
+            if (typeof onThought === 'function') onThought(fullThought, part.text);
+          } else if (typeof part.text === 'string' && part.text.length > 0) {
+            fullText += part.text;
+            if (typeof onText === 'function') onText(fullText, part.text);
+          } else if (part.functionCall) {
+            functionCalls.push(part.functionCall);
+            nonTextParts.push(part);
+          }
+        }
+      } else if (chunk && typeof chunk.text === 'string' && chunk.text.length > 0) {
+        fullText += chunk.text;
+        if (typeof onText === 'function') onText(fullText, chunk.text);
+      }
+    }
+
+    const parts = [];
+    if (fullThought) parts.push({ thought: true, text: fullThought });
+    if (fullText) parts.push({ text: fullText });
+    parts.push(...nonTextParts);
+
+    return {
+      text: fullText,
+      functionCalls,
+      candidates: [
+        {
+          content: {
+            role: 'model',
+            parts
+          }
+        }
+      ],
+      usageMetadata
+    };
   }
 
   async testModelAvailability(modelId, timeoutMs = 10000) {
@@ -960,6 +1033,158 @@ class OpenAICompatibleProvider extends AIProvider {
     };
   }
 
+  async generateContentStream(options = {}, { onText, onThought, signal } = {}, requestTimeoutMs = 90000) {
+    if (!this.baseUrl) {
+      throw new Error('請先填寫服務商的 Base URL 端點網址');
+    }
+    const model = this.modelName || options.model;
+    if (!model) {
+      throw new Error('尚未指定 AI 模型名稱');
+    }
+
+    const config = options.config || {};
+    const messages = convertGeminiContentsToOpenAIMessages(options.contents, config.systemInstruction);
+    const tools = convertGeminiToolsToOpenAITools(config.tools);
+
+    const body = {
+      model,
+      messages,
+      stream: true
+    };
+    if (typeof config.temperature === 'number') {
+      body.temperature = config.temperature;
+    }
+    if (typeof config.maxOutputTokens === 'number') {
+      body.max_tokens = config.maxOutputTokens;
+    }
+    if (tools && tools.length > 0) {
+      body.tools = tools;
+      body.tool_choice = 'auto';
+    }
+
+    const controller = new AbortController();
+    const onExternalAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) controller.abort();
+      else signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+    const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
+
+    try {
+      const res = await fetch(`${this.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: this._buildHeaders(),
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        let errMsg = `HTTP ${res.status}`;
+        try {
+          const parsed = JSON.parse(errText);
+          errMsg = parsed?.error?.message || parsed?.message || errMsg;
+        } catch (_) {
+          if (errText) errMsg = `${errMsg}: ${errText.slice(0, 200)}`;
+        }
+        const err = new Error(errMsg);
+        err.status = res.status;
+        throw err;
+      }
+
+      if (!res.body || typeof res.body.getReader !== 'function') {
+        return await this.generateContent(options, requestTimeoutMs);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let fullText = '';
+      let fullThought = '';
+      const toolCallsByIndex = new Map();
+      let usage = null;
+
+      while (true) {
+        if (controller.signal.aborted) break;
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || '';
+
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) continue;
+          const payloadStr = line.slice(5).trim();
+          if (!payloadStr || payloadStr === '[DONE]') continue;
+          let parsed;
+          try {
+            parsed = JSON.parse(payloadStr);
+          } catch (_) {
+            continue;
+          }
+          if (parsed.usage) usage = parsed.usage;
+          const delta = parsed?.choices?.[0]?.delta;
+          if (!delta) continue;
+          if (typeof delta.reasoning_content === 'string' && delta.reasoning_content.length > 0) {
+            fullThought += delta.reasoning_content;
+            if (typeof onThought === 'function') onThought(fullThought, delta.reasoning_content);
+          }
+          if (typeof delta.content === 'string' && delta.content.length > 0) {
+            fullText += delta.content;
+            if (typeof onText === 'function') onText(fullText, delta.content);
+          }
+          if (Array.isArray(delta.tool_calls)) {
+            for (const tc of delta.tool_calls) {
+              const idx = typeof tc.index === 'number' ? tc.index : 0;
+              if (!toolCallsByIndex.has(idx)) {
+                toolCallsByIndex.set(idx, { id: tc.id || '', name: '', argumentsStr: '' });
+              }
+              const acc = toolCallsByIndex.get(idx);
+              if (tc.id) acc.id = tc.id;
+              if (tc.function?.name) acc.name += tc.function.name;
+              if (typeof tc.function?.arguments === 'string') acc.argumentsStr += tc.function.arguments;
+            }
+          }
+        }
+      }
+
+      const parts = [];
+      const functionCalls = [];
+      if (fullThought) parts.push({ thought: true, text: fullThought });
+      if (fullText) parts.push({ text: fullText });
+
+      const sortedTools = Array.from(toolCallsByIndex.entries()).sort((a, b) => a[0] - b[0]);
+      for (const [, acc] of sortedTools) {
+        if (!acc.name) continue;
+        let parsedArgs = {};
+        if (acc.argumentsStr.trim()) {
+          try { parsedArgs = JSON.parse(acc.argumentsStr); } catch (_) { parsedArgs = {}; }
+        }
+        const fcObj = { id: acc.id || `call_${acc.name}`, name: acc.name, args: parsedArgs };
+        functionCalls.push(fcObj);
+        parts.push({ functionCall: fcObj });
+      }
+
+      const promptTokens = usage?.prompt_tokens || 0;
+      const completionTokens = usage?.completion_tokens || 0;
+      const totalTokens = usage?.total_tokens || (promptTokens + completionTokens);
+
+      return {
+        text: fullText,
+        functionCalls,
+        candidates: [{ content: { role: 'model', parts } }],
+        usageMetadata: {
+          promptTokenCount: promptTokens,
+          candidatesTokenCount: completionTokens,
+          totalTokenCount: totalTokens
+        }
+      };
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+
   async testModelAvailability(modelId, timeoutMs = 10000) {
     const targetModel = modelId || this.modelName;
     if (!targetModel) {
@@ -1234,6 +1459,132 @@ class AnthropicProvider extends AIProvider {
         totalTokenCount: inputTokens + outputTokens
       }
     };
+  }
+
+  async generateContentStream(options = {}, { onText, onThought, signal } = {}, requestTimeoutMs = 90000) {
+    const model = this.modelName || options.model;
+    if (!model) {
+      throw new Error('尚未指定 Claude 模型名稱');
+    }
+    const config = options.config || {};
+    const messages = convertGeminiContentsToAnthropicMessages(options.contents);
+    const tools = convertGeminiToolsToAnthropicTools(config.tools);
+
+    const body = {
+      model,
+      max_tokens: config.maxOutputTokens || 4096,
+      messages,
+      stream: true
+    };
+    if (config.systemInstruction) body.system = config.systemInstruction;
+    if (typeof config.temperature === 'number') body.temperature = config.temperature;
+    if (tools && tools.length > 0) body.tools = tools;
+
+    const controller = new AbortController();
+    const onExternalAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) controller.abort();
+      else signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+    const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
+
+    try {
+      const res = await fetch(`${this.baseUrl}/messages`, {
+        method: 'POST',
+        headers: this._buildHeaders(),
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        const err = new Error(errText || `HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+      if (!res.body || typeof res.body.getReader !== 'function') {
+        return await this.generateContent(options, requestTimeoutMs);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let fullText = '';
+      let fullThought = '';
+      const toolBlocksByIndex = new Map();
+      let inputTokens = 0;
+      let outputTokens = 0;
+
+      while (true) {
+        if (controller.signal.aborted) break;
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || '';
+
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) continue;
+          const payloadStr = line.slice(5).trim();
+          if (!payloadStr) continue;
+          let evt;
+          try { evt = JSON.parse(payloadStr); } catch (_) { continue; }
+
+          if (evt.type === 'message_start' && evt.message?.usage) {
+            inputTokens = evt.message.usage.input_tokens || 0;
+          } else if (evt.type === 'message_delta' && evt.usage) {
+            outputTokens = evt.usage.output_tokens || outputTokens;
+          } else if (evt.type === 'content_block_start' && evt.content_block?.type === 'tool_use') {
+            toolBlocksByIndex.set(evt.index, {
+              id: evt.content_block.id || `toolu_${evt.content_block.name}`,
+              name: evt.content_block.name || '',
+              inputJson: ''
+            });
+          } else if (evt.type === 'content_block_delta' && evt.delta) {
+            if (evt.delta.type === 'text_delta' && typeof evt.delta.text === 'string') {
+              fullText += evt.delta.text;
+              if (typeof onText === 'function') onText(fullText, evt.delta.text);
+            } else if (evt.delta.type === 'thinking_delta' && typeof evt.delta.thinking === 'string') {
+              fullThought += evt.delta.thinking;
+              if (typeof onThought === 'function') onThought(fullThought, evt.delta.thinking);
+            } else if (evt.delta.type === 'input_json_delta' && typeof evt.delta.partial_json === 'string') {
+              const acc = toolBlocksByIndex.get(evt.index);
+              if (acc) acc.inputJson += evt.delta.partial_json;
+            }
+          }
+        }
+      }
+
+      const parts = [];
+      const functionCalls = [];
+      if (fullThought) parts.push({ thought: true, text: fullThought });
+      if (fullText) parts.push({ text: fullText });
+
+      for (const [, acc] of Array.from(toolBlocksByIndex.entries()).sort((a, b) => a[0] - b[0])) {
+        if (!acc.name) continue;
+        let parsedInput = {};
+        if (acc.inputJson.trim()) {
+          try { parsedInput = JSON.parse(acc.inputJson); } catch (_) { parsedInput = {}; }
+        }
+        const fcObj = { id: acc.id, name: acc.name, args: parsedInput };
+        functionCalls.push(fcObj);
+        parts.push({ functionCall: fcObj });
+      }
+
+      return {
+        text: fullText,
+        functionCalls,
+        candidates: [{ content: { role: 'model', parts } }],
+        usageMetadata: {
+          promptTokenCount: inputTokens,
+          candidatesTokenCount: outputTokens,
+          totalTokenCount: inputTokens + outputTokens
+        }
+      };
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onExternalAbort);
+    }
   }
 
   async testModelAvailability(modelId, timeoutMs = 10000) {

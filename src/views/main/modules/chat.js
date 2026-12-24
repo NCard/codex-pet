@@ -179,6 +179,7 @@ function init({
   let isAIThinking = false;
   let activeRequestSeq = 0;
   let activeRequestKind = 'none'; // 'none' | 'ai' | 'pro'
+  let activeStreamAbortController = null;
   let activeRollbackContextLen = 0;
   let activeRequestFromInspector = false;
   let activeTurnSessionId = '';
@@ -2267,9 +2268,15 @@ ${scenarioText}
         const thinkingLevel = petState.settings?.thinkingLevel || 'medium';
         const maxAgentSteps = getThinkingStepLimit(thinkingLevel);
 
-        async function callAIWithThinkingFallback(payload) {
+        async function callAIWithThinkingFallback(payload, streamCallbacks = null) {
+          const invokeAI = async (req) => {
+            if (streamCallbacks && typeof activeAI.generateContentStream === 'function') {
+              return await activeAI.generateContentStream(req, streamCallbacks);
+            }
+            return await activeAI.generateContent(req);
+          };
           try {
-            return await activeAI.generateContent(payload);
+            return await invokeAI(payload);
           } catch (err) {
             if (payload?.config?.thinkingConfig && err && err.message && /thinking/i.test(err.message)) {
               console.warn('[AI] Model does not support thinkingConfig, falling back without thinkingConfig:', err.message);
@@ -2278,11 +2285,52 @@ ${scenarioText}
                 config: { ...payload.config }
               };
               delete fallbackPayload.config.thinkingConfig;
-              return await activeAI.generateContent(fallbackPayload);
+              return await invokeAI(fallbackPayload);
             }
             throw err;
           }
         }
+
+        const streamAbortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        activeStreamAbortController = streamAbortController;
+        let lastStreamRenderAt = 0;
+        let lastStreamInspectorAt = 0;
+        let streamRenderTimer = null;
+
+        const renderLiveStreamText = (fullText, force = false) => {
+          if (myRequestSeq !== activeRequestSeq || !fullText) return;
+          const nowTs = Date.now();
+          const doPaint = () => {
+            if (myRequestSeq !== activeRequestSeq) return;
+            lastStreamRenderAt = Date.now();
+            const html = `${renderMarkdown(fullText)}<span class="streaming-cursor"></span>`
+              + '<div class="high-tier-cancel-row"><button id="btn-cancel-general-ai" type="button" class="high-tier-cancel-btn">✕ 停止</button></div>';
+            lastThinkingHtml = html;
+            chatContent.innerHTML = html;
+            chatContent.scrollTop = chatContent.scrollHeight;
+            const cancelBtn = document.getElementById('btn-cancel-general-ai');
+            if (cancelBtn) {
+              cancelBtn.addEventListener('click', () => cancelCurrentGeneration());
+            }
+          };
+          if (force || nowTs - lastStreamRenderAt >= 55) {
+            if (streamRenderTimer) {
+              clearTimeout(streamRenderTimer);
+              streamRenderTimer = null;
+            }
+            doPaint();
+          } else if (!streamRenderTimer) {
+            streamRenderTimer = setTimeout(() => {
+              streamRenderTimer = null;
+              doPaint();
+            }, 55);
+          }
+
+          if (force || nowTs - lastStreamInspectorAt >= 90) {
+            lastStreamInspectorAt = nowTs;
+            broadcastLiveInspector(fullText);
+          }
+        };
 
         currentTrajectory = {
           thinkingLevel: thinkingLevel,
@@ -2314,11 +2362,21 @@ ${scenarioText}
               includeThoughts: true
             };
           }
-          let response = await callAIWithThinkingFallback({
-            model: activeModel,
-            contents: sessionContext,
-            config: reqConfig
-          });
+          let response = await callAIWithThinkingFallback(
+            {
+              model: activeModel,
+              contents: sessionContext,
+              config: reqConfig
+            },
+            {
+              signal: streamAbortController ? streamAbortController.signal : undefined,
+              onText: (fullText) => renderLiveStreamText(fullText, false)
+            }
+          );
+          if (streamRenderTimer) {
+            clearTimeout(streamRenderTimer);
+            streamRenderTimer = null;
+          }
           if (myRequestSeq !== activeRequestSeq) return;
 
           if (response && response.usageMetadata) {
@@ -2626,6 +2684,7 @@ ${scenarioText}
         }
 
         if (myRequestSeq !== activeRequestSeq) return;
+        activeStreamAbortController = null;
         activeRequestKind = 'none';
         // 確保不超過 MAX_HISTORY_MESSAGES 並維持 context 合法性
         trimSessionContext(sessionContext, MAX_HISTORY_MESSAGES);
@@ -2683,6 +2742,7 @@ ${scenarioText}
         setTimeout(() => { kiwi.classList.remove('jumping'); }, 500);
       } catch (err) {
         if (myRequestSeq !== activeRequestSeq) return;
+        activeStreamAbortController = null;
         activeRequestKind = 'none';
         isAIThinking = false;
         if (typeof onThinkingChange === 'function') onThinkingChange(false);
@@ -2950,7 +3010,11 @@ ${scenarioText}
       }
       return;
     }
-    // 一般模式即時中斷：遞增請求序號忽略進行中回應，回滾未完成上下文並同步泡泡與檢閱板
+    // 一般模式即時中斷：中止串流連線、遞增請求序號忽略進行中回應，回滾未完成上下文並同步泡泡與檢閱板
+    if (activeStreamAbortController) {
+      try { activeStreamAbortController.abort(); } catch (_) {}
+      activeStreamAbortController = null;
+    }
     activeRequestSeq += 1;
     activeRequestKind = 'none';
     isAIThinking = false;

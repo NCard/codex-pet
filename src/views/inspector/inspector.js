@@ -252,7 +252,7 @@ function renderTurnImagesHtml(images) {
   return `<div class="chat-img-gallery">${items.join('')}</div>`;
 }
 
-function renderConversationTurns(turns, isRunning, runningTrajectory = null) {
+function renderConversationTurns(turns, isRunning, runningTrajectory = null, streamingText = '') {
   const parts = ['<div class="inspector-thread">'];
   turns.forEach((turn, idx) => {
     const isKiwi = turn.role === 'kiwi';
@@ -308,16 +308,19 @@ function renderConversationTurns(turns, isRunning, runningTrajectory = null) {
     const liveReasoningHtml = runningTrajectory
       ? buildTurnReasoningHtml(runningTrajectory, { open: true })
       : '';
+    const liveBodyHtml = streamingText
+      ? `<div class="inspector-turn-body">${renderMarkdown(streamingText)}<span class="streaming-cursor"></span></div>`
+      : '<div class="live-streaming-placeholder" style="padding: 4px 0;"><span class="pulse-dot"></span> 正在思考與整理回覆，完成後將即時顯示於此...</div>';
     parts.push(`
       <div class="inspector-turn kiwi">
         <div class="inspector-turn-avatar"><img src="../../../assets/images/kiwi_thinking.png" alt="Thinking" /></div>
         <div class="inspector-turn-bubble">
           <div class="inspector-turn-header">
             <span class="inspector-turn-sender">Wiki Wiki</span>
-            <span class="inspector-turn-badge badge-ai">思考中</span>
+            <span class="inspector-turn-badge badge-ai">${streamingText ? '回覆中' : '思考中'}</span>
           </div>
           ${liveReasoningHtml}
-          <div class="live-streaming-placeholder" style="padding: 4px 0;"><span class="pulse-dot"></span> 正在思考與整理回覆，完成後將即時顯示於此...</div>
+          ${liveBodyHtml}
         </div>
       </div>
     `);
@@ -357,7 +360,7 @@ function updateInspector(data = {}) {
 
   if (contentEl) {
     if (turns.length > 0) {
-      contentEl.innerHTML = renderConversationTurns(turns, isRunning, isRunning ? trajectory : null);
+      contentEl.innerHTML = renderConversationTurns(turns, isRunning, isRunning ? trajectory : null, isRunning ? currentRawText : '');
       if (bodyEl) {
         bodyEl.scrollTop = bodyEl.scrollHeight;
       }
