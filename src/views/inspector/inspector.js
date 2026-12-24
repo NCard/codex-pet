@@ -382,19 +382,26 @@ function updateInspector(data = {}) {
         existingLiveEl.className = 'inspector-turn-body';
         inspectorSmoothStream.push(streamingText);
       } else {
+        const prevBodyScrollTop = bodyEl ? bodyEl.scrollTop : 0;
+        const lastTurnObj = turns[turns.length - 1];
+        const isNewUserTurn = turns.length > prevRenderedCount && lastTurnObj && lastTurnObj.role === 'user';
         inspectorSmoothStream.cancel();
         const initialShown = isRunning && streamingText ? streamingText.slice(0, Math.min(4, streamingText.length)) : '';
         contentEl.innerHTML = renderConversationTurns(turns, isRunning, isRunning ? trajectory : null, initialShown);
         if (isRunning && streamingText) {
           inspectorSmoothStream.push(streamingText);
         }
-        // 只在開始新對話輪次時將新泡泡頂部捲入視野；串流或完成時不強制把滾輪拉到最底打斷閱讀
-        if (bodyEl && prevRenderedCount !== turns.length) {
-          const lastTurnEl = contentEl.querySelector('.inspector-turn:last-child');
-          if (lastTurnEl && typeof lastTurnEl.scrollIntoView === 'function') {
-            lastTurnEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          } else {
-            bodyEl.scrollTop = bodyEl.scrollHeight;
+        // 只在使用者剛送出新提問時捲入新輪次；AI 回覆完成寫入定稿時精準鎖定原本滾輪位置，完全不跳動
+        if (bodyEl) {
+          if (isNewUserTurn) {
+            const lastTurnEl = contentEl.querySelector('.inspector-turn:last-child');
+            if (lastTurnEl && typeof lastTurnEl.scrollIntoView === 'function') {
+              lastTurnEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } else {
+              bodyEl.scrollTop = bodyEl.scrollHeight;
+            }
+          } else if (prevRenderedCount > 0) {
+            bodyEl.scrollTop = prevBodyScrollTop;
           }
         }
       }

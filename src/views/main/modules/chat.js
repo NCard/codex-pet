@@ -2695,7 +2695,9 @@ ${scenarioText}
         const approvalCardHtml = latestProposalForTurn ? renderApprovalCardHtml(latestProposalForTurn) : '';
         const formattedHtml = renderMarkdown(lastRealReplyRaw) + approvalCardHtml;
         lastRealReply = formattedHtml;
+        const prevChatScrollTop = chatContent.scrollTop;
         chatContent.innerHTML = formattedHtml;
+        chatContent.scrollTop = prevChatScrollTop;
         
         // 儲存奇異鳥回答
         const activeModelForLog = petState.settings?.aiModel || 'gemini-3.5-flash-lite';
