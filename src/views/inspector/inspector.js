@@ -274,14 +274,17 @@ function renderConversationTurns(turns, isRunning, runningTrajectory = null, str
       : '';
 
     const disabledAttr = isRunning ? ' disabled' : '';
+    const revertBtnHtml = !isKiwi
+      ? `<button type="button" class="turn-action-icon-btn revert" data-turn-action="revert" data-turn-idx="${idx}" title="撤回此則與後續對話（並將提問帶回輸入框）"${disabledAttr}>
+          ${getUiIconSvg('undo', { size: 13 })}
+        </button>`
+      : '';
     const actionsHtml = `
       <div class="inspector-turn-actions">
         <button type="button" class="turn-action-icon-btn copy" data-turn-action="copy" data-turn-idx="${idx}" title="複製此則內容">
           ${getUiIconSvg('copy', { size: 13 })}
         </button>
-        <button type="button" class="turn-action-icon-btn revert" data-turn-action="revert" data-turn-idx="${idx}" title="撤回此輪對話（並將提問帶回輸入框）"${disabledAttr}>
-          ${getUiIconSvg('undo', { size: 13 })}
-        </button>
+        ${revertBtnHtml}
       </div>
     `;
 
@@ -358,9 +361,11 @@ function updateInspector(data = {}) {
     currentThreadCopyText = currentRawText;
   }
 
+  const streamingText = isRunning && typeof data.streamingText === 'string' ? data.streamingText : '';
+
   if (contentEl) {
     if (turns.length > 0) {
-      contentEl.innerHTML = renderConversationTurns(turns, isRunning, isRunning ? trajectory : null, isRunning ? currentRawText : '');
+      contentEl.innerHTML = renderConversationTurns(turns, isRunning, isRunning ? trajectory : null, streamingText);
       if (bodyEl) {
         bodyEl.scrollTop = bodyEl.scrollHeight;
       }

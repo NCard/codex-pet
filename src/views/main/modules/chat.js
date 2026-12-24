@@ -1962,10 +1962,12 @@ function init({
       let currentTrajectory = null;
       function broadcastLiveInspector(content = '') {
         if (!ipcRenderer || typeof ipcRenderer.send !== 'function') return;
+        const isStreamingRunning = Boolean(lastReasoningTrajectory && lastReasoningTrajectory.status === 'running');
         try {
           ipcRenderer.send('update-inspector-live', {
             title: 'Wiki Wiki 對話展開檢閱',
             content: content || lastRealReplyRaw || '',
+            streamingText: isStreamingRunning ? String(content || '') : '',
             sessionId: currentSessionId,
             conversationTurns: currentSessionTurns.slice(),
             reasoningTrajectory: lastReasoningTrajectory,
