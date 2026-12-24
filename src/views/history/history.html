@@ -55,8 +55,13 @@
       <div class="search-inputs">
         <div class="input-wrapper keyword-wrapper">
           <span class="search-icon" data-ui-icon="search" data-ui-size="14"></span>
-          <input type="text" id="keyword-input" placeholder="搜尋話題或對話關鍵字 (模糊查詢)..." autocomplete="off">
+          <input type="text" id="keyword-input" placeholder="搜尋話題或對話關鍵字（Ctrl+Shift+F，ESC 關閉）..." autocomplete="off">
           <button id="clear-keyword-btn" class="clear-btn" type="button" style="display: none;" title="清除關鍵字">✕</button>
+          <div class="global-search-flags">
+            <button type="button" id="flag-case-btn" class="in-page-find-flag" title="區分大小寫 (Match Case)">Aa</button>
+            <button type="button" id="flag-word-btn" class="in-page-find-flag" title="全字拼寫須相符 (Whole Word)">␣</button>
+            <button type="button" id="flag-regex-btn" class="in-page-find-flag" title="使用正規表示式 (Regex)">.*</button>
+          </div>
         </div>
         <div class="input-wrapper date-wrapper" id="date-picker-wrap">
           <button type="button" id="date-picker-btn" class="date-picker-btn" title="點擊展開月曆篩選日期">

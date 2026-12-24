@@ -1,3 +1,5 @@
+const { testSearchMatch } = require('./search_matcher');
+
 /**
  * 對話紀錄上下文分組與 AI / 非 AI 分類工具 (history_grouping.js)
  * 相容新版帶 sessionId / category 的紀錄，以及舊版純 { role, message, timestamp } 紀錄。
@@ -209,8 +211,11 @@ function groupHistorySessions(rawItems = [], options = {}) {
   return finalized.reverse();
 }
 
-function filterSessions(sessions = [], { categoryFilter = 'all', keyword = '', dateStr = '' } = {}) {
-  const kw = String(keyword || '').trim().toLowerCase();
+function filterSessions(sessions = [], { categoryFilter = 'all', keyword = '', dateStr = '', searchOptions = {} } = {}) {
+  const kw = String(keyword || '').trim();
+  const hasSearchOpts = Boolean(searchOptions && (searchOptions.caseSensitive || searchOptions.wholeWord || searchOptions.useRegex));
+  const kwLower = kw.toLowerCase();
+
   return sessions.filter((session) => {
     if (categoryFilter === 'ai' && !session.isAI) return false;
     if (categoryFilter === 'pro' && session.category !== 'pro') return false;
@@ -222,9 +227,15 @@ function filterSessions(sessions = [], { categoryFilter = 'all', keyword = '', d
     }
 
     if (kw) {
-      const hitTitle = session.title.toLowerCase().includes(kw);
-      const hitMsg = session.messages.some((m) => String(m.message || '').toLowerCase().includes(kw));
-      if (!hitTitle && !hitMsg) return false;
+      if (hasSearchOpts) {
+        const hitTitle = testSearchMatch(session.title, kw, searchOptions);
+        const hitMsg = session.messages.some((m) => testSearchMatch(m.message, kw, searchOptions));
+        if (!hitTitle && !hitMsg) return false;
+      } else {
+        const hitTitle = session.title.toLowerCase().includes(kwLower);
+        const hitMsg = session.messages.some((m) => String(m.message || '').toLowerCase().includes(kwLower));
+        if (!hitTitle && !hitMsg) return false;
+      }
     }
 
     return true;

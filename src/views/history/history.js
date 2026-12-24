@@ -16,6 +16,7 @@ const {
 } = require('../../utils/history_grouping');
 const { getUiIconSvg, hydrateUiIcons } = require('../../utils/ui_icons');
 const { createInPageFind } = require('../common/in_page_find');
+const { buildSearchRegex } = require('../../utils/search_matcher');
 
 hydrateUiIcons(document);
 
@@ -28,6 +29,9 @@ const searchBox = document.getElementById('search-box');
 const searchActiveDot = document.getElementById('search-active-dot');
 
 const keywordInput = document.getElementById('keyword-input');
+const flagCaseBtn = document.getElementById('flag-case-btn');
+const flagWordBtn = document.getElementById('flag-word-btn');
+const flagRegexBtn = document.getElementById('flag-regex-btn');
 const datePickerWrap = document.getElementById('date-picker-wrap');
 const datePickerBtn = document.getElementById('date-picker-btn');
 const datePickerLabel = document.getElementById('date-picker-label');
@@ -68,6 +72,7 @@ let activeCategory = 'all'; // 'all' | 'ai' | 'pro' | 'non_ai'
 let viewMode = 'session'; // 'session' | 'timeline'
 let selectedSessionId = null;
 let selectedDateValue = '';
+let globalSearchOptions = { caseSensitive: false, wholeWord: false, useRegex: false };
 let availableDateCounts = {};
 let calendarViewYear = new Date().getFullYear();
 let calendarViewMonth = new Date().getMonth(); // 0-11
@@ -402,7 +407,8 @@ function renderHistory() {
   const filteredSessions = filterSessions(allSessions, {
     categoryFilter: activeCategory,
     keyword,
-    dateStr: selectedDate
+    dateStr: selectedDate,
+    searchOptions: globalSearchOptions
   });
 
   // 確保 selectedSessionId 指向有效的話題
@@ -415,9 +421,16 @@ function renderHistory() {
 
   const totalFilteredMsgs = filteredSessions.reduce((sum, s) => sum + s.messageCount, 0);
   if (filterStatus) {
-    filterStatus.innerText = isFiltering
-      ? `🔍 共 ${filteredSessions.length} 個話題（${totalFilteredMsgs} / ${allHistory.length} 則紀錄）`
-      : `💬 共 ${allSessions.length} 個上下文話題・${allHistory.length} 則歷史對話`;
+    const regexCheck = keyword && globalSearchOptions.useRegex
+      ? buildSearchRegex(keyword, globalSearchOptions)
+      : { error: null };
+    if (regexCheck.error) {
+      filterStatus.innerText = `⚠️ 正規表示式語法錯誤：${regexCheck.error}`;
+    } else {
+      filterStatus.innerText = isFiltering
+        ? `🔍 共 ${filteredSessions.length} 個話題（${totalFilteredMsgs} / ${allHistory.length} 則紀錄）`
+        : `💬 共 ${allSessions.length} 個上下文話題・${allHistory.length} 則歷史對話`;
+    }
   }
 
   renderSessionSidebar(filteredSessions);
@@ -654,6 +667,37 @@ if (btnCopyThread) {
 
 if (keywordInput) keywordInput.addEventListener('input', renderHistory);
 
+const syncGlobalSearchFlagUI = () => {
+  if (flagCaseBtn) flagCaseBtn.classList.toggle('active', globalSearchOptions.caseSensitive);
+  if (flagWordBtn) flagWordBtn.classList.toggle('active', globalSearchOptions.wholeWord);
+  if (flagRegexBtn) flagRegexBtn.classList.toggle('active', globalSearchOptions.useRegex);
+};
+
+if (flagCaseBtn) {
+  flagCaseBtn.addEventListener('click', () => {
+    globalSearchOptions.caseSensitive = !globalSearchOptions.caseSensitive;
+    syncGlobalSearchFlagUI();
+    renderHistory();
+    if (keywordInput) keywordInput.focus();
+  });
+}
+if (flagWordBtn) {
+  flagWordBtn.addEventListener('click', () => {
+    globalSearchOptions.wholeWord = !globalSearchOptions.wholeWord;
+    syncGlobalSearchFlagUI();
+    renderHistory();
+    if (keywordInput) keywordInput.focus();
+  });
+}
+if (flagRegexBtn) {
+  flagRegexBtn.addEventListener('click', () => {
+    globalSearchOptions.useRegex = !globalSearchOptions.useRegex;
+    syncGlobalSearchFlagUI();
+    renderHistory();
+    if (keywordInput) keywordInput.focus();
+  });
+}
+
 if (datePickerBtn && dateCalendarPopover) {
   datePickerBtn.addEventListener('click', (e) => {
     e.preventDefault();
@@ -767,6 +811,11 @@ window.addEventListener('keydown', (e) => {
     if (lightboxEl && lightboxEl.style.display !== 'none') {
       lightboxEl.style.display = 'none';
       if (lightboxImg) lightboxImg.src = '';
+      return;
+    }
+    if (searchBox && !searchBox.classList.contains('collapsed')) {
+      searchBox.classList.add('collapsed');
+      if (keywordInput) keywordInput.blur();
     }
   }
 });
